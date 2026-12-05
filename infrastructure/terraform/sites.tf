@@ -64,6 +64,7 @@ resource "aws_cloudfront_function" "site_router" {
 }
 
 resource "aws_acm_certificate" "sites" {
+  count             = local.has_sites_domain ? 1 : 0
   provider          = aws.us_east_1
   domain_name       = "*.${var.sites_domain}"
   validation_method = "DNS"
@@ -73,8 +74,8 @@ resource "aws_acm_certificate" "sites" {
 }
 
 resource "aws_route53_record" "sites_cert_validation" {
-  for_each = var.route53_zone_id == "" ? {} : {
-    for o in aws_acm_certificate.sites.domain_validation_options : o.domain_name => o
+  for_each = !local.has_sites_domain || var.route53_zone_id == "" ? {} : {
+    for o in aws_acm_certificate.sites[0].domain_validation_options : o.domain_name => o
   }
   zone_id = var.route53_zone_id
   name    = each.value.resource_record_name
@@ -84,9 +85,9 @@ resource "aws_route53_record" "sites_cert_validation" {
 }
 
 resource "aws_acm_certificate_validation" "sites" {
-  count                   = var.route53_zone_id == "" ? 0 : 1
+  count                   = local.has_sites_domain && var.route53_zone_id != "" ? 1 : 0
   provider                = aws.us_east_1
-  certificate_arn         = aws_acm_certificate.sites.arn
+  certificate_arn         = aws_acm_certificate.sites[0].arn
   validation_record_fqdns = [for r in aws_route53_record.sites_cert_validation : r.fqdn]
 }
 
@@ -94,7 +95,7 @@ resource "aws_cloudfront_distribution" "sites" {
   enabled         = true
   is_ipv6_enabled = true
   comment         = "Baba live websites (${var.environment})"
-  aliases         = ["*.${var.sites_domain}"]
+  aliases         = local.has_sites_domain ? ["*.${var.sites_domain}"] : []
   price_class     = "PriceClass_100"
 
   origin {
@@ -124,10 +125,12 @@ resource "aws_cloudfront_distribution" "sites" {
     }
   }
 
+  # Without a sites domain it only has CloudFront's own address (live websites are off until then)
   viewer_certificate {
-    acm_certificate_arn      = var.route53_zone_id == "" ? aws_acm_certificate.sites.arn : aws_acm_certificate_validation.sites[0].certificate_arn
-    ssl_support_method       = "sni-only"
-    minimum_protocol_version = "TLSv1.2_2021"
+    cloudfront_default_certificate = !local.has_sites_domain
+    acm_certificate_arn            = !local.has_sites_domain ? null : (var.route53_zone_id == "" ? aws_acm_certificate.sites[0].arn : aws_acm_certificate_validation.sites[0].certificate_arn)
+    ssl_support_method             = local.has_sites_domain ? "sni-only" : null
+    minimum_protocol_version       = local.has_sites_domain ? "TLSv1.2_2021" : "TLSv1"
   }
 }
 
@@ -148,7 +151,7 @@ resource "aws_s3_bucket_policy" "sites" {
 }
 
 resource "aws_route53_record" "sites_wildcard" {
-  count   = var.route53_zone_id == "" ? 0 : 1
+  count   = local.has_sites_domain && var.route53_zone_id != "" ? 1 : 0
   zone_id = var.route53_zone_id
   name    = "*.${var.sites_domain}"
   type    = "A"

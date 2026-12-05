@@ -1,8 +1,8 @@
 # Copy to terraform.tfvars (not committed) and fill in.
 region          = "us-east-1"
 environment     = "production"
-app_domain      = "app.example.com"   # where people use Baba
-sites_domain    = "sites.example.com" # live customer websites become <name>.sites.example.com
+app_domain      = "app.example.com"   # where people use Baba ("" = no domain yet: a https://<id>.cloudfront.net address)
+sites_domain    = "sites.example.com" # live customer websites become <name>.sites.example.com ("" = live websites off)
 route53_zone_id = ""                  # Route 53 → Hosted zones → your domain → Hosted zone ID (e.g. Z0123456789ABC)
 desired_count   = 1
 

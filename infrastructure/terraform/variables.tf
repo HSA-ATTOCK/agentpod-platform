@@ -10,13 +10,15 @@ variable "environment" {
 }
 
 variable "app_domain" {
-  description = "Where the app runs, e.g. app.example.com"
+  description = "Where the app runs, e.g. app.example.com. Leave empty (no domain yet) to use CloudFront's own https://<id>.cloudfront.net address."
   type        = string
+  default     = ""
 }
 
 variable "sites_domain" {
-  description = "Parent domain for live customer websites, e.g. sites.example.com (each site gets <id>.sites.example.com)"
+  description = "Parent domain for live customer websites, e.g. sites.example.com (each site gets <id>.sites.example.com). Empty: live websites are off."
   type        = string
+  default     = ""
 }
 
 variable "route53_zone_id" {

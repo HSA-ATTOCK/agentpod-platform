@@ -45,6 +45,8 @@ Cost at the default size (1 container, 1 vCPU, 2 GB), roughly: US$60–80 a mont
 
 **Shortcut:** after buying the domain and running `aws configure` (C0), `bash infrastructure/aws-setup.sh yourdomain.com` does C0–C2 in one go: installs the tools, finds the hosted zone, creates the state bucket, writes `terraform.tfvars`, runs `terraform apply`, copies the keys from `.env.local` into the Secrets Manager secret (straight from the Codespace to AWS), and saves the GitHub secret and variables when the `gh` command is allowed to (otherwise it prints them to add by hand). It is safe to run again. Then continue at C3.
 
+**No domain yet?** Run the script without one: `bash infrastructure/aws-setup.sh`. Baba then runs at a free `https://<id>.cloudfront.net` address (CloudFront in front of the load balancer, no caching). Publishing live customer websites stays off until there is a domain; previews still work. Later, buy the domain and run the script again with it, update the GitHub variable `APP_URL` if the script couldn't, and deploy again.
+
 ### C0. One-time preparation
 
 1. **Domain.** In the AWS console: Route 53 → Registered domains → Register domain. Buying it in Route 53 creates its hosted zone, so DNS and HTTPS certificates are set up automatically. Note the hosted zone ID (Route 53 → Hosted zones → your domain).

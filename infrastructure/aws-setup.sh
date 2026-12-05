@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-command AWS setup for Baba (docs/DEPLOYMENT_GUIDE.md, part C).
-#   bash infrastructure/aws-setup.sh yourdomain.com
-# Needs: an AWS login in this terminal (`aws configure`) and the domain's Route 53 hosted zone.
+#   bash infrastructure/aws-setup.sh                 (no domain yet: Baba gets a https://<id>.cloudfront.net address)
+#   bash infrastructure/aws-setup.sh yourdomain.com  (with a domain bought in Route 53; run again to add one later)
+# Needs: an AWS login in this terminal (`aws configure`).
 # Safe to run again: it reuses what already exists.
 set -euo pipefail
 
@@ -14,7 +15,6 @@ TF_DIR="$ROOT/infrastructure/terraform"
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mStopped: %s\033[0m\n' "$*" >&2; exit 1; }
 
-[ -n "$DOMAIN" ] || fail "give your domain, e.g.  bash infrastructure/aws-setup.sh yourdomain.com"
 DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%/}"; DOMAIN="${DOMAIN#app.}"
 
 say "1/6 Tools"
@@ -35,11 +35,18 @@ ACCOUNT="$(aws sts get-caller-identity --query Account --output text 2>/dev/null
 echo "AWS account $ACCOUNT"
 
 say "3/6 Domain"
-ZONE_ID="$(aws route53 list-hosted-zones-by-name --dns-name "$DOMAIN." --max-items 1 \
-  --query "HostedZones[?Name=='$DOMAIN.'] | [0].Id" --output text | sed 's#/hostedzone/##')"
-[ -n "$ZONE_ID" ] && [ "$ZONE_ID" != "None" ] \
-  || fail "no Route 53 hosted zone for $DOMAIN. If you just bought it, wait until registration finishes (Route 53 → Registered domains) and try again."
-echo "Hosted zone $ZONE_ID → Baba at app.$DOMAIN, websites at <name>.sites.$DOMAIN"
+if [ -z "$DOMAIN" ]; then
+  ZONE_ID=""; APP_DOMAIN=""; SITES_DOMAIN=""
+  echo "No domain: Baba gets a free https://<id>.cloudfront.net address. Live customer websites stay off"
+  echo "until you add a domain (run this again with it). Website previews still work."
+else
+  ZONE_ID="$(aws route53 list-hosted-zones-by-name --dns-name "$DOMAIN." --max-items 1 \
+    --query "HostedZones[?Name=='$DOMAIN.'] | [0].Id" --output text | sed 's#/hostedzone/##')"
+  [ -n "$ZONE_ID" ] && [ "$ZONE_ID" != "None" ] \
+    || fail "no Route 53 hosted zone for $DOMAIN. If you just bought it, wait until registration finishes (Route 53 → Registered domains) and try again."
+  APP_DOMAIN="app.$DOMAIN"; SITES_DOMAIN="sites.$DOMAIN"
+  echo "Hosted zone $ZONE_ID → Baba at $APP_DOMAIN, websites at <name>.$SITES_DOMAIN"
+fi
 
 say "4/6 Storage for the setup's records"
 BUCKET="baba-tfstate-$ACCOUNT"
@@ -93,8 +100,8 @@ cat > terraform.tfvars <<EOF
 # Written by infrastructure/aws-setup.sh (it rewrites this file each run)
 region          = "$REGION"
 environment     = "production"
-app_domain      = "app.$DOMAIN"
-sites_domain    = "sites.$DOMAIN"
+app_domain      = "$APP_DOMAIN"
+sites_domain    = "$SITES_DOMAIN"
 route53_zone_id = "$ZONE_ID"
 desired_count   = 1
 
@@ -111,6 +118,7 @@ terraform init -input=false -reconfigure \
 terraform apply
 
 ROLE_ARN="$(terraform output -raw github_deploy_role_arn)"
+APP_URL="$(terraform output -raw app_url)"
 SECRET_NAME="$(terraform output -raw app_secret_name)"
 
 say "Copying your keys from .env.local into AWS Secrets Manager ($SECRET_NAME)"
@@ -158,6 +166,6 @@ cat <<EOF
 
 =====================================================================
  AWS setup finished. Next: GitHub → Actions → Deploy to AWS → Run workflow
- Your app will be at: https://app.$DOMAIN
+ Your app will be at: $APP_URL
 =====================================================================
 EOF

@@ -60,6 +60,18 @@ locals {
     "GMAIL_APP_PASSWORD",
   ]
   secret_keys = distinct(concat(local.required_secret_keys, var.optional_secret_keys))
+
+  # Without a domain the app runs behind CloudFront's own https://<id>.cloudfront.net address,
+  # and live customer websites (which need a domain) are switched off.
+  has_domain       = var.app_domain != ""
+  has_sites_domain = var.sites_domain != ""
+  app_url          = local.has_domain ? "https://${var.app_domain}" : "https://${aws_cloudfront_distribution.app[0].domain_name}"
+  sites_env = local.has_sites_domain ? [
+    { name = "SITES_S3_BUCKET", value = aws_s3_bucket.sites.bucket },
+    { name = "SITES_CLOUDFRONT_DISTRIBUTION_ID", value = aws_cloudfront_distribution.sites.id },
+    { name = "SITES_PUBLIC_DOMAIN", value = var.sites_domain },
+    { name = "SITES_OAC_ID", value = aws_cloudfront_origin_access_control.sites.id },
+  ] : []
 }
 
 resource "aws_ecs_cluster" "main" {
@@ -129,16 +141,12 @@ resource "aws_ecs_task_definition" "app" {
     essential              = true
     portMappings           = [{ containerPort = 3000, protocol = "tcp" }]
     readonlyRootFilesystem = false
-    environment = [
+    environment = concat([
       { name = "NODE_ENV", value = "production" },
-      { name = "NEXT_PUBLIC_SITE_URL", value = "https://${var.app_domain}" },
+      { name = "NEXT_PUBLIC_SITE_URL", value = local.app_url },
       { name = "BABA_ALLOW_PUBLIC", value = "true" },
       { name = "AWS_REGION", value = var.region },
-      { name = "SITES_S3_BUCKET", value = aws_s3_bucket.sites.bucket },
-      { name = "SITES_CLOUDFRONT_DISTRIBUTION_ID", value = aws_cloudfront_distribution.sites.id },
-      { name = "SITES_PUBLIC_DOMAIN", value = var.sites_domain },
-      { name = "SITES_OAC_ID", value = aws_cloudfront_origin_access_control.sites.id },
-    ]
+    ], local.sites_env)
     secrets = [for k in local.secret_keys : { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }]
     logConfiguration = {
       logDriver = "awslogs"
@@ -218,6 +226,7 @@ resource "aws_lb_target_group" "app" {
 }
 
 resource "aws_acm_certificate" "app" {
+  count             = local.has_domain ? 1 : 0
   domain_name       = var.app_domain
   validation_method = "DNS"
   lifecycle {
@@ -226,8 +235,8 @@ resource "aws_acm_certificate" "app" {
 }
 
 resource "aws_route53_record" "app_cert_validation" {
-  for_each = var.route53_zone_id == "" ? {} : {
-    for o in aws_acm_certificate.app.domain_validation_options : o.domain_name => o
+  for_each = !local.has_domain || var.route53_zone_id == "" ? {} : {
+    for o in aws_acm_certificate.app[0].domain_validation_options : o.domain_name => o
   }
   zone_id = var.route53_zone_id
   name    = each.value.resource_record_name
@@ -237,17 +246,18 @@ resource "aws_route53_record" "app_cert_validation" {
 }
 
 resource "aws_acm_certificate_validation" "app" {
-  count                   = var.route53_zone_id == "" ? 0 : 1
-  certificate_arn         = aws_acm_certificate.app.arn
+  count                   = local.has_domain && var.route53_zone_id != "" ? 1 : 0
+  certificate_arn         = aws_acm_certificate.app[0].arn
   validation_record_fqdns = [for r in aws_route53_record.app_cert_validation : r.fqdn]
 }
 
 resource "aws_lb_listener" "https" {
+  count             = local.has_domain ? 1 : 0
   load_balancer_arn = aws_lb.app.arn
   port              = 443
   protocol          = "HTTPS"
   ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.route53_zone_id == "" ? aws_acm_certificate.app.arn : aws_acm_certificate_validation.app[0].certificate_arn
+  certificate_arn   = var.route53_zone_id == "" ? aws_acm_certificate.app[0].arn : aws_acm_certificate_validation.app[0].certificate_arn
   default_action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.app.arn
@@ -255,6 +265,7 @@ resource "aws_lb_listener" "https" {
 }
 
 resource "aws_lb_listener" "http" {
+  count             = local.has_domain ? 1 : 0
   load_balancer_arn = aws_lb.app.arn
   port              = 80
   protocol          = "HTTP"
@@ -288,11 +299,11 @@ resource "aws_ecs_service" "app" {
     enable   = true
     rollback = true
   }
-  depends_on = [aws_lb_listener.https]
+  depends_on = [aws_lb_listener.https, aws_lb_listener.cloudfront]
 }
 
 resource "aws_route53_record" "app" {
-  count   = var.route53_zone_id == "" ? 0 : 1
+  count   = local.has_domain && var.route53_zone_id != "" ? 1 : 0
   zone_id = var.route53_zone_id
   name    = var.app_domain
   type    = "A"
@@ -300,6 +311,63 @@ resource "aws_route53_record" "app" {
     name                   = aws_lb.app.dns_name
     zone_id                = aws_lb.app.zone_id
     evaluate_target_health = true
+  }
+}
+
+# --- No domain yet: CloudFront gives the app a free https://<id>.cloudfront.net address ---
+# CloudFront talks to the load balancer over plain HTTP on port 80 (inside AWS's network edge);
+# visitors always get HTTPS. Add a domain later and run the setup again to switch to the normal setup.
+
+resource "aws_lb_listener" "cloudfront" {
+  count             = local.has_domain ? 0 : 1
+  load_balancer_arn = aws_lb.app.arn
+  port              = 80
+  protocol          = "HTTP"
+  default_action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.app.arn
+  }
+}
+
+resource "aws_cloudfront_distribution" "app" {
+  count           = local.has_domain ? 0 : 1
+  enabled         = true
+  is_ipv6_enabled = true
+  comment         = "Baba app (${var.environment}), until a domain is added"
+  price_class     = "PriceClass_100"
+
+  origin {
+    domain_name = aws_lb.app.dns_name
+    origin_id   = "app-lb"
+    custom_origin_config {
+      http_port                = 80
+      https_port               = 443
+      origin_protocol_policy   = "http-only"
+      origin_ssl_protocols     = ["TLSv1.2"]
+      origin_read_timeout      = 60 # the app sends a keep-alive every 15s while streaming
+      origin_keepalive_timeout = 60
+    }
+  }
+
+  default_cache_behavior {
+    target_origin_id       = "app-lb"
+    viewer_protocol_policy = "redirect-to-https"
+    allowed_methods        = ["GET", "HEAD", "OPTIONS", "PUT", "POST", "PATCH", "DELETE"]
+    cached_methods         = ["GET", "HEAD"]
+    compress               = true
+    # AWS managed policies: CachingDisabled, and AllViewer (passes cookies, headers and the query string)
+    cache_policy_id          = "4135ea2d-6df8-44a3-9df3-4b5a84be39ad"
+    origin_request_policy_id = "216adef6-5c7f-47e4-b989-5492eafa07d3"
+  }
+
+  restrictions {
+    geo_restriction {
+      restriction_type = "none"
+    }
+  }
+
+  viewer_certificate {
+    cloudfront_default_certificate = true
   }
 }
 

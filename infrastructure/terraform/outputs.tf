@@ -20,10 +20,15 @@ output "sites_cloudfront_domain" {
 
 output "certificate_dns_records" {
   description = "Without Route 53: add these CNAME records so AWS can issue the HTTPS certificates"
-  value = concat(
-    [for o in aws_acm_certificate.app.domain_validation_options : { name = o.resource_record_name, value = o.resource_record_value }],
-    [for o in aws_acm_certificate.sites.domain_validation_options : { name = o.resource_record_name, value = o.resource_record_value }],
-  )
+  value = flatten([
+    for c in concat(aws_acm_certificate.app, aws_acm_certificate.sites) :
+    [for o in c.domain_validation_options : { name = o.resource_record_name, value = o.resource_record_value }]
+  ])
+}
+
+output "app_url" {
+  description = "Where Baba is (your domain, or CloudFront's address until you add one)"
+  value       = local.app_url
 }
 
 output "ecs_cluster" {
@@ -50,6 +55,6 @@ output "github_variables" {
     AWS_REGION         = var.region
     ECR_REPOSITORY_URL = aws_ecr_repository.app.repository_url
     ECS_CLUSTER        = aws_ecs_cluster.main.name
-    APP_URL            = "https://${var.app_domain}"
+    APP_URL            = local.app_url
   }
 }
