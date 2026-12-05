@@ -43,7 +43,7 @@ What gets created (`infrastructure/terraform`, validated with Terraform 1.9 + AW
 
 Cost at the default size (1 container, 1 vCPU, 2 GB), roughly: US$60–80 a month (load balancer, container, public IP addresses, logs, secrets), plus about US$15 a year for a .com domain. Live customer websites add a little for storage and CloudFront traffic.
 
-**Shortcut:** after buying the domain and running `aws configure` (C0), `bash infrastructure/aws-setup.sh yourdomain.com` does the rest of C0 and C1 in one go: installs the tools, finds the hosted zone, creates the state bucket, writes `terraform.tfvars`, runs `terraform apply`, and saves the GitHub secret and variables when the `gh` command is allowed to. It is safe to run again. Then continue at C2.
+**Shortcut:** after buying the domain and running `aws configure` (C0), `bash infrastructure/aws-setup.sh yourdomain.com` does C0–C2 in one go: installs the tools, finds the hosted zone, creates the state bucket, writes `terraform.tfvars`, runs `terraform apply`, copies the keys from `.env.local` into the Secrets Manager secret (straight from the Codespace to AWS), and saves the GitHub secret and variables when the `gh` command is allowed to (otherwise it prints them to add by hand). It is safe to run again. Then continue at C3.
 
 ### C0. One-time preparation
 

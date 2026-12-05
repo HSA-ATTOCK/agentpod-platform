@@ -54,14 +54,43 @@ aws s3api put-public-access-block --bucket "$BUCKET" --public-access-block-confi
   BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
 
 say "5/6 Settings file"
+# Reads your keys from .env.local here in the Codespace; they go straight to AWS, nowhere else.
+ENV_FILE="$ROOT/.env.local"
+[ -f "$ENV_FILE" ] || fail "can't find .env.local in $ROOT (the app's settings file)."
+REQUIRED="SUPABASE_SECRET_KEY ANTHROPIC_API_KEY BABA_AGENT_ID BABA_ENVIRONMENT_ID INTEGRATIONS_ENCRYPTION_KEY GMAIL_USER GMAIL_APP_PASSWORD"
+OPTIONAL="BABA_PROFILE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET EMAIL_FROM_NAME CONTACT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET GEMINI_API_KEY OPENAI_API_KEY VOYAGE_API_KEY ALERT_WEBHOOK_URL CRON_SECRET"
+read_env() { # prints the value of $1 from .env.local (empty if missing)
+  python3 - "$ENV_FILE" "$1" <<'PY'
+import sys
+path, name = sys.argv[1], sys.argv[2]
+val = ""
+for line in open(path, encoding="utf-8"):
+    line = line.strip()
+    if line.startswith("export "): line = line[7:]
+    if not line or line.startswith("#") or "=" not in line: continue
+    k, v = line.split("=", 1)
+    if k.strip() != name: continue
+    v = v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'": v = v[1:-1]
+    elif " #" in v: v = v.split(" #", 1)[0].strip()
+    val = v
+print(val, end="")
+PY
+}
+MISSING=""
+for k in $REQUIRED; do [ -n "$(read_env "$k")" ] || MISSING="$MISSING $k"; done
+[ -z "$MISSING" ] || fail "these are empty or missing in .env.local:$MISSING"
+OPTIONAL_PRESENT=""
+for k in $OPTIONAL; do [ -n "$(read_env "$k")" ] && OPTIONAL_PRESENT="$OPTIONAL_PRESENT \"$k\","; done
+OPTIONAL_PRESENT="${OPTIONAL_PRESENT%,}"
+echo "Found the 7 required keys in .env.local; also copying:${OPTIONAL_PRESENT:- (none)}"
+
 cd "$TF_DIR"
 OIDC_EXISTS=false
 aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text \
   | grep -q "token.actions.githubusercontent.com" && OIDC_EXISTS=true
-if [ -f terraform.tfvars ]; then
-  echo "Keeping your existing terraform.tfvars"
-else
-  cat > terraform.tfvars <<EOF
+cat > terraform.tfvars <<EOF
+# Written by infrastructure/aws-setup.sh (it rewrites this file each run)
 region          = "$REGION"
 environment     = "production"
 app_domain      = "app.$DOMAIN"
@@ -69,13 +98,12 @@ sites_domain    = "sites.$DOMAIN"
 route53_zone_id = "$ZONE_ID"
 desired_count   = 1
 
-optional_secret_keys = []
+optional_secret_keys = [${OPTIONAL_PRESENT# }]
 
 github_repository           = "HSA-ATTOCK/agentpod-platform"
 create_github_oidc_provider = $([ "$OIDC_EXISTS" = true ] && echo false || echo true)
 EOF
-  echo "Wrote terraform.tfvars"
-fi
+echo "Wrote terraform.tfvars"
 
 say "6/6 Creating everything on AWS (10-20 minutes; type yes when asked)"
 terraform init -input=false -reconfigure \
@@ -85,26 +113,51 @@ terraform apply
 ROLE_ARN="$(terraform output -raw github_deploy_role_arn)"
 SECRET_NAME="$(terraform output -raw app_secret_name)"
 
-say "Done. GitHub settings"
+say "Copying your keys from .env.local into AWS Secrets Manager ($SECRET_NAME)"
+SECRET_FILE="$(mktemp)"; chmod 600 "$SECRET_FILE"; trap 'rm -f "$SECRET_FILE"' EXIT
+# shellcheck disable=SC2046,SC2086 # key names are single words; splitting is intended
+python3 - "$SECRET_FILE" $REQUIRED $(echo "$OPTIONAL_PRESENT" | tr -d '",') <<'PY' 3<"$ENV_FILE"
+import json, os, sys
+out, names = sys.argv[1], sys.argv[2:]
+vals = {}
+for line in os.fdopen(3, encoding="utf-8"):
+    line = line.strip()
+    if line.startswith("export "): line = line[7:]
+    if not line or line.startswith("#") or "=" not in line: continue
+    k, v = line.split("=", 1); k, v = k.strip(), v.strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'": v = v[1:-1]
+    elif " #" in v: v = v.split(" #", 1)[0].strip()
+    vals[k] = v
+json.dump({n: vals[n] for n in names}, open(out, "w"))
+PY
+aws secretsmanager put-secret-value --secret-id "$SECRET_NAME" --secret-string "file://$SECRET_FILE" >/dev/null
+rm -f "$SECRET_FILE"
+echo "Saved (values not shown)."
+
+say "GitHub settings"
+GH_VARS="$(terraform output -json github_variables | python3 -c 'import json,sys;[print(k,v) for k,v in json.load(sys.stdin).items()]')"
+GH_VARS="$GH_VARS
+NEXT_PUBLIC_SUPABASE_URL $(read_env NEXT_PUBLIC_SUPABASE_URL)
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY $(read_env NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY)"
 if command -v gh >/dev/null && gh secret set AWS_DEPLOY_ROLE_ARN --body "$ROLE_ARN" 2>/dev/null; then
-  terraform output -json github_variables | python3 -c 'import json,sys;[print(k,v) for k,v in json.load(sys.stdin).items()]' \
-    | while read -r k v; do gh variable set "$k" --body "$v"; done
-  echo "Saved AWS_DEPLOY_ROLE_ARN and the 4 deploy variables to GitHub."
-  GH_DONE=true
+  echo "$GH_VARS" | while read -r k v; do gh variable set "$k" --body "$v" >/dev/null; done
+  echo "Saved the secret AWS_DEPLOY_ROLE_ARN and 6 variables to GitHub. Nothing to add by hand."
 else
-  GH_DONE=false
-  echo "Couldn't save to GitHub from here. Add them by hand (Settings → Secrets and variables → Actions):"
-  echo "  Secret   AWS_DEPLOY_ROLE_ARN = $ROLE_ARN"
-  terraform output -json github_variables | python3 -c 'import json,sys;[print(f"  Variable {k} = {v}") for k,v in json.load(sys.stdin).items()]'
+  echo "GitHub didn't allow saving from this terminal. Add these by hand:"
+  echo "GitHub → the repository → Settings → Secrets and variables → Actions"
+  echo
+  echo "  'Secrets' tab → New repository secret:"
+  echo "     Name:  AWS_DEPLOY_ROLE_ARN"
+  echo "     Value: $ROLE_ARN"
+  echo
+  echo "  'Variables' tab → New repository variable (one at a time):"
+  echo "$GH_VARS" | while read -r k v; do printf '     Name: %-38s Value: %s\n' "$k" "$v"; done
 fi
 
 cat <<EOF
 
-What's left:
-  1. AWS console → Secrets Manager → $SECRET_NAME → Set secret value → Plaintext,
-     paste the JSON with your 7 keys (docs/DEPLOYMENT_GUIDE.md, step C2).
-  2. GitHub variables NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (from .env.local)$([ "$GH_DONE" = false ] && echo ", plus the ones above").
-  3. GitHub → Actions → Deploy to AWS → Run workflow.
-  4. Supabase redirect URL https://app.$DOMAIN/auth/callback and Google redirect
-     https://app.$DOMAIN/api/integrations/google/callback. Then delete the setup access key in IAM.
+=====================================================================
+ AWS setup finished. Next: GitHub → Actions → Deploy to AWS → Run workflow
+ Your app will be at: https://app.$DOMAIN
+=====================================================================
 EOF
