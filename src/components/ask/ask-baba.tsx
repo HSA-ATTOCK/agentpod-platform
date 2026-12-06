@@ -328,6 +328,8 @@ export function AskBaba({
     // How the task ended, for the "Completed in …" line under it (none while it waits for an OK)
     let outcome: TaskOutcome | null = null;
     let hadError = false;
+    // When Claude says the task ended (so catching up later keeps the real finish time)
+    let endedAt: number | undefined;
     const progressId = existingProgressId ?? crypto.randomUUID();
     let currentSessionId = sessionId;
     let pausedAtCap = false;
@@ -441,6 +443,7 @@ export function AskBaba({
         case "done":
           gotDone = true;
           outcome = event.reason === "needs_approval" ? null : taskOutcome(event.reason, hadError);
+          endedAt = event.at;
           if (event.reason === "budget_reached") pausedAtCap = true;
           else finishProgress(conversationId, progressId);
           break;
@@ -499,9 +502,20 @@ export function AskBaba({
       else finishProgress(conversationId, progressId);
       if (outcome) {
         const finished: TaskOutcome = outcome;
-        appendItems(conversationId, [
-          { id: crypto.randomUUID(), type: "task_time", startedAt, finishedAt: Date.now(), outcome: finished },
-        ]);
+        // Our clock and Claude's can differ by a little: never show a negative time
+        const finishedAt = Math.max(startedAt, endedAt ?? Date.now());
+        updateConversation(conversationId, (c) => {
+          // One line per message and outcome, so the same chat open twice (two tabs, phone and laptop) doesn't add two
+          const lastUser = c.items.findLast((i) => i.type === "user");
+          const id = `task-time-${lastUser?.id ?? progressId}-${finished}`;
+          const line: ChatItem = { id, type: "task_time", startedAt, finishedAt, outcome: finished };
+          const exists = c.items.some((i) => i.id === id);
+          return {
+            ...c,
+            updatedAt: new Date().toISOString(),
+            items: exists ? c.items.map((i) => (i.id === id ? line : i)) : [...c.items, line],
+          };
+        });
       }
       setRunStarts((prev) => {
         const next = new Map(prev);

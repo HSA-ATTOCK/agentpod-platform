@@ -128,7 +128,7 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
           // (not while it waits for someone's OK: it carries on once approved)
           if (event.reason !== "needs_approval" && !items.some((i) => i.type === "task_time")) {
             const outcome = taskOutcome(event.reason, hadError);
-            items.push({ id: crypto.randomUUID(), type: "task_time", startedAt, finishedAt: Date.now(), outcome });
+            items.push({ id: `task-time-${userItem.id}-${outcome}`, type: "task_time", startedAt, finishedAt: Math.max(startedAt, event.at ?? Date.now()), outcome });
           }
           break;
         }

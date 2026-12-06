@@ -192,30 +192,37 @@ export function createTranslator() {
 
       case "session.status_idle": {
         const reason = event.stop_reason.type;
+        const at = endedAt(event.processed_at);
         if (reason === "requires_action") return { out: [] }; // waiting for an approval; keep streaming
         if (reason === "budget_reached") {
-          return { out: [], finished: { type: "done", reason: "budget_reached" } };
+          return { out: [], finished: { type: "done", reason: "budget_reached", at } };
         }
         if (reason === "refusal") {
           return {
             out: [{ type: "error", message: "Baba declined this request." }],
-            finished: { type: "done", reason: "refusal" },
+            finished: { type: "done", reason: "refusal", at },
           };
         }
         if (reason === "retries_exhausted") {
           return {
             out: [{ type: "error", message: "Claude couldn't finish after several retries. Please try again." }],
-            finished: { type: "done", reason: "failed" },
+            finished: { type: "done", reason: "failed", at },
           };
         }
-        return { out: [], finished: { type: "done", reason: "end_turn" } };
+        return { out: [], finished: { type: "done", reason: "end_turn", at } };
       }
 
       case "session.status_terminated":
-        return { out: [], finished: { type: "done", reason: "terminated" } };
+        return { out: [], finished: { type: "done", reason: "terminated", at: endedAt(event.processed_at) } };
 
       default:
         return { out: [] };
     }
   };
+}
+
+/** Claude's timestamp for when the session stopped, in ms (undefined if missing or unreadable). */
+function endedAt(processedAt: string | undefined) {
+  const ms = processedAt ? Date.parse(processedAt) : NaN;
+  return Number.isFinite(ms) ? ms : undefined;
 }

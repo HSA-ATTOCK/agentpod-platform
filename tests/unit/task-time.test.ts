@@ -38,3 +38,16 @@ test("scheduled runs get one time line when they finish, none while waiting for 
   assert.equal(times.length, 1);
   assert.equal(times[0].type === "task_time" && times[0].outcome, "done");
 });
+
+test("the end of a task carries Claude's own end time, for catching up later", async () => {
+  const { createTranslator } = await import("../../src/lib/baba/translate");
+  const translate = createTranslator();
+  const result = translate({
+    type: "session.status_idle",
+    id: "e1",
+    processed_at: "2026-12-06T09:30:00Z",
+    stop_details: null,
+    stop_reason: { type: "end_turn" },
+  } as never);
+  assert.deepEqual(result.finished, { type: "done", reason: "end_turn", at: Date.parse("2026-12-06T09:30:00Z") });
+});

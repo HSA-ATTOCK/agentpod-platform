@@ -48,7 +48,12 @@ export type BabaStreamEvent =
   | { type: "error"; message: string }
   /** Keep-alive sent every few seconds; the UI ignores it. */
   | { type: "ping" }
-  | { type: "done"; reason: "end_turn" | "budget_reached" | "refusal" | "failed" | "terminated" | "needs_approval" };
+  | {
+      type: "done";
+      reason: "end_turn" | "budget_reached" | "refusal" | "failed" | "terminated" | "needs_approval";
+      /** When the task really ended (ms since 1970), from Claude's record: a catch-up hours later keeps the true time. */
+      at?: number;
+    };
 
 /**
  * Body of POST /api/baba/chat. The browser creates the conversation row first
