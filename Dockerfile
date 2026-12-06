@@ -22,7 +22,8 @@ ENV NEXT_PUBLIC_SUPABASE_URL=$NEXT_PUBLIC_SUPABASE_URL \
     NEXT_TELEMETRY_DISABLED=1
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
-RUN npm run build
+# public/ may be empty, and git doesn't keep empty folders
+RUN mkdir -p public && npm run build
 
 FROM public.ecr.aws/docker/library/node:22-alpine AS run
 WORKDIR /app
