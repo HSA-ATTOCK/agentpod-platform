@@ -25,6 +25,7 @@ import {
   saveConversationItems,
 } from "@/lib/data/chat-store";
 import { taskOutcome } from "@/lib/baba/transcript";
+import { taskTimes } from "@/lib/task-time";
 import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
 import { ChatHeader } from "./chat-header";
 import { Composer } from "./composer";
@@ -328,8 +329,10 @@ export function AskBaba({
     // How the task ended, for the "Completed in …" line under it (none while it waits for an OK)
     let outcome: TaskOutcome | null = null;
     let hadError = false;
-    // When Claude says the task ended (so catching up later keeps the real finish time)
+    // When the servers say the task started and ended: both from server clocks, so a computer whose
+    // clock is a minute off can't shrink the time (and catching up later keeps the real times)
     let endedAt: number | undefined;
+    let serverStartedAt: number | undefined;
     const progressId = existingProgressId ?? crypto.randomUUID();
     let currentSessionId = sessionId;
     let pausedAtCap = false;
@@ -444,6 +447,7 @@ export function AskBaba({
           gotDone = true;
           outcome = event.reason === "needs_approval" ? null : taskOutcome(event.reason, hadError);
           endedAt = event.at;
+          serverStartedAt = event.startedAt;
           if (event.reason === "budget_reached") pausedAtCap = true;
           else finishProgress(conversationId, progressId);
           break;
@@ -502,13 +506,12 @@ export function AskBaba({
       else finishProgress(conversationId, progressId);
       if (outcome) {
         const finished: TaskOutcome = outcome;
-        // Our clock and Claude's can differ by a little: never show a negative time
-        const finishedAt = Math.max(startedAt, endedAt ?? Date.now());
+        const { start, end: finishedAt } = taskTimes({ start: startedAt, end: Date.now() }, { start: serverStartedAt, end: endedAt });
         updateConversation(conversationId, (c) => {
           // One line per message and outcome, so the same chat open twice (two tabs, phone and laptop) doesn't add two
           const lastUser = c.items.findLast((i) => i.type === "user");
           const id = `task-time-${lastUser?.id ?? progressId}-${finished}`;
-          const line: ChatItem = { id, type: "task_time", startedAt, finishedAt, outcome: finished };
+          const line: ChatItem = { id, type: "task_time", startedAt: start, finishedAt, outcome: finished };
           const exists = c.items.some((i) => i.id === id);
           return {
             ...c,

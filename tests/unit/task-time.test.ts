@@ -81,3 +81,13 @@ test("a file Baba names in its reply is offered even if it was made earlier", as
   assert.deepEqual(filesToOffer(files, t, "Nothing to share."), []);
   assert.deepEqual(filesToOffer(files, t, "Saved /mnt/session/outputs/home.png.").map((f) => f.filename), ["home.png"]);
 });
+
+test("task times never mix this computer's clock with the server's", async () => {
+  const { taskTimes } = await import("../../src/lib/task-time");
+  // The computer's clock is 60 s fast; the task really took 70 s
+  const server = { start: 1_000_000, end: 1_070_000 };
+  const local = { start: 1_060_000, end: 1_130_000 };
+  assert.deepEqual(taskTimes(local, server), { start: 1_000_000, end: 1_070_000 });
+  assert.deepEqual(taskTimes(local, { end: 1_070_000 }), local); // only half known: use the computer's for both
+  assert.deepEqual(taskTimes({ start: 5, end: 3 }, {}), { start: 5, end: 5 });
+});

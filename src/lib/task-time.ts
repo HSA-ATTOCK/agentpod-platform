@@ -36,3 +36,13 @@ const LABELS: Record<TaskOutcome, string> = {
 export function taskTimeLabel(outcome: TaskOutcome, startedAt: number, finishedAt: number) {
   return `${LABELS[outcome]} ${formatDuration(finishedAt - startedAt)}`;
 }
+
+/**
+ * The start and end shown for a task. The servers' times are used when both are known (they agree with
+ * each other); otherwise this computer's for both. Never one of each: a computer clock that is a minute
+ * fast would turn a 70-second task into "Completed in 10s".
+ */
+export function taskTimes(local: { start: number; end: number }, server: { start?: number; end?: number }) {
+  const { start, end } = server.start && server.end ? { start: server.start, end: server.end } : local;
+  return { start, end: Math.max(start, end) };
+}

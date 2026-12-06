@@ -53,6 +53,11 @@ export type BabaStreamEvent =
       reason: "end_turn" | "budget_reached" | "refusal" | "failed" | "terminated" | "needs_approval";
       /** When the task really ended (ms since 1970), from Claude's record: a catch-up hours later keeps the true time. */
       at?: number;
+      /**
+       * When the task started, by the server's clock (the message's time in Claude's record when catching up).
+       * Start and end both come from servers, so a computer whose clock is off can't make the duration wrong.
+       */
+      startedAt?: number;
     };
 
 /**

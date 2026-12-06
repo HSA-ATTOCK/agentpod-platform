@@ -68,10 +68,11 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
   };
 
   try {
+    // When this task started (before any setup): its time line starts here, and only files saved
+    // since then are offered at the end (earlier ones are already in the chat)
+    let turnStartedAt = Date.now();
     const sessionId = await prepare(emit);
     const translate = createTranslator();
-    // When this task started: only files saved since then are offered at the end (earlier ones are already in the chat)
-    let turnStartedAt = Date.now();
     let finished: Finished | undefined;
 
     // Open the event stream BEFORE anything else, so no events are missed
@@ -152,7 +153,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         await new Promise((resolve) => setTimeout(resolve, 1500));
       }
       await track?.finish(finished.reason).catch((error) => console.error(`[${logName}] track`, error));
-      emit(finished);
+      emit({ ...finished, startedAt: turnStartedAt });
     }
   } catch (error) {
     if (!signal?.aborted) {
