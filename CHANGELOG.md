@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-06
+- Live on AWS (us-east-1): ECS Fargate behind a load balancer, keys in Secrets Manager, deploys from GitHub Actions (OIDC, no AWS keys in GitHub).
+- Works without a domain: CloudFront's own https address until one is added; live customer websites stay off until then.
+- One-command setup: `bash infrastructure/aws-setup.sh [domain]` (bucket, Terraform, secret from `.env.local`, GitHub values).
+- Fixes found during launch: one default subnet per zone, GitHub's immutable-ID OIDC subject, empty `public/` folder in the Docker build.
+
 ## 2026-11-28
 - Getting-started checklist on the Ask screen (ticks off steps by itself; can be hidden).
 - One-click task ideas that match the workspace's connected tools.
