@@ -5,6 +5,7 @@
 - Works without a domain: CloudFront's own https address until one is added; live customer websites stay off until then.
 - One-command setup: `bash infrastructure/aws-setup.sh [domain]` (bucket, Terraform, secret from `.env.local`, GitHub values).
 - Fixes found during launch: one default subnet per zone, GitHub's immutable-ID OIDC subject, empty `public/` folder in the Docker build.
+- Fix: tasks started from a multi-line message failed ("title must not contain Unicode control characters"); session titles are now cleaned.
 
 ## 2026-11-28
 - Getting-started checklist on the Ask screen (ticks off steps by itself; can be hidden).

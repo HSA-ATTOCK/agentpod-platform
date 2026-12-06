@@ -11,6 +11,7 @@ import type { AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { likeExact } from "@/lib/utils";
+import { sessionTitle } from "@/lib/baba/session-title";
 
 /**
  * Custom agents (PRD §28): specialists a workspace creates itself.
@@ -359,7 +360,7 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   const session = await claude.beta.sessions.create({
     agent: agent.claude_agent_id,
     environment_id: babaConfig().environmentId!,
-    title: `${agent.name}: ${task.slice(0, 60)}`,
+    title: sessionTitle(`${agent.name}: ${task}`),
     budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
     metadata: { workspace_id: ctx.workspace.id, conversation_id: scope.conversationId, custom_agent_id: agent.id },
   });

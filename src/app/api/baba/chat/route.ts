@@ -17,6 +17,7 @@ import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
 import { appOrigin } from "@/lib/email/mailer";
+import { sessionTitle } from "@/lib/baba/session-title";
 
 // Long tasks stream for a while. (Vercel caps this by plan.)
 export const maxDuration = 300;
@@ -127,7 +128,7 @@ export async function POST(request: Request) {
         const session = await claude.beta.sessions.create({
           agent: agentId!,
           environment_id: environmentId!,
-          title: text.slice(0, 80),
+          title: sessionTitle(text),
           budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
           metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
         });

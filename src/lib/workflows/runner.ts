@@ -18,6 +18,7 @@ import { cleanSteps, workflowPrompt } from "./steps";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import type { ChatItem } from "@/types/chat";
+import { sessionTitle } from "@/lib/baba/session-title";
 
 /**
  * Runs scheduled workflows. Called every minute (by the app itself while it's running,
@@ -266,7 +267,7 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
         const session = await claude.beta.sessions.create({
           agent: agentId!,
           environment_id: environmentId!,
-          title: `${wf.name} (scheduled)`.slice(0, 80),
+          title: sessionTitle(`${wf.name} (scheduled)`),
           budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
           metadata: { workspace_id: wf.workspace_id, conversation_id: conversationId, workflow_id: wf.id },
         });
