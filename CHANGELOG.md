@@ -6,6 +6,9 @@
 - One-command setup: `bash infrastructure/aws-setup.sh [domain]` (bucket, Terraform, secret from `.env.local`, GitHub values).
 - Fixes found during launch: one default subnet per zone, GitHub's immutable-ID OIDC subject, empty `public/` folder in the Docker build.
 - Fix: tasks started from a multi-line message failed ("title must not contain Unicode control characters"); session titles are now cleaned.
+- Websites are now built with Next.js (App Router, TypeScript, Tailwind CSS) as a static export. Baba delivers the site and its source code; changes start from the source. Previews and live sites fill in the site's base path automatically. **Run `npm run baba:setup` again.**
+- Agent review: clearer briefs for every specialist; the QA Reviewer builds and tests Next.js sites itself; the Mobile App Builder works without Expo's servers (they're blocked in the sandbox) and its web preview now loads correctly; the Writer re-opens files before delivering; the Data Analyst checks data quality first.
+- Fixes: self-hosted fonts were blocked on website previews; pages like /about didn't open on own domains; form "thank you" pages sent visitors from an own domain back to the preview; Slack and Microsoft were wrongly called "coming soon" in the chat; outdated "coming soon" notes on the dashboard.
 
 ## 2026-11-28
 - Getting-started checklist on the Ask screen (ticks off steps by itself; can be hidden).

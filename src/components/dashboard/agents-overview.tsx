@@ -45,9 +45,13 @@ export function AgentsOverview({ taskCounts, modelLabel, className }: AgentsOver
           </li>
         ))}
       </ul>
-      <p className="mt-2 flex items-center gap-2 text-xs text-subtle">
-        <Badge tone="neutral">{comingSoon} more</Badge> specialists coming soon, like Website Builder and Designer.
-      </p>
+      {comingSoon > 0 && (
+        <p className="mt-2 flex items-center gap-2 text-xs text-subtle">
+          <Badge tone="neutral">{comingSoon} more</Badge>
+          {comingSoon === 1 ? "specialist" : "specialists"} coming soon:{" "}
+          {specialists.filter((s) => s.status === "coming_soon").map((s) => s.name).join(", ")}.
+        </p>
+      )}
     </DashboardPanel>
   );
 }

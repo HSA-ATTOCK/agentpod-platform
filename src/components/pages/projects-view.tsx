@@ -169,7 +169,11 @@ export function ProjectsView({ files }: { files: FileRecord[] }) {
         )}
 
         <p className="text-xs text-subtle">
-          Websites and apps will appear here too once the Website Builder and Mobile App Builder agents arrive.
+          Websites and app previews made by Baba are on the{" "}
+          <Link href="/sites" className="font-medium text-foreground underline underline-offset-2">
+            Websites
+          </Link>{" "}
+          page, with their preview links and versions.
         </p>
       </section>
     </div>

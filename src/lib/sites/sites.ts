@@ -7,6 +7,7 @@ import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
+import { missingBasePath } from "./placeholders";
 
 /**
  * Website previews (PRD §9): the Website Builder zips a static site into the session's
@@ -97,7 +98,11 @@ export function unpack(zip: Uint8Array): SiteFile[] {
       if (files.some((f) => f.path === `${root}/index.html`)) files = files.map((f) => ({ ...f, path: f.path.slice(root.length + 1) }));
     }
   }
-  if (!files.some((f) => f.path === "index.html")) throw new Error("The site has no index.html at the top of the zip.");
+  const index = files.find((f) => f.path === "index.html");
+  if (!index) throw new Error("The site has no index.html at the top of the zip. For a Next.js site, zip the contents of the out/ folder.");
+  if (missingBasePath(new TextDecoder().decode(index.bytes))) {
+    throw new Error('This site was built without the preview base path, so its pages would load without styles or scripts. Next.js: set basePath: "/__baba_base__" in next.config, build again and zip the new out/ folder. Expo: set experiments.baseUrl to "/__baba_base__" in app.json, export again and zip the new dist/ folder.');
+  }
   if (files.length > MAX_FILES) throw new Error(`The site has too many files (max ${MAX_FILES}).`);
   const total = files.reduce((s, f) => s + f.bytes.byteLength, 0);
   if (total > MAX_TOTAL_BYTES) throw new Error("The site is too large for a preview (max 25 MB).");

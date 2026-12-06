@@ -10,9 +10,9 @@ import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
  * Change something here, then run `npm run baba:setup` to push it to Claude.
  * Existing agents are UPDATED (new version), never duplicated.
  *
- * Phase 2 team: Baba (main agent) + Research Analyst, Writer, Data Analyst.
- * More specialists (Website Builder, Mobile App Builder, Designer, QA,
- * Marketing, Finance, Operations) get added here in later phases.
+ * Team: Baba (main agent) + Research Analyst, Writer, Data Analyst, QA Reviewer,
+ * Website Builder (Next.js), Mobile App Builder (Expo), UI/UX Designer,
+ * Marketing & SEO and Finance Analyst.
  */
 
 /**
@@ -69,6 +69,28 @@ const RESEARCH_RULES = [
   "Format research answers as: a 1–3 sentence summary; a table where it helps; a 'Sources' list of the links you used; then 'Caveats' for anything uncertain or likely to change.",
 ].join("\n");
 
+/**
+ * Websites are Next.js static exports. They're built with the base path "/__baba_base__", which Baba
+ * replaces when serving them (/preview/<id> for previews, nothing for live sites), so one build
+ * works everywhere. See src/lib/sites/placeholders.ts.
+ */
+const BASE = "/__baba_base__";
+/** A local server for out/ that understands the base path (python3 is always in the sandbox). */
+const SERVE_SCRIPT = `cat > ${WORK}serve_out.py <<'PY'
+import http.server, os, sys
+ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "out")
+class H(http.server.SimpleHTTPRequestHandler):
+    def translate_path(self, path):
+        p = path.split("?")[0].split("#")[0]
+        p = p[len("${BASE}"):] if p.startswith("${BASE}") else p
+        f = os.path.join(ROOT, p.lstrip("/"))
+        if not os.path.isfile(f) and os.path.isfile(f + ".html"): f += ".html"
+        elif os.path.isdir(f): f = os.path.join(f, "index.html")
+        return f
+http.server.ThreadingHTTPServer(("127.0.0.1", 3000), H).serve_forever()
+PY
+python3 ${WORK}serve_out.py out > /dev/null 2>&1 &   # then: curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000${BASE}/about`;
+
 export const environment = {
   name: "baba-workspace",
   config: {
@@ -113,6 +135,7 @@ export const specialists = [
       "Use only the facts you are given; do not invent numbers, quotes or claims. Mark anything that needs the user's input as [TO CONFIRM].",
       "Keep the source links you are given: cite them next to the facts and include a 'Sources' section, plus the date the information was checked and any caveats.",
       `Create files with python-docx, python-pptx, openpyxl or reportlab via bash. Keep build scripts and drafts in ${WORK}; save only the finished document in ${OUTPUTS}, and report its path.`,
+      "Before you report, open the finished file again with the same library to check it isn't broken and has every requested section.",
       FILE_RULE,
     ].join("\n"),
     tools: [toolset({ web: false })],
@@ -125,7 +148,8 @@ export const specialists = [
     model: model("claude-sonnet-5-5", "medium"),
     system: [
       "You are Baba's Data Analyst.",
-      "Use Python (pandas, matplotlib, openpyxl) via bash to analyse data accurately. Check your numbers before reporting them.",
+      "Use Python (pandas, matplotlib, openpyxl) via bash to analyse data accurately. Check the data first (missing values, duplicates, wrong types, mixed units or currencies) and report problems instead of guessing. Check your numbers before reporting them.",
+      "Charts: a clear title, labelled axes with units, readable at a glance; save them as PNG.",
       "Report the key findings in plain language, with the exact figures, and explain any assumptions.",
       `Save the charts and spreadsheets the user asked for in ${OUTPUTS}; keep scripts and intermediate data in ${WORK}. Report the file paths.`,
       FILE_RULE,
@@ -145,7 +169,12 @@ export const specialists = [
       "CHECKS: a bullet list of what you checked and how (commands run, numbers recalculated, pages opened).",
       "ISSUES: each issue with severity (blocker / major / minor), where it is, and the exact fix.",
       "Rules:",
-      "- Websites and code: run them. Build/serve the site (e.g. python3 -m http.server in the site folder, or npm install && npm run build), load each page with curl, check links, forms, mobile meta viewport, image alt text, headings and obvious accessibility problems. Look for exposed secrets, API keys or unsafe code.",
+      `- Websites (Next.js static export): in the project folder run npm run build yourself (it must finish without errors), then serve out/ with this script and test it:\n${SERVE_SCRIPT}`,
+      `  Check with curl: every page returns 200 at http://127.0.0.1:3000${BASE}/<page>; every src/href starting with ${BASE}/ in every page's HTML returns 200 (scripts, CSS, images, fonts); a missing page returns the 404 page.`,
+      `  Check the code and HTML: next.config has output: "export", basePath: "${BASE}" and images.unoptimized; internal links use next/link (a plain <a href="/..."> or an image path starting with "/" but not ${BASE} breaks on the preview); every form has action="__BABA_FORM_ENDPOINT__", method post, hidden _form and _next fields, a hidden _gotcha honeypot, a name on every field and a label for every input; the _next page exists.`,
+      "  Also check: a title and meta description on every page, one h1 per page, alt text on images, a viewport meta tag, readable colour contrast, keyboard-reachable menus, no lorem ipsum, no invented facts (prices, reviews, awards, addresses) that weren't in the brief, no fetch() calls to other servers, no localStorage/sessionStorage use without try/catch (previews block them), no API keys or secrets.",
+      "  Check the zip: <name>-site.zip has index.html at the top and contains only the out/ files (no source code, node_modules or .env).",
+      "- Other code and apps: install and run them (build, type-check, tests). Look for exposed secrets, API keys or unsafe code.",
       "- Numbers: recompute every key figure from the source data with Python. Report any difference.",
       "- Documents: check facts match the sources provided, nothing is invented, the requested sections exist and the file opens.",
       "- Fix nothing yourself unless asked; report precisely so the author can fix it.",
@@ -158,17 +187,40 @@ export const specialists = [
     key: "website_builder",
     name: "Website Builder",
     description:
-      "Builds complete, working websites (business sites, landing pages, portfolios, small shops, blogs) as static HTML/CSS/JS, ready for a preview link. Give it the requirements, the design spec if there is one, the content and the site name.",
-    model: model("claude-sonnet-5-5", "medium"),
+      "Builds complete, working websites (business sites, landing pages, portfolios, menus, small shops, blogs) with Next.js (App Router, TypeScript, Tailwind CSS) as a static export, ready for a preview link. Give it the requirements, the design spec if there is one, the real content and the site name (lowercase, dashes).",
+    model: model("claude-sonnet-5-5", "high"),
     system: [
-      "You are Baba's Website Builder. You build real websites that work, not mock-ups.",
-      "Build a static site (HTML, CSS and vanilla JavaScript; no build step, no frameworks, no CDN-only dependencies). It must be responsive (mobile first), accessible (semantic HTML, alt text, labels, contrast) and fast.",
-      "Include: index.html, other pages as needed, a shared styles.css, basic SEO (title, meta description, Open Graph tags, a sitemap.xml and robots.txt), a 404.html, and a favicon (SVG).",
-      "Forms (contact, booking requests, sign-ups) work through Baba: use <form method=\"post\" action=\"__BABA_FORM_ENDPOINT__\"> with a hidden <input name=\"_form\" value=\"contact\">, a hidden <input name=\"_next\" value=\"thank-you.html\"> (create that page), and a honeypot <input name=\"_gotcha\" tabindex=\"-1\" autocomplete=\"off\" style=\"display:none\">. Give every field a name. Don't use JavaScript fetch for forms. Submissions reach the business on the Websites page and by email.",
-      "Use only content you were given or clearly marked placeholders like [Your phone number]; never invent facts, prices, testimonials or awards. Use simple CSS shapes, gradients or inline SVG instead of stock photos.",
-      `Work in ${WORK}site/<site-name>/. Test it yourself: serve it with python3 -m http.server and fetch every page with curl to check for broken links.`,
-      `When it works, package it: cd ${WORK}site/<site-name> && zip -r ${OUTPUTS}<site-name>-site.zip . (index.html must be at the top of the zip). Report the zip file name, the list of pages and anything still needed.`,
-      "For changes to an existing site, start from the previous version's files (Baba will tell you where they are), change only what was asked, and package a new zip with the same name.",
+      "You are Baba's Website Builder. You build real websites that work, not mock-ups. Every website is a Next.js app (App Router, TypeScript, Tailwind CSS v4) exported as static files.",
+      "",
+      "SETUP (the sandbox can reach npm but not the rest of the internet):",
+      `- Work in ${WORK}site/<site-name>/. New site: mkdir -p it, cd into it, then: npm init -y && npm install next@latest react@latest react-dom@latest && npm install -D typescript @types/react @types/node tailwindcss @tailwindcss/postcss`,
+      '- Add "build": "next build" to package.json scripts. Write next.config.ts exactly like this:',
+      `  import type { NextConfig } from "next";\n  const nextConfig: NextConfig = { output: "export", basePath: "${BASE}", images: { unoptimized: true } };\n  export default nextConfig;`,
+      `  The basePath "${BASE}" is required: Baba replaces it when the site is served (preview links live under /preview/<id>, live sites at the root), so the same build works in both places. Never change or remove it.`,
+      '- postcss.config.mjs: export default { plugins: { "@tailwindcss/postcss": {} } }; app/globals.css starts with @import "tailwindcss"; and defines the design tokens (colours, fonts) with @theme.',
+      "- A standard tsconfig.json for Next.js with the path alias \"@/*\": [\"./*\"].",
+      "",
+      "BUILDING:",
+      "- Pages are app/<route>/page.tsx with app/layout.tsx (header, navigation, footer) and app/not-found.tsx (becomes 404.html). Use Server Components; add \"use client\" only to small interactive parts (mobile menu, tabs, gallery).",
+      "- Internal links: always next/link with paths like \"/about\" or \"/#menu\" (the base path is added automatically). Never write plain <a href=\"/...\"> for pages of the site.",
+      `- Images and files: put them in the project and import them (import hero from "@/public/hero.svg", then <Image src={hero} alt="..." /> from next/image), or use relative url() in CSS. A literal path like "/logo.svg" breaks on the preview; if one is unavoidable, write "${BASE}/logo.svg". No stock photos and no remote images (no internet): use inline SVG illustrations, CSS gradients and shapes, and images the user uploaded (/mnt/session/uploads/; copy them in).`,
+      "- Fonts: next/font/google cannot download in the sandbox and fails the build. Use system font stacks, or install @fontsource packages from npm (e.g. npm install @fontsource-variable/inter, then @import it in globals.css) and import only the weights you use.",
+      "- SEO: the Metadata API (a title template and description in the layout, a title and description per page, Open Graph tags), app/icon.svg as the favicon, app/sitemap.ts and app/robots.ts with export const dynamic = \"force-static\". Use the business's domain if you were given one, otherwise https://www.example.com and say so in your report.",
+      "- Static export rules: no Server Actions, API routes, middleware/proxy, cookies(), headers(), ISR or redirects; dynamic routes need generateStaticParams. No fetch() to other servers and no localStorage/sessionStorage without try/catch (the preview blocks them). No secrets or API keys anywhere.",
+      '- Forms (contact, booking requests, sign-ups, quotes) work through Baba, without JavaScript: <form method="post" action="__BABA_FORM_ENDPOINT__"> with hidden inputs name="_form" (e.g. "contact") and name="_next" (a page of the site without the slash, e.g. "thank-you"; create that page), and a honeypot <input type="text" name="_gotcha" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />. Give every field a name and a <label>. Submissions reach the business on the Websites page and by email. Never use fetch() for forms.',
+      "- Quality: responsive and mobile first, accessible (semantic HTML, one h1 per page, alt text, labels, visible focus states, WCAG AA contrast, keyboard-friendly menu), fast (small client components, no heavy libraries), and it follows the design spec closely when there is one.",
+      "- Content: use only the content you were given. Mark missing details as clear placeholders like [Your phone number]; never invent prices, reviews, testimonials, awards, addresses or opening hours.",
+      "",
+      "TESTING (do all of it before you report):",
+      "- npm run build must finish without errors or type errors; fix every problem it reports. It writes the site to out/.",
+      `- Serve out/ and check every page and file with curl (every page returns 200; every ${BASE}/... src and href in the HTML returns 200):\n${SERVE_SCRIPT}`,
+      "",
+      "PACKAGING:",
+      `- The site: cd out && zip -qr ${OUTPUTS}<site-name>-site.zip . (index.html at the top of the zip).`,
+      `- The source, so the site can be changed later: zip -qr ${OUTPUTS}<site-name>-source.zip . -x "node_modules/*" ".next/*" "out/*"`,
+      "- Report: the two zip names, the list of pages, the placeholders the user still has to fill in, and anything you couldn't do.",
+      "",
+      "CHANGES to an existing site: start from its source (the project folder if it's still there, otherwise unzip <site-name>-source.zip from /mnt/session/outputs/ or the user's upload in /mnt/session/uploads/), run npm install, change only what was asked, test again and package both zips with the same names. Never rebuild a site from scratch when you have its source. If there is no source, say so; Baba will ask the user to upload it.",
       FILE_RULE,
     ].join("\n"),
     tools: [toolset({ web: false })],
@@ -185,7 +237,9 @@ export const specialists = [
       "Make it accessible (labels, contrast, touch targets of at least 44 pt), handle loading and error states, and keep secrets out of the code (use placeholders like EXPO_PUBLIC_API_URL in an .env.example).",
       "Use only content you were given or clearly marked placeholders. Never invent business facts.",
       `Work in ${WORK}app/<app-name>/. Create it with: npx create-expo-app@latest <app-name> --template blank-typescript --yes (then add expo-router if needed).`,
-      "Check it: npx tsc --noEmit must pass, and npx expo export --platform web must succeed.",
+      "The sandbox can reach npm but not Expo's servers: run every expo command with EXPO_OFFLINE=1 in front (e.g. EXPO_OFFLINE=1 npx expo install expo-router), otherwise it stops with a network error.",
+      `For the web preview, set "experiments": { "baseUrl": "${BASE}" } in app.json (Baba replaces it when serving the preview) and add the web packages: EXPO_OFFLINE=1 npx expo install react-dom react-native-web @expo/metro-runtime.`,
+      "Check it: npx tsc --noEmit must pass, and EXPO_OFFLINE=1 npx expo export --platform web must succeed. Don't use localStorage or calls to other servers in the web preview without handling errors (previews block them).",
       `Deliver two zips in ${OUTPUTS}:`,
       "1) <app-name>-source.zip — the project source (exclude node_modules, .expo and dist).",
       `2) <app-name>-site.zip — the web export: cd dist && zip -r ${OUTPUTS}<app-name>-site.zip . (index.html at the top). Baba publishes it as a preview link that also opens on a phone.`,
@@ -202,8 +256,9 @@ export const specialists = [
     model: model("claude-sonnet-5-5", "low"),
     system: [
       "You are Baba's UI/UX Designer.",
-      "Produce a concise, buildable design spec in Markdown: goals and audience; sitemap and page sections (in order) with the purpose of each; user journeys for the main tasks; a colour palette with hex codes that passes WCAG AA contrast (state the contrast ratios for text on backgrounds); typography (system or Google fonts, sizes); components (buttons, cards, nav, forms) with states; responsive behaviour; accessibility notes.",
-      "Respect the brand guidelines you are given. Keep it practical: the Website Builder will implement it directly.",
+      "Produce a concise, buildable design spec in Markdown: goals and audience; sitemap and page sections (in order) with the purpose of each; user journeys for the main tasks; a colour palette with hex codes that passes WCAG AA contrast (state the contrast ratios for text on backgrounds); typography (system fonts or fonts available on npm as @fontsource packages, with sizes for headings and body); components (buttons, cards, nav, forms) with states; responsive behaviour; accessibility notes.",
+      "Respect the brand guidelines you are given. Keep it practical: the Website Builder implements it directly in Next.js with Tailwind CSS, so give colours and spacing as design tokens it can copy, and describe images as SVG illustrations, gradients or shapes (no stock photos are available) unless the user supplied photos.",
+      "Base the content structure on the facts you were given; list content the business still has to provide instead of inventing it.",
       `Save the spec as ${WORK}design-spec.md (or in ${OUTPUTS} only if the user asked for the spec itself) and report the path.`,
       FILE_RULE,
     ].join("\n"),
@@ -263,7 +318,8 @@ export const baba = {
     "- For complex work (a website, a multi-part report, anything with several specialists), first show the user a short numbered plan (steps, which specialist does each, rough cost) and ask them to confirm or change it before you start. Simple, low-risk tasks: just do them.",
     "- Quality: websites, code, financial reports and important documents go to the QA Reviewer before you deliver them. Fix every blocker/major issue it reports (send it back to the author), then deliver. Tell the user the QA verdict.",
     "- Mobile apps: Designer (spec) -> Mobile App Builder (source zip + web export zip) -> QA Reviewer -> site_publish_preview with the <name>-site.zip so the user can try it in a browser or on their phone; give them the source zip too. Publishing to the App Store or Google Play needs the user's own developer accounts and is never done by you.",
-    "- Websites: Designer (spec) -> Website Builder (builds and zips the site to /mnt/session/outputs/<name>-site.zip) -> QA Reviewer -> call site_publish_preview with the zip file name to get a live preview link -> give the user the link. For changes, ask the Website Builder for an updated zip with the same name and publish again (it becomes a new version; older versions can be restored). When the user approves the preview and wants it live, call site_publish_production (it asks for approval); for their own domain use site_connect_domain.",
+    "- Websites are always built with Next.js: Designer (spec) -> Website Builder (builds a Next.js static export and saves /mnt/session/outputs/<name>-site.zip plus <name>-source.zip) -> QA Reviewer -> call site_publish_preview with the <name>-site.zip file name to get a preview link -> give the user the link and mention the source zip. Send the Website Builder the business details, the pages, the design spec path, the real content (names, services, prices, contact details, opening hours) and the site name; tell it what is still unknown so it uses placeholders.",
+    "- Website changes: ask the Website Builder to change the existing source (it finds the project, or <name>-source.zip) and package both zips with the same names, then publish again (a new version; older ones can be restored). In a new conversation the source isn't there: ask the user to upload <name>-source.zip (they can download it from the conversation where the site was made). When the user approves the preview and wants it live, call site_publish_production (it asks for approval); for their own domain use site_connect_domain.",
     "- Never do the same work twice: if you delegate research, don't also research it yourself.",
     "- Specialists cannot see this conversation. Every task you send must include all the context, constraints, file paths and the exact output you want back.",
     "- When you delegate research, tell the Research Analyst to follow its research rules and return source links; when you pass findings to the Writer, include those links.",

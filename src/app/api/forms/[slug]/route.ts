@@ -44,12 +44,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // Form name: short and plain (it appears in notifications)
   const formName = (controls._form ?? "").replace(/[^\w -]/g, "").trim().slice(0, 40) || "form";
   const db = getSupabaseAdmin();
-  const { data: site } = await db.from("sites").select("id, workspace_id, name, status, production_url").eq("slug", slug).maybeSingle();
+  const { data: site } = await db.from("sites").select("id, workspace_id, name, status, production_url, custom_domain, domain_status").eq("slug", slug).maybeSingle();
   if (!site || site.status === "disabled") return thanks("This form isn't available.", 404);
 
   const nextPage = safeNextPage(controls._next);
-  const fromLive = site.production_url && (request.headers.get("origin") ?? "").length > 0 && site.production_url.startsWith(request.headers.get("origin")!);
-  const redirect = nextPage ? `${fromLive ? site.production_url : `${serverOrigin()}/preview/${slug}`}/${nextPage}` : null;
+  // Send the visitor back to the address they came from: the live site, its own domain, or the preview
+  const origin = request.headers.get("origin") ?? "";
+  const ownDomain = site.custom_domain && site.domain_status === "live" ? `https://${site.custom_domain}` : null;
+  const back = ownDomain && origin === ownDomain ? ownDomain : site.production_url && origin && site.production_url.startsWith(origin) ? site.production_url : `${serverOrigin()}/preview/${slug}`;
+  const redirect = nextPage ? `${back}/${nextPage}` : null;
   const done = () => (redirect ? Response.redirect(redirect, 303) : thanks("Thank you! Your message was sent."));
 
   // Bots fill every field, including the hidden one: pretend it worked

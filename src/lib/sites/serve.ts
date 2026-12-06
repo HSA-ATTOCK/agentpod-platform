@@ -1,5 +1,5 @@
 import "server-only";
-import { withFormEndpoint } from "./forms";
+import { fillPlaceholders, isTextType } from "./placeholders";
 import { readSiteFile } from "./sites";
 
 /**
@@ -41,13 +41,18 @@ export async function servePreview(slug: string, path: string[]) {
       headers: { "Content-Type": "text/plain; charset=utf-8", ...SECURITY_HEADERS },
     });
   }
-  // HTML pages get a <base> so relative links resolve inside the site (Next.js drops trailing slashes)
-  if (file.type.startsWith("text/html")) {
-    // Forms post to Baba's form endpoint for this site
-    const html = withBanner(withFormEndpoint(await file.body.text(), `/api/forms/${slug}`));
-    const base = `<base href="/preview/${slug}/">`;
-    const withBase = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${base}`) : `${base}${html}`;
-    return new Response(withBase, { status: file.status ?? 200, headers: { "Content-Type": file.type, ...SECURITY_HEADERS } });
-  }
-  return new Response(file.body, { status: file.status ?? 200, headers: { "Content-Type": file.type, ...SECURITY_HEADERS } });
+  // The sandboxed page has no origin of its own ("null"), so fonts and module scripts, which the
+  // browser fetches in CORS mode, need permission to load. They're public files of a public preview.
+  const headers: Record<string, string> = { "Content-Type": file.type, ...SECURITY_HEADERS };
+  if (!file.type.startsWith("text/html")) headers["Access-Control-Allow-Origin"] = "*";
+  const status = file.status ?? 200;
+  if (!isTextType(file.type)) return new Response(file.body, { status, headers });
+  // Next.js sites use /__baba_base__ as their base path; forms post to Baba's form endpoint for this site
+  const text = fillPlaceholders(await file.body.text(), { basePath: `/preview/${slug}`, formEndpoint: `/api/forms/${slug}` });
+  if (!file.type.startsWith("text/html")) return new Response(text, { status, headers });
+  // HTML pages get a <base> so relative links resolve inside the site (the preview's home page has no trailing slash)
+  const html = withBanner(text);
+  const base = `<base href="/preview/${slug}/">`;
+  const withBase = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${base}`) : `${base}${html}`;
+  return new Response(withBase, { status, headers });
 }

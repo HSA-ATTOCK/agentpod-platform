@@ -7,7 +7,7 @@ import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { serverOrigin } from "@/lib/origin";
-import { withFormEndpoint } from "./forms";
+import { fillPlaceholders, hasPlaceholders } from "./placeholders";
 import { contentTypeFor } from "./sites";
 
 /**
@@ -32,7 +32,14 @@ export function isProductionConfigured() {
 
 export const productionUrl = (slug: string) => `https://${slug}.${process.env.SITES_PUBLIC_DOMAIN}`;
 
-const CACHE: Record<string, string> = { html: "public, max-age=60", xml: "public, max-age=300" };
+const CACHE: Record<string, string> = { html: "public, max-age=60", htm: "public, max-age=60", txt: "public, max-age=60", xml: "public, max-age=300" };
+
+/** "about.html" -> "about", "blog/index.html" -> "blog"; null for the home page and other files. */
+export function extensionlessKey(path: string) {
+  if (!/\.html?$/i.test(path) || path === "index.html") return null;
+  const key = path.replace(/\/index\.html?$/i, "").replace(/\.html?$/i, "");
+  return key && !key.includes(".") ? key : null;
+}
 
 /** Publishes `version` (default: the version live on the preview link). Returns the live URL. */
 export async function publishProduction(ctx: AppContext, siteId: string, version?: number) {
@@ -50,20 +57,29 @@ export async function publishProduction(ctx: AppContext, siteId: string, version
   const s3 = new S3Client({ region: process.env.AWS_REGION });
   const bucket = process.env.SITES_S3_BUCKET!;
   const files = (ver.files as string[]) ?? [];
+  const formEndpoint = `${serverOrigin()}/api/forms/${site.slug}`;
   for (const path of files) {
     const { data } = await db.storage.from("sites").download(`${site.id}/v${ver.version}/${path}`);
     if (!data) throw new Error(`File ${path} is missing from version ${ver.version}.`);
     const ext = path.split(".").pop()?.toLowerCase() ?? "";
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: bucket,
-        Key: `${site.slug}/${path}`,
-        // HTML forms post back to Baba (absolute address: the live site is on another domain)
-        Body: /\.html?$/i.test(path) ? withFormEndpoint(await data.text(), `${serverOrigin()}/api/forms/${site.slug}`) : new Uint8Array(await data.arrayBuffer()),
-        ContentType: contentTypeFor(path) ?? "application/octet-stream",
-        CacheControl: CACHE[ext] ?? "public, max-age=86400",
-      }),
-    );
+    // The live site sits at the root of its address: Next.js's base path placeholder becomes "".
+    // Forms post back to Baba (absolute address: the live site is on another domain).
+    const body = hasPlaceholders(path) ? fillPlaceholders(await data.text(), { basePath: "", formEndpoint }) : new Uint8Array(await data.arrayBuffer());
+    const put = (key: string) =>
+      s3.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: body,
+          ContentType: contentTypeFor(path) ?? "application/octet-stream",
+          CacheControl: CACHE[ext] ?? "public, max-age=86400",
+        }),
+      );
+    await put(`${site.slug}/${path}`);
+    // Own domains are served straight from the folder (no address rewriting), so /about must exist
+    // as well as /about.html (Next.js links have no extension)
+    const pretty = extensionlessKey(path);
+    if (pretty) await put(`${site.slug}/${pretty}`);
   }
   const cloudfront = new CloudFrontClient({ region: process.env.AWS_REGION });
   await cloudfront.send(

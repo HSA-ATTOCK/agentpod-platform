@@ -1,12 +1,5 @@
 import "server-only";
 
-/** The placeholder the Website Builder puts in form actions; replaced when the site is served or published. */
-export const FORM_ENDPOINT_TOKEN = "__BABA_FORM_ENDPOINT__";
-
-export function withFormEndpoint(html: string, endpoint: string) {
-  return html.split(FORM_ENDPOINT_TOKEN).join(endpoint);
-}
-
 const MAX_FIELDS = 30;
 const MAX_VALUE = 2000;
 

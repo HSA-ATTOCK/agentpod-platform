@@ -106,10 +106,11 @@ test("integrations: client ids are checked per service", () => {
   assert.ok(!PROVIDERS.microsoft.clientIdPattern.test("abc"));
 });
 
-import { cleanFormFields, safeNextPage, withFormEndpoint } from "../../src/lib/sites/forms";
+import { cleanFormFields, safeNextPage } from "../../src/lib/sites/forms";
+import { fillPlaceholders } from "../../src/lib/sites/placeholders";
 
 test("website forms: placeholder swap, field limits and safe redirects", () => {
-  assert.equal(withFormEndpoint('<form action="__BABA_FORM_ENDPOINT__">', "/api/forms/abc"), '<form action="/api/forms/abc">');
+  assert.equal(fillPlaceholders('<form action="__BABA_FORM_ENDPOINT__">', { basePath: "", formEndpoint: "/api/forms/abc" }), '<form action="/api/forms/abc">');
   const { data, controls } = cleanFormFields([["name", "Ada"], ["_gotcha", ""], ["_next", "thanks.html"], ["file", {} as unknown], ["msg", "x".repeat(5000)]]);
   assert.deepEqual(Object.keys(data), ["name", "msg"], "files and controls aren't stored as data");
   assert.equal(data.msg.length, 2000, "long values are cut");
