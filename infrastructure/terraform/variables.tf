@@ -66,3 +66,9 @@ variable "create_github_oidc_provider" {
   type        = bool
   default     = true
 }
+
+variable "excluded_az_ids" {
+  description = "Availability zone IDs to leave out (Fargate isn't offered in use1-az3)"
+  type        = list(string)
+  default     = ["use1-az3"]
+}
