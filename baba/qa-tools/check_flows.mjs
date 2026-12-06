@@ -3,7 +3,8 @@
 // Steps: go, click (CSS), clickText (visible text), fill + value, select + value, check (CSS), press (key), reload, wait (ms),
 // expectText / expectNoText (visible text), expect (CSS) + text, expectCount (CSS) + count, expectUrl (part of the address),
 // expectForm ({ field: "part of the value" }: the last form sent), screenshot (name).
-// Each flow starts in a fresh browser (empty cart and storage). Forms aren't really sent: they're caught and checked.
+// Each flow starts in a fresh browser (empty cart and storage). Forms aren't really sent: they're caught and checked,
+// then the browser goes to the form's _next page with ?ref=QA7REF, like Baba does (check the page shows QA7REF).
 import { mkdirSync, readFileSync } from "node:fs";
 import chromium from "@sparticuz/chromium";
 import puppeteer from "puppeteer-core";
@@ -66,7 +67,7 @@ for (const flow of flows) {
     }
     sent.push(fields);
     const next = typeof fields._next === "string" ? fields._next.replace(/^\.?\//, "") : "";
-    if (next && req.isNavigationRequest()) return req.respond({ status: 303, headers: { Location: `${root}/${next}` }, body: "" });
+    if (next && req.isNavigationRequest()) return req.respond({ status: 303, headers: { Location: `${root}/${next}?ref=QA7REF` }, body: "" });
     return req.respond({ status: 200, contentType: "application/json", headers: { "Access-Control-Allow-Origin": "*" }, body: '{"ok":true}' });
   });
 

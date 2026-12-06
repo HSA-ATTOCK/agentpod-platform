@@ -312,3 +312,16 @@ export async function readSiteFile(slug: string, path: string) {
   const { data: notFound } = await db.storage.from(BUCKET).download(`${site.id}/v${site.current_version}/404.html`);
   return notFound ? { body: notFound, type: "text/html; charset=utf-8", status: 404 } : null;
 }
+
+/** Marks a website form message (an order, a booking) as handled, or as not handled again. */
+export async function setSubmissionDone(ctx: AppContext, submissionId: string, done: boolean) {
+  if (!/^[0-9a-f-]{36}$/i.test(submissionId)) throw new Error("Message not found.");
+  const db = getSupabaseAdmin();
+  const { data: row } = await db.from("site_form_submissions").select("id, data").eq("id", submissionId).eq("workspace_id", ctx.workspace.id).maybeSingle();
+  if (!row) throw new Error("Message not found.");
+  const data = { ...(row.data as Record<string, string>) };
+  if (done) data._done = new Date().toISOString();
+  else delete data._done;
+  const { error } = await db.from("site_form_submissions").update({ data: data as unknown as Json }).eq("id", submissionId).eq("workspace_id", ctx.workspace.id);
+  if (error) throw new Error(error.message);
+}

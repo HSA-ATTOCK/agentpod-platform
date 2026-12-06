@@ -6,7 +6,7 @@ import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimited } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
 import { previewUrl } from "@/lib/sites/sites";
-import { formatSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
+import { formatSubmission, newReference, sameSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 
@@ -15,6 +15,8 @@ import type { Json } from "@/types/database";
  * Stores the submission for the site's workspace and tells its owners and admins.
  * Spam protection: a hidden "_gotcha" field must stay empty, and a rate limit per sender and site.
  * Controls: _form (form name), _next (page to show afterwards).
+ * Each submission gets a short reference (e.g. K7Q2MX) the visitor can quote; it goes to the _next page as ?ref=.
+ * The same form sent again within 10 minutes (a double tap, a resend) isn't saved twice: it gets the first one's reference.
  */
 function thanks(message: string, status = 200) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thank you</title></head>
@@ -54,8 +56,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const origin = request.headers.get("origin") ?? "";
   const ownDomain = site.custom_domain && site.domain_status === "live" ? `https://${site.custom_domain}` : null;
   const back = ownDomain && origin === ownDomain ? ownDomain : site.production_url && origin && site.production_url.startsWith(origin) ? site.production_url : previewUrl(slug);
-  const redirect = nextPage ? `${back}/${nextPage}` : null;
-  const done = () => (redirect ? Response.redirect(redirect, 303) : thanks("Thank you! Your message was sent."));
+  const done = (reference?: string) => {
+    if (nextPage) return Response.redirect(`${back}/${nextPage}${reference ? `?ref=${reference}` : ""}`, 303);
+    return thanks(`Thank you! Your message was sent.${reference ? ` Your reference is <strong>${reference}</strong>.` : ""}`);
+  };
 
   // Bots fill every field, including the hidden one: pretend it worked
   if (controls._gotcha || Object.keys(data).length === 0) return done();
@@ -67,11 +71,25 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const hourAgo = new Date(Date.now() - 3_600_000).toISOString();
   const { count: lastHour } = await db.from("site_form_submissions").select("id", { count: "exact", head: true }).eq("site_id", site.id).gte("created_at", hourAgo);
 
+  // Sent twice (double tap, back and send again): keep the first one
+  const tenMinutesAgo = new Date(Date.now() - 600_000).toISOString();
+  const { data: recent } = await db
+    .from("site_form_submissions")
+    .select("data")
+    .eq("site_id", site.id)
+    .eq("form_name", formName)
+    .gte("created_at", tenMinutesAgo)
+    .order("created_at", { ascending: false })
+    .limit(20);
+  const earlier = (recent ?? []).map((r) => r.data as Record<string, string>).find((d) => sameSubmission(d, data));
+  if (earlier) return done(earlier._ref || undefined);
+
+  const reference = newReference();
   await db.from("site_form_submissions").insert({
     site_id: site.id,
     workspace_id: site.workspace_id,
     form_name: formName,
-    data: data as unknown as Json,
+    data: { ...data, _ref: reference } as unknown as Json,
     page: request.headers.get("referer")?.slice(0, 300) ?? null,
   });
 
@@ -81,11 +99,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const summary = submissionText(rows);
   const { data: managers } = await db.from("workspace_members").select("user_id").eq("workspace_id", site.workspace_id).in("role", ["owner", "admin"]);
   const ids = (managers ?? []).map((m) => m.user_id);
-  const title = submissionTitle(formName, site.name);
+  const title = submissionTitle(formName, site.name, reference);
   await notifyInApp(ids.map((userId) => ({ userId, workspaceId: site.workspace_id, kind: "info" as const, title, body: summary, link: routes.sites })));
   // Email at most 20 messages per site per hour (the rest are still saved and in the bell menu)
-  if ((lastHour ?? 0) >= 20) return done();
+  if ((lastHour ?? 0) >= 20) return done(reference);
   const { data: people } = ids.length ? await db.from("profiles").select("email").in("id", ids) : { data: [] };
   await Promise.all((people ?? []).map((p) => sendEmail(formSubmissionEmail({ to: p.email, title, rows, text: summary, url: `${serverOrigin()}${routes.sites}` }))));
-  return done();
+  return done(reference);
 }

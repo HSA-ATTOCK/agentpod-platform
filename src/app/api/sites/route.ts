@@ -1,10 +1,11 @@
 import { canManage, getAppContext } from "@/lib/data/context";
 import { checkCustomDomain, publishProduction, requestCustomDomain } from "@/lib/sites/production";
-import { deleteSite, restoreSiteVersion, setSiteStatus } from "@/lib/sites/sites";
+import { deleteSite, restoreSiteVersion, setSiteStatus, setSubmissionDone } from "@/lib/sites/sites";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
- * POST /api/sites — body: { action: "restore" | "disable" | "enable" | "delete", siteId, version? }
+ * POST /api/sites — body: { action: "restore" | "disable" | "enable" | "delete" | ..., siteId, version? }
+ * or { action: "message_done", submissionId, done } to tick off a website form message (an order, a booking).
  * Owners and admins only.
  */
 export async function POST(request: Request) {
@@ -12,7 +13,7 @@ export async function POST(request: Request) {
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
   if (!canManage(ctx.workspace.role)) return Response.json({ error: "Only owners and admins can manage websites." }, { status: 403 });
   if (!isAdminConfigured()) return Response.json({ error: "Website previews aren't set up on this server." }, { status: 503 });
-  const body = (await request.json().catch(() => ({}))) as { action?: string; siteId?: string; version?: number; domain?: string };
+  const body = (await request.json().catch(() => ({}))) as { action?: string; siteId?: string; version?: number; domain?: string; submissionId?: string; done?: boolean };
   const siteId = typeof body.siteId === "string" ? body.siteId : "";
   try {
     switch (body.action) {
@@ -27,6 +28,9 @@ export async function POST(request: Request) {
         break;
       case "delete":
         await deleteSite(ctx, siteId);
+        break;
+      case "message_done":
+        await setSubmissionDone(ctx, String(body.submissionId ?? ""), body.done !== false);
         break;
       case "publish": {
         const live = await publishProduction(ctx, siteId, body.version ? Number(body.version) : undefined);

@@ -64,7 +64,7 @@ function contactLink(key: string, value: string): SubmissionRow["link"] {
 /** The submission's fields in a readable order: the person, then the rest, then the order, then the totals. */
 export function formatSubmission(data: Record<string, string>): SubmissionRow[] {
   const rows = Object.entries(data)
-    .filter(([, v]) => typeof v === "string" && v.trim() !== "")
+    .filter(([k, v]) => !k.startsWith("_") && typeof v === "string" && v.trim() !== "")
     .map(([key, value]) => {
       const isItems = ITEMS.test(key.trim());
       const lines = itemLines(value) ?? (value.includes("\n") ? value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean) : null);
@@ -86,11 +86,40 @@ export function submissionKind(formName: string) {
 }
 
 /** "New order on Spice Route", "New message on Spice Route" */
-export function submissionTitle(formName: string, siteName: string) {
-  return `New ${submissionKind(formName).toLowerCase()} on ${siteName}`;
+export function submissionTitle(formName: string, siteName: string, reference?: string | null) {
+  return `New ${submissionKind(formName).toLowerCase()}${reference ? ` #${reference}` : ""} on ${siteName}`;
 }
 
 /** The whole submission as plain text, one field per line and list items indented (bell menu, plain-text email). */
 export function submissionText(rows: SubmissionRow[]) {
   return rows.map((r) => (r.lines ? `${r.label}:\n${r.lines.map((l) => `  • ${l}`).join("\n")}` : `${r.label}: ${r.value}`)).join("\n");
+}
+
+/**
+ * Baba's own notes on a submission, kept in its data under names starting with "_" (visitors' fields
+ * never do: those are form controls). _ref: the reference shown to the visitor; _done: when it was handled.
+ */
+export function submissionMeta(data: Record<string, string>) {
+  return { reference: data._ref || null, doneAt: data._done || null };
+}
+
+/** The visitor's own fields only (without Baba's notes). */
+export function visitorFields(data: Record<string, string>) {
+  return Object.fromEntries(Object.entries(data).filter(([k]) => !k.startsWith("_")));
+}
+
+// No 0/O, 1/I/L: easy to read out on the phone
+const REF_LETTERS = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
+
+/** A short reference like "K7Q2MX" for the visitor to quote ("your order number"). */
+export function newReference(random: (n: number) => Uint8Array = (n) => crypto.getRandomValues(new Uint8Array(n))) {
+  return [...random(6)].map((b) => REF_LETTERS[b % REF_LETTERS.length]).join("");
+}
+
+/** True when two submissions have the same visitor fields (the same form sent twice). */
+export function sameSubmission(a: Record<string, string>, b: Record<string, string>) {
+  const x = visitorFields(a);
+  const y = visitorFields(b);
+  const keys = Object.keys(x);
+  return keys.length === Object.keys(y).length && keys.every((k) => x[k] === y[k]);
 }

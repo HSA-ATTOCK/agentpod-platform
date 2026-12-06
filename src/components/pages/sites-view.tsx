@@ -1,6 +1,6 @@
 "use client";
 
-import { ExternalLink, Globe, RotateCcw } from "lucide-react";
+import { Check, ExternalLink, Globe, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
-import { formatSubmission, submissionKind } from "@/lib/sites/submission-format";
+import { formatSubmission, submissionKind, submissionMeta, visitorFields } from "@/lib/sites/submission-format";
 
 export type SiteRow = {
   id: string;
@@ -33,15 +33,108 @@ export type SiteRow = {
 
 /** Saves a site's form messages as a CSV file (opens in Excel or Google Sheets). */
 function downloadCsv(site: SiteRow) {
-  const keys = [...new Set(site.submissions.flatMap((f) => Object.keys(f.data)))];
+  const keys = [...new Set(site.submissions.flatMap((f) => Object.keys(visitorFields(f.data))))];
   const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const rows = [["date", "form", ...keys].map(esc).join(","), ...site.submissions.map((f) => [f.createdAt, f.form, ...keys.map((k) => f.data[k] ?? "")].map(esc).join(","))];
+  const rows = [
+    ["date", "form", "reference", "handled", ...keys].map(esc).join(","),
+    ...site.submissions.map((f) => {
+      const meta = submissionMeta(f.data);
+      return [f.createdAt, f.form, meta.reference ?? "", meta.doneAt ?? "", ...keys.map((k) => f.data[k] ?? "")].map(esc).join(",");
+    }),
+  ];
   const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `${site.name.replace(/[^\w-]+/g, "-")}-messages.csv`;
   a.click();
   URL.revokeObjectURL(url);
+}
+
+/** Orders, bookings and messages sent on the site: newest first, handled ones tucked away. */
+function SiteMessages({
+  site,
+  canManage,
+  busy,
+  act,
+}: {
+  site: SiteRow;
+  canManage: boolean;
+  busy: string | null;
+  act: (key: string, body: Record<string, unknown>, done: string) => Promise<void>;
+}) {
+  const [showHandled, setShowHandled] = useState(false);
+  const open = site.submissions.filter((f) => !submissionMeta(f.data).doneAt);
+  const handled = site.submissions.length - open.length;
+  const list = (showHandled ? site.submissions : open).slice(0, 50);
+  return (
+    <details className="rounded-control border border-border">
+      <summary className="cursor-pointer px-3 py-2 text-sm text-muted">
+        Form messages ({open.length} new{handled ? `, ${handled} handled` : ""})
+      </summary>
+      <div className="space-y-2 p-3">
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          <button type="button" onClick={() => downloadCsv(site)} className="text-xs font-medium text-accent hover:underline">
+            Download as CSV
+          </button>
+          {handled > 0 && (
+            <button type="button" onClick={() => setShowHandled((v) => !v)} className="text-xs font-medium text-accent hover:underline">
+              {showHandled ? "Hide handled" : `Show handled (${handled})`}
+            </button>
+          )}
+        </div>
+        {list.length === 0 && <p className="text-sm text-muted">Nothing new. Everything has been handled.</p>}
+        <ul className="divide-y divide-border">
+          {list.map((f) => {
+            const meta = submissionMeta(f.data);
+            const key = `m-${f.id}`;
+            return (
+              <li key={f.id} className={`py-2 text-sm ${meta.doneAt ? "opacity-60" : ""}`}>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted">
+                    {submissionKind(f.form)}
+                    {meta.reference && <span className="font-mono text-foreground"> #{meta.reference}</span>} · <LocalTime iso={f.createdAt} />
+                    {meta.doneAt && <> · handled <LocalTime iso={meta.doneAt} /></>}
+                  </p>
+                  {canManage &&
+                    (meta.doneAt ? (
+                      <Button size="sm" variant="ghost" loading={busy === key} onClick={() => act(key, { action: "message_done", submissionId: f.id, done: false }, "Moved back to new.")}>
+                        <Undo2 aria-hidden="true" className="size-3.5" /> Not handled
+                      </Button>
+                    ) : (
+                      <Button size="sm" variant="secondary" loading={busy === key} onClick={() => act(key, { action: "message_done", submissionId: f.id, done: true }, "Marked as handled.")}>
+                        <Check aria-hidden="true" className="size-3.5" /> Mark handled
+                      </Button>
+                    ))}
+                </div>
+                <dl className="mt-1 grid gap-x-3 gap-y-0.5 sm:grid-cols-[8rem_1fr]">
+                  {formatSubmission(f.data).map((r, i) => (
+                    <div key={`${r.label}-${i}`} className="contents">
+                      <dt className="text-xs text-subtle sm:pt-0.5">{r.label}</dt>
+                      <dd className={`whitespace-pre-wrap break-words ${r.emphasis ? "font-semibold text-foreground" : "text-foreground"}`}>
+                        {r.lines ? (
+                          <ul className="list-disc space-y-0.5 pl-4">
+                            {r.lines.map((l, j) => (
+                              <li key={j}>{l}</li>
+                            ))}
+                          </ul>
+                        ) : r.link ? (
+                          <a href={r.link.href} className="text-accent hover:underline">
+                            {r.value}
+                          </a>
+                        ) : (
+                          r.value
+                        )}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    </details>
+  );
 }
 
 export function SitesView({ sites, canManage, productionAvailable }: { sites: SiteRow[]; canManage: boolean; productionAvailable: boolean }) {
@@ -192,47 +285,7 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
                 )}
               </div>
             </div>
-            {s.submissions.length > 0 && (
-              <details className="rounded-control border border-border">
-                <summary className="cursor-pointer px-3 py-2 text-sm text-muted">Form messages ({s.submissions.length})</summary>
-                <div className="space-y-2 p-3">
-                  <button type="button" onClick={() => downloadCsv(s)} className="text-xs font-medium text-accent hover:underline">
-                    Download as CSV
-                  </button>
-                  <ul className="divide-y divide-border">
-                    {s.submissions.slice(0, 50).map((f) => (
-                      <li key={f.id} className="py-2 text-sm">
-                        <p className="text-xs text-muted">
-                          {submissionKind(f.form)} · <LocalTime iso={f.createdAt} />
-                        </p>
-                        <dl className="mt-1 grid gap-x-3 gap-y-0.5 sm:grid-cols-[8rem_1fr]">
-                          {formatSubmission(f.data).map((r, i) => (
-                            <div key={`${r.label}-${i}`} className="contents">
-                              <dt className="text-xs text-subtle sm:pt-0.5">{r.label}</dt>
-                              <dd className={`whitespace-pre-wrap break-words ${r.emphasis ? "font-semibold text-foreground" : "text-foreground"}`}>
-                                {r.lines ? (
-                                  <ul className="list-disc space-y-0.5 pl-4">
-                                    {r.lines.map((l, j) => (
-                                      <li key={j}>{l}</li>
-                                    ))}
-                                  </ul>
-                                ) : r.link ? (
-                                  <a href={r.link.href} className="text-accent hover:underline">
-                                    {r.value}
-                                  </a>
-                                ) : (
-                                  r.value
-                                )}
-                              </dd>
-                            </div>
-                          ))}
-                        </dl>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              </details>
-            )}
+            {s.submissions.length > 0 && <SiteMessages site={s} canManage={canManage} busy={busy} act={act} />}
             <details className="rounded-control border border-border">
               <summary className="cursor-pointer px-3 py-2 text-sm text-muted">Version history ({s.versions.length})</summary>
               <ul className="divide-y divide-border">

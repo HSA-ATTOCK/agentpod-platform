@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-06
+- Order numbers: every order, booking or message sent on a Baba website gets a short reference (e.g. K7Q2MX). The visitor sees it on the thank-you page ("Your order number: K7Q2MX") and it's in the email title and on the Websites page, so a phone call can be matched to the order. Sites built before this don't show it on their thank-you page until they're rebuilt or changed.
+- No duplicate orders: the same form sent again within 10 minutes (a double tap, a resend) is saved and emailed only once.
+- Websites page: form messages can be marked as handled (and back); handled ones are tucked away under "Show handled", and the count shows how many are new. The CSV includes the reference and when it was handled.
+- Websites built by Baba get Google business details for local businesses (address, phone, opening hours), a share picture for WhatsApp and social media, and a submit button that can't be pressed twice. **Run `npm run baba:setup` again.**
 - Fix (found testing the Spice Route site): after an order, booking or message on a preview link, the visitor stayed on the form instead of seeing the thank-you page (the browser blocked Baba sending them back). The submission was saved, so a visitor could send it twice. Previews may now be sent back to their own pages. **Run `bash infrastructure/aws-setup.sh`.**
 - Fix: a missing page on a preview still showed a storage "AccessDenied" error, because CloudFront skips the earlier fix when a file is missing. CloudFront now shows its own page that sends the visitor to the website's "page not found" page (also on live sites), or a plain message if the preview has expired. **Run `bash infrastructure/aws-setup.sh`.**
 - Websites built with sample content (when you say "use placeholders") read finished: no "(placeholder)", "Chef Name" or "Photo coming soon" labels on the page; sample items are listed in the report and in SAMPLE-CONTENT.md. Order totals are sent as money ("PKR 3,250"). The QA check now flags these labels. **Run `npm run baba:setup` again.**
