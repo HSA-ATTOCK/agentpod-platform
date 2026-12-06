@@ -53,3 +53,23 @@ export function errorMessage(error: unknown) {
   if (error instanceof Anthropic.APIError) return `Claude API error (${error.status ?? "unknown"}).`;
   return "Something went wrong talking to Claude.";
 }
+
+/**
+ * Every file the agents saved in a session's outputs, newest first. Reads all pages: the API returns
+ * them a page at a time, and a website conversation soon has more than one page (a zip per version),
+ * so reading only the first page missed new files and could pick an older zip with the same name.
+ */
+export async function listSessionFiles(sessionId: string) {
+  const files = [];
+  for await (const file of getClaude().beta.files.list({ scope_id: sessionId, limit: 100, betas: ["managed-agents-2026-04-01"] })) {
+    files.push(file);
+    if (files.length >= 2000) break; // a safety limit; no real conversation gets near it
+  }
+  return files.sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+}
+
+/** The newest output file with this exact name (an agent saving the same name again makes a newer version). */
+export async function findSessionFile(sessionId: string, fileName: string) {
+  const files = await listSessionFiles(sessionId);
+  return { file: files.find((f) => f.filename === fileName), files };
+}

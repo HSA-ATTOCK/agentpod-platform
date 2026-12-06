@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { babaGate, loadConversation, notFound } from "@/lib/baba/conversations";
-import { errorMessage, getClaude } from "@/lib/baba/server";
+import { INLINE_IMAGE_TYPES } from "@/lib/baba/client";
+import { errorMessage, getClaude, listSessionFiles } from "@/lib/baba/server";
 
 /**
  * GET /api/baba/files/[fileId]?conversation=<id>
@@ -16,20 +17,20 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/baba/fil
 
   try {
     const claude = getClaude();
-    const files = await claude.beta.files.list({
-      scope_id: conversation.claude_session_id,
-      betas: ["managed-agents-2026-04-01"],
-    });
-    const file = files.data.find((f) => f.id === fileId);
+    const file = (await listSessionFiles(conversation.claude_session_id)).find((f) => f.id === fileId);
     if (!file) return Response.json({ error: "File not found." }, { status: 404 });
 
     const download = await claude.beta.files.download(fileId);
     const safeName = file.filename.replace(/[^\w.\- ]+/g, "_");
+    // ?inline=1 shows a picture in the chat; only plain image types, with the type set from the name, never sniffed
+    const imageType = INLINE_IMAGE_TYPES[file.filename.split(".").pop()?.toLowerCase() ?? ""];
+    const inline = request.nextUrl.searchParams.get("inline") === "1" && Boolean(imageType);
     return new Response(download.body, {
       headers: {
-        "Content-Type": download.headers.get("content-type") ?? "application/octet-stream",
-        "Content-Disposition": `attachment; filename="${safeName}"`,
-        "Cache-Control": "no-store",
+        "Content-Type": inline ? imageType : (download.headers.get("content-type") ?? "application/octet-stream"),
+        "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${safeName}"`,
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": inline ? "private, max-age=3600" : "no-store",
       },
     });
   } catch (error) {

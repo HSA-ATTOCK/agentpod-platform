@@ -4,6 +4,7 @@ import {
   FileText,
   Files,
   Globe,
+  Image as ImageIcon,
   Mail,
   MessageSquare,
   Presentation,
@@ -23,6 +24,7 @@ export const fileKindMeta: Record<ChatFileKind, { label: string; icon: LucideIco
   spreadsheet: { label: "Spreadsheet", icon: FileSpreadsheet },
   document: { label: "Document", icon: FileText },
   presentation: { label: "Presentation", icon: Presentation },
+  image: { label: "Image", icon: ImageIcon },
   other: { label: "File", icon: Files },
 };
 

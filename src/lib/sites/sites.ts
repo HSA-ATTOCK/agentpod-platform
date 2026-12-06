@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import { unzipSync } from "fflate";
-import { getClaude } from "@/lib/baba/server";
+import { findSessionFile, getClaude } from "@/lib/baba/server";
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
@@ -140,10 +140,10 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
 
   // The zip the agents saved in this conversation's outputs
   const claude = getClaude();
-  const files = await claude.beta.files.list({ scope_id: scope.sessionId, betas: ["managed-agents-2026-04-01"] });
-  const zipFile = files.data.filter((f) => f.filename === zipName).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
+  const { file: zipFile, files } = await findSessionFile(scope.sessionId, zipName);
   if (!zipFile) {
-    throw new Error(`No file called "${zipName}" in this conversation's outputs. Files there: ${files.data.map((f) => f.filename).join(", ") || "none yet"}.`);
+    const names = [...new Set(files.map((f) => f.filename))];
+    throw new Error(`No file called "${zipName}" in this conversation's outputs. Files there: ${names.join(", ") || "none yet"}.`);
   }
   const download = await claude.beta.files.download(zipFile.id);
   const siteFiles = unpack(new Uint8Array(await download.arrayBuffer()));

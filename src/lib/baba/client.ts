@@ -88,12 +88,19 @@ export function fileDownloadUrl(fileId: string, conversationId: string) {
   return `/api/baba/files/${encodeURIComponent(fileId)}?conversation=${encodeURIComponent(conversationId)}`;
 }
 
+/**
+ * Pictures shown right in the chat (e.g. a website screenshot). SVG is left out on purpose:
+ * it can contain scripts, so it's only ever downloaded.
+ */
+export const INLINE_IMAGE_TYPES: Record<string, string> = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp", gif: "image/gif" };
+
 /** Guesses the file kind from its extension, for the icon. */
 export function fileKindFromName(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
   if (["xlsx", "xls", "csv"].includes(ext)) return "spreadsheet" as const;
   if (["docx", "doc", "pdf", "md", "txt"].includes(ext)) return "document" as const;
   if (["pptx", "ppt"].includes(ext)) return "presentation" as const;
+  if (INLINE_IMAGE_TYPES[ext]) return "image" as const;
   return "other" as const;
 }
 

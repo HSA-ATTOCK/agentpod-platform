@@ -36,7 +36,7 @@ export type ChatSource = {
   url: string;
 };
 
-export type ChatFileKind = "spreadsheet" | "document" | "presentation" | "other";
+export type ChatFileKind = "spreadsheet" | "document" | "presentation" | "image" | "other";
 
 export type ChatFile = {
   id: string;

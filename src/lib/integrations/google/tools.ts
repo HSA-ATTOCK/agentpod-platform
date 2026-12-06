@@ -1,5 +1,5 @@
 import "server-only";
-import { getClaude } from "@/lib/baba/server";
+import { findSessionFile, getClaude } from "@/lib/baba/server";
 import { googleAccessToken } from "./oauth";
 
 /**
@@ -285,10 +285,9 @@ async function driveSaveOutput(token: string, input: Input, ctx: ToolContext) {
   const fileName = str(input, "file_name", true)!.split("/").pop()!;
   const folderId = str(input, "folder_id");
   const claude = getClaude();
-  const files = await claude.beta.files.list({ scope_id: ctx.sessionId, betas: ["managed-agents-2026-04-01"] });
-  const file = files.data.find((f) => f.filename === fileName);
+  const { file, files } = await findSessionFile(ctx.sessionId, fileName);
   if (!file) {
-    return `No finished file called "${fileName}" was found. Save it to /mnt/session/outputs/ first (exact name), then try again. Files there: ${files.data.map((f) => f.filename).join(", ") || "none yet"}.`;
+    return `No finished file called "${fileName}" was found. Save it to /mnt/session/outputs/ first (exact name), then try again. Files there: ${[...new Set(files.map((f) => f.filename))].join(", ") || "none yet"}.`;
   }
   const download = await claude.beta.files.download(file.id);
   const bytes = Buffer.from(await download.arrayBuffer());

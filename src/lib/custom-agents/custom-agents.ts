@@ -6,7 +6,7 @@ import { chat, costCents as modelCost, parseExternalModels, ProviderError, provi
 import { monthlyLimitReached } from "@/lib/baba/conversations";
 import { GOOGLE_TOOL_NAMES, runGoogleTool } from "@/lib/integrations/google/tools";
 import { runWorkspaceTool } from "@/lib/workspace-tools/tools";
-import { babaConfig, getClaude } from "@/lib/baba/server";
+import { babaConfig, getClaude, listSessionFiles } from "@/lib/baba/server";
 import type { AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -412,8 +412,10 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   // Its finished files: copied into this conversation's workspace for Baba to deliver
   const copied: string[] = [];
   try {
-    const files = await claude.beta.files.list({ scope_id: session.id, betas: ["managed-agents-2026-04-01"] });
-    for (const file of files.data.slice(0, 10)) {
+    // Newest version of each file name, at most 10
+    const latest = new Map<string, Awaited<ReturnType<typeof listSessionFiles>>[number]>();
+    for (const file of await listSessionFiles(session.id)) if (!latest.has(file.filename)) latest.set(file.filename, file);
+    for (const file of [...latest.values()].slice(0, 10)) {
       const download = await claude.beta.files.download(file.id);
       const uploaded = await claude.beta.files.upload({
         file: new File([await download.arrayBuffer()], file.filename, { type: download.headers.get("content-type") ?? "application/octet-stream" }),

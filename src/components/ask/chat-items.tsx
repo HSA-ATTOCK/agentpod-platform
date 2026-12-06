@@ -230,6 +230,13 @@ export function FileCard({ item }: { item: ItemOf<"file"> }) {
           </button>
         )}
       </div>
+      {item.file.kind === "image" && item.file.downloadUrl && (
+        <a href={`${item.file.downloadUrl}&inline=1`} target="_blank" rel="noopener noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-background" aria-label={`Open ${item.file.name} full size`}>
+          {/* A private file from our own API (signed-in only), so next/image's optimizer can't fetch it */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={`${item.file.downloadUrl}&inline=1`} alt={item.file.name} loading="lazy" className="max-h-96 w-full object-cover object-top" />
+        </a>
+      )}
       {!item.file.downloadUrl && <p className="mt-2 text-[11px] text-subtle">Sample file — not downloadable.</p>}
     </div>
   );

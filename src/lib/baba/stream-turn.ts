@@ -5,7 +5,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import type { BabaStreamEvent } from "./protocol";
 import type { CustomToolHandler } from "./custom-tools";
-import { errorMessage, getClaude } from "./server";
+import { errorMessage, getClaude, listSessionFiles } from "./server";
 import { createTranslator } from "./translate";
 
 /** How often to send a keep-alive line, so proxies (Codespaces, Vercel) don't drop a quiet connection. */
@@ -67,6 +67,8 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
   try {
     const sessionId = await prepare(emit);
     const translate = createTranslator();
+    // When this task started: only files saved since then are offered at the end (earlier ones are already in the chat)
+    let turnStartedAt = Date.now();
     let finished: Finished | undefined;
 
     // Open the event stream BEFORE anything else, so no events are missed
@@ -89,6 +91,8 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       }
       const turnStart = history.findLastIndex((event) => event.type === "user.message");
       const turn = history.slice(turnStart + 1);
+      const sentAt = turnStart >= 0 ? (history[turnStart] as { processed_at?: string | null }).processed_at : null;
+      if (sentAt && Number.isFinite(Date.parse(sentAt))) turnStartedAt = Date.parse(sentAt);
       // Custom tool calls that already have an answer mustn't run again
       const answered = new Set(
         turn.flatMap((event) => (event.type === "user.custom_tool_result" ? [event.custom_tool_use_id] : [])),
@@ -134,14 +138,11 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     }
 
     if (finished) {
-      // Files the agents saved to /mnt/session/outputs/ (indexing can lag a moment)
+      // Files the agents saved to /mnt/session/outputs/ during this task (indexing can lag a moment)
       for (let attempt = 0; attempt < 3; attempt++) {
-        const files = await claude.beta.files.list({ scope_id: sessionId, betas: ["managed-agents-2026-04-01"] });
-        if (files.data.length > 0) {
-          emit({
-            type: "files",
-            files: files.data.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })),
-          });
+        const files = newFilesSince(await listSessionFiles(sessionId), turnStartedAt);
+        if (files.length > 0) {
+          emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
           break;
         }
         if (finished.reason === "budget_reached") break; // don't wait on a paused task
@@ -205,4 +206,19 @@ export function streamTurn(turn: TurnOptions): Response {
       "X-Accel-Buffering": "no",
     },
   });
+}
+
+/**
+ * The files saved during this task, newest version of each name, oldest first (the order they were made).
+ * A minute of slack covers small clock differences; a file shown earlier is skipped by the chat anyway.
+ */
+export function newFilesSince<F extends { filename: string; created_at: string }>(newestFirst: F[], since: number) {
+  const seen = new Set<string>();
+  const out: F[] = [];
+  for (const file of newestFirst) {
+    if (Date.parse(file.created_at) < since - 60_000 || seen.has(file.filename)) continue;
+    seen.add(file.filename);
+    out.push(file);
+  }
+  return out.reverse();
 }

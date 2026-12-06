@@ -51,3 +51,18 @@ test("the end of a task carries Claude's own end time, for catching up later", a
   } as never);
   assert.deepEqual(result.finished, { type: "done", reason: "end_turn", at: Date.parse("2026-12-06T09:30:00Z") });
 });
+
+test("a task only offers the files it made, newest version of each name", async () => {
+  const { newFilesSince } = await import("../../src/lib/baba/stream-turn");
+  const t = Date.parse("2026-12-06T15:00:00Z");
+  const at = (min: number) => new Date(t + min * 60_000).toISOString();
+  const newestFirst = [
+    { filename: "cafe-home.png", created_at: at(3) },
+    { filename: "cafe-site.zip", created_at: at(2) },
+    { filename: "cafe-site.zip", created_at: at(1) }, // same name saved twice in this task
+    { filename: "cafe-site.zip", created_at: at(-30) }, // an earlier task's version
+    { filename: "cafe-source.zip", created_at: at(-30) },
+  ];
+  assert.deepEqual(newFilesSince(newestFirst, t).map((f) => `${f.filename}@${f.created_at}`), [`cafe-site.zip@${at(2)}`, `cafe-home.png@${at(3)}`]);
+  assert.deepEqual(newFilesSince(newestFirst.slice(3), t), []);
+});
