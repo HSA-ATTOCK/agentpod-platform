@@ -228,7 +228,7 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
     type: "text",
     text: trigger.kind === "webhook" ? `Webhook run of the “${wf.name}” workflow.` : `Scheduled run of the “${wf.name}” workflow.`,
   };
-  const userItem: ChatItem = { id: crypto.randomUUID(), type: "user", text: instruction, attachments: [] };
+  const userItem: ChatItem = { id: crypto.randomUUID(), type: "user", text: instruction, attachments: [], sentAt: Date.now() };
   const transcript = createTranscript(conversationId, note);
   transcript.items.push(userItem);
 

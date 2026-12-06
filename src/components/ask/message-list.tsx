@@ -20,6 +20,7 @@ import {
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
 import { MarkdownReply } from "./markdown-reply";
 import { MessageActions } from "./message-actions";
+import { TaskTime, TaskTimer } from "./task-time";
 import { ToolApprovalCard } from "./tool-approval-card";
 
 type MessageListProps = {
@@ -37,6 +38,8 @@ type MessageListProps = {
   onSend: (text: string) => void;
   /** Puts the last message back in the box to change and send again. */
   onEdit?: (text: string) => void;
+  /** When the running task started (shows a live timer under it). */
+  runStartedAt?: number;
 };
 
 type Handlers = Pick<
@@ -47,7 +50,7 @@ type Handlers = Pick<
 // Item types that get Copy / Retry / Helpful buttons underneath
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
 // Item types that sit under the previous Baba message without their own avatar
-const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file"]);
+const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
 function renderItem(
   item: ChatItem,
@@ -87,6 +90,8 @@ function renderItem(
       return <OAuthAppCard item={item} {...cardProps} />;
     case "budget_paused":
       return <BudgetPausedCard item={item} cost={cost} busy={working} onContinue={() => onContinue(item.id)} />;
+    case "task_time":
+      return <TaskTime item={item} />;
     case "user":
       return null;
   }
@@ -105,6 +110,7 @@ export function MessageList({
   conversationId,
   onSend,
   onEdit,
+  runStartedAt,
 }: MessageListProps) {
   const lastUserId = [...items].reverse().find((i) => i.type === "user")?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -153,7 +159,7 @@ export function MessageList({
             const previous = items[index - 1];
             const showAvatar = !NO_AVATAR.has(item.type) || previous?.type === "user";
             return (
-              <BabaRow key={item.id} showAvatar={showAvatar} className="group">
+              <BabaRow key={item.id} showAvatar={showAvatar} className={item.type === "task_time" ? "-mt-3" : "group"}>
                 {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })}
                 {WITH_ACTIONS.has(item.type) && (
                   <MessageActions copyText={itemToPlainText(item)} onRetry={onRetry} />
@@ -164,6 +170,7 @@ export function MessageList({
           {working && (
             <BabaRow>
               <ThinkingIndicator />
+              {runStartedAt && <TaskTimer startedAt={runStartedAt} />}
             </BabaRow>
           )}
         </div>

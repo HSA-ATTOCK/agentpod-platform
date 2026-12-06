@@ -1,6 +1,6 @@
 import { fileDownloadUrl, fileKindFromName, formatBytes } from "./client";
 import type { BabaStreamEvent } from "./protocol";
-import type { ChatItem, TaskStep } from "@/types/chat";
+import type { ChatItem, TaskOutcome, TaskStep } from "@/types/chat";
 
 /**
  * Builds the chat items for a run nobody is watching (scheduled workflows), the same way
@@ -9,6 +9,8 @@ import type { ChatItem, TaskStep } from "@/types/chat";
 export function createTranscript(conversationId: string, userItem: ChatItem) {
   const progressId = crypto.randomUUID();
   const items: ChatItem[] = [userItem];
+  const startedAt = Date.now();
+  let hadError = false;
   let changed = true;
 
   function progress() {
@@ -73,6 +75,7 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
         }
         case "error":
           items.push({ id: crypto.randomUUID(), type: "error", text: event.message });
+          hadError = true;
           break;
         case "connect_request":
           items.push({ id: `connect_request-${event.id}`, type: "connect_request", service: event.service, reason: event.reason, status: "pending" });
@@ -121,6 +124,12 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
             p.title = "Done";
             p.steps = p.steps.map((s) => (s.status === "failed" ? s : { ...s, status: "done" }));
           }
+          // The "Completed in …" line under the task
+          // (not while it waits for someone's OK: it carries on once approved)
+          if (event.reason !== "needs_approval" && !items.some((i) => i.type === "task_time")) {
+            const outcome = taskOutcome(event.reason, hadError);
+            items.push({ id: crypto.randomUUID(), type: "task_time", startedAt, finishedAt: Date.now(), outcome });
+          }
           break;
         }
         default:
@@ -129,4 +138,11 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
       changed = true;
     },
   };
+}
+
+/** How a task ended, for the "Completed in …" line, from the stream's "done" reason. */
+export function taskOutcome(reason: Extract<BabaStreamEvent, { type: "done" }>["reason"], hadError: boolean): TaskOutcome {
+  if (reason === "budget_reached") return "paused";
+  if (reason === "failed" || reason === "terminated" || reason === "refusal" || hadError) return "failed";
+  return "done";
 }

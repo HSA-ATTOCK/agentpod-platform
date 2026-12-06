@@ -59,7 +59,14 @@ export type ApprovalStatus = "pending" | "approved" | "rejected";
 export type ToolId = "web_search" | "code" | "gmail" | "slack" | "files";
 
 export type ChatItem =
-  | { id: string; type: "user"; text: string; attachments: ChatAttachment[] }
+  | {
+      id: string;
+      type: "user";
+      text: string;
+      attachments: ChatAttachment[];
+      /** When it was sent (ms since 1970). Missing on messages from before task times were added. */
+      sentAt?: number;
+    }
   | { id: string; type: "progress"; title: string; steps: TaskStep[] }
   | { id: string; type: "sources"; sources: ChatSource[]; totalCount: number }
   | { id: string; type: "answer"; blocks: AnswerBlock[] }
@@ -137,7 +144,11 @@ export type ChatItem =
   /** A secure form for connecting a database (read-only; the password goes to the server only). */
   | { id: string; type: "db_request"; engine: "postgres" | "mysql"; reason: string; status: "pending" | "saved"; name?: string }
   /** Shown when the conversation hits its spending cap; "Continue" resumes the same task. */
-  | { id: string; type: "budget_paused"; status: "paused" | "resumed" };
+  | { id: string; type: "budget_paused"; status: "paused" | "resumed" }
+  /** The line under a finished task: how long it took and when it ended (times in ms since 1970). */
+  | { id: string; type: "task_time"; startedAt: number; finishedAt: number; outcome: TaskOutcome };
+
+export type TaskOutcome = "done" | "failed" | "stopped" | "paused";
 
 export type Conversation = {
   id: string;

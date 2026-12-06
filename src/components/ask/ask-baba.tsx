@@ -24,7 +24,8 @@ import {
   renameConversation,
   saveConversationItems,
 } from "@/lib/data/chat-store";
-import type { ChatAttachment, ChatItem, Conversation } from "@/types/chat";
+import { taskOutcome } from "@/lib/baba/transcript";
+import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
 import { ChatHeader } from "./chat-header";
 import { Composer } from "./composer";
 import { ConversationList } from "./conversation-list";
@@ -41,6 +42,12 @@ const SAVE_DELAY_MS = 800;
 
 // The Task details panel sits beside the chat from this width; below it, it opens as a sheet.
 const WIDE_SCREEN_QUERY = "(min-width: 1280px)";
+
+/** When the latest message was sent, so a task we catch up on is timed from its start. */
+function lastSentAt(items: ChatItem[]) {
+  const lastUser = [...items].reverse().find((i) => i.type === "user");
+  return lastUser?.type === "user" && lastUser.sentAt ? lastUser.sentAt : Date.now();
+}
 
 function titleFrom(text: string, attachments: ChatAttachment[]) {
   const source = text || attachments[0]?.name || "New chat";
@@ -98,6 +105,10 @@ export function AskBaba({
   const [conversationsSheetOpen, setConversationsSheetOpen] = useState(false);
 
   const runsRef = useRef(new Map<string, AbortController>());
+  /** When each running task started (for the live timer under it). */
+  const [runStarts, setRunStarts] = useState(() => new Map<string, number>());
+  /** Conversations whose task was stopped with the Stop button (not just left by changing page). */
+  const stoppedRef = useRef(new Set<string>());
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
@@ -222,6 +233,7 @@ export function AskBaba({
     if (controller) {
       // Tell Claude to stop the task, then stop listening
       void interruptBaba(id);
+      stoppedRef.current.add(id);
       controller.abort();
       runsRef.current.delete(id);
     }
@@ -292,12 +304,19 @@ export function AskBaba({
     open: (options: StreamOptions) => Promise<void>,
     /** Continue an existing progress block (after "Continue") instead of starting a new one. */
     existingProgressId?: string,
+    /** When the task started, if before now (catching up on a task that was already running). */
+    startedAt = Date.now(),
   ) {
     // Already following this conversation: don't start a second listener
     if (runsRef.current.has(conversationId)) return;
     const controller = new AbortController();
     runsRef.current.set(conversationId, controller);
+    stoppedRef.current.delete(conversationId);
+    setRunStarts((prev) => new Map(prev).set(conversationId, startedAt));
     markRunning(conversationId, true);
+    // How the task ended, for the "Completed in …" line under it (none while it waits for an OK)
+    let outcome: TaskOutcome | null = null;
+    let hadError = false;
     const progressId = existingProgressId ?? crypto.randomUUID();
     let currentSessionId = sessionId;
     let pausedAtCap = false;
@@ -406,9 +425,11 @@ export function AskBaba({
           break;
         case "error":
           appendItems(conversationId, [{ id: crypto.randomUUID(), type: "error", text: event.message }]);
+          hadError = true;
           break;
         case "done":
           gotDone = true;
+          outcome = event.reason === "needs_approval" ? null : taskOutcome(event.reason, hadError);
           if (event.reason === "budget_reached") pausedAtCap = true;
           else finishProgress(conversationId, progressId);
           break;
@@ -441,6 +462,7 @@ export function AskBaba({
         }
       }
 
+      if (!gotDone && controller.signal.aborted && stoppedRef.current.has(conversationId)) outcome = "stopped";
       if (!gotDone && !controller.signal.aborted) {
         const message =
           lastError instanceof Error && !/network|fetch|protocol/i.test(lastError.message)
@@ -449,7 +471,10 @@ export function AskBaba({
         appendItems(conversationId, [{ id: crypto.randomUUID(), type: "error", text: message }]);
       }
     } catch (error) {
-      if (!isAbort(error)) {
+      if (isAbort(error)) {
+        if (stoppedRef.current.has(conversationId) && !gotDone) outcome = "stopped";
+      } else {
+        outcome = "failed";
         appendItems(conversationId, [
           {
             id: crypto.randomUUID(),
@@ -461,6 +486,17 @@ export function AskBaba({
     } finally {
       if (pausedAtCap) pauseProgress(conversationId, progressId);
       else finishProgress(conversationId, progressId);
+      if (outcome) {
+        const finished: TaskOutcome = outcome;
+        appendItems(conversationId, [
+          { id: crypto.randomUUID(), type: "task_time", startedAt, finishedAt: Date.now(), outcome: finished },
+        ]);
+      }
+      setRunStarts((prev) => {
+        const next = new Map(prev);
+        next.delete(conversationId);
+        return next;
+      });
       if (runsRef.current.get(conversationId) === controller) {
         runsRef.current.delete(conversationId);
         markRunning(conversationId, false);
@@ -476,6 +512,7 @@ export function AskBaba({
       type: "user",
       text,
       attachments: attachments.map(({ id, name, sizeLabel }) => ({ id, name, sizeLabel })),
+      sentAt: Date.now(),
     };
     const files = attachments.flatMap((a) =>
       a.upload ? [{ fileId: a.upload.fileId, token: a.upload.token, name: a.name, mimeType: a.upload.mimeType }] : [],
@@ -569,7 +606,7 @@ export function AskBaba({
     if (!working) {
       const id = active.id;
       const progress = [...active.items].reverse().find((i) => i.type === "progress");
-      void runBaba(id, active.sessionId, (options) => watchBaba(id, options), progress?.id);
+      void runBaba(id, active.sessionId, (options) => watchBaba(id, options), progress?.id, lastSentAt(active.items));
     }
   }
 
@@ -599,7 +636,7 @@ export function AskBaba({
             (lastProgress?.type === "progress" && lastProgress.title === "Working on it") || last?.type === "user";
           if (conversation.sessionId && unfinished && !conversation.paused) {
             const sessionId = conversation.sessionId;
-            void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id);
+            void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id, lastSentAt(items));
           }
         })
         .catch((error) => {
@@ -723,6 +760,7 @@ export function AskBaba({
               key={active.id}
               items={active.items}
               working={working}
+              runStartedAt={working ? runStarts.get(active.id) : undefined}
               onUpdateItem={updateItem}
               onToolDecision={decideTool}
               onContinue={continueAfterCap}
