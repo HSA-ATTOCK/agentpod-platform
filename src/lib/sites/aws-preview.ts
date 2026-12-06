@@ -32,7 +32,7 @@ export type PreviewFile = { path: string; bytes: Uint8Array; type: string };
 export async function uploadAwsPreview(slug: string, files: PreviewFile[]) {
   const client = s3();
   const bucket = process.env.SITES_S3_BUCKET!;
-  const opts = { basePath: `/p/${slug}`, formEndpoint: `${serverOrigin()}/api/forms/${slug}` };
+  const opts = { basePath: `/p/${slug}`, formEndpoint: `${serverOrigin()}/api/forms/${slug}`, siteUrl: awsPreviewUrl(slug) };
   const decoder = new TextDecoder();
   const queue = [...files];
   const worker = async () => {

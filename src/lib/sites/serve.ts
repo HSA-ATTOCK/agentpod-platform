@@ -1,6 +1,7 @@
 import "server-only";
 import { awsPreviewUrl, isAwsPreviewConfigured } from "./aws-preview";
 import { fillPlaceholders, isTextType, previewHtml } from "./placeholders";
+import { serverOrigin } from "@/lib/origin";
 import { readSiteFile } from "./sites";
 
 /**
@@ -47,7 +48,7 @@ export async function servePreview(slug: string, path: string[]) {
   const status = file.status ?? 200;
   if (!isTextType(file.type)) return new Response(file.body, { status, headers });
   // Next.js sites use /__baba_base__ as their base path; forms post to Baba's form endpoint for this site
-  const opts = { basePath: `/preview/${slug}`, formEndpoint: `/api/forms/${slug}` };
+  const opts = { basePath: `/preview/${slug}`, formEndpoint: `/api/forms/${slug}`, siteUrl: `${serverOrigin()}/preview/${slug}` };
   const text = await file.body.text();
   if (!file.type.startsWith("text/html")) return new Response(fillPlaceholders(text, opts), { status, headers });
   return new Response(previewHtml(text, opts), { status, headers });

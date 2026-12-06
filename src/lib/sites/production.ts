@@ -48,7 +48,7 @@ export async function publishProduction(ctx: AppContext, siteId: string, version
   }
   if (ctx.workspace.role !== "owner" && ctx.workspace.role !== "admin") throw new Error("Only workspace owners and admins can publish a website.");
   const db = getSupabaseAdmin();
-  const { data: site } = await db.from("sites").select("id, slug, name, current_version, status, domain_distribution_id").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
+  const { data: site } = await db.from("sites").select("id, slug, name, current_version, status, domain_distribution_id, custom_domain").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("That site wasn't found.");
   const v = version ?? site.current_version;
   const { data: ver } = await db.from("site_versions").select("version, files").eq("site_id", site.id).eq("version", v ?? -1).maybeSingle();
@@ -58,13 +58,15 @@ export async function publishProduction(ctx: AppContext, siteId: string, version
   const bucket = process.env.SITES_S3_BUCKET!;
   const files = (ver.files as string[]) ?? [];
   const formEndpoint = `${serverOrigin()}/api/forms/${site.slug}`;
+  // The site's own address in its sitemap and share links: the user's domain once connected
+  const siteUrl = site.custom_domain ? `https://${site.custom_domain}` : productionUrl(site.slug);
   for (const path of files) {
     const { data } = await db.storage.from("sites").download(`${site.id}/v${ver.version}/${path}`);
     if (!data) throw new Error(`File ${path} is missing from version ${ver.version}.`);
     const ext = path.split(".").pop()?.toLowerCase() ?? "";
     // The live site sits at the root of its address: Next.js's base path placeholder becomes "".
     // Forms post back to Baba (absolute address: the live site is on another domain).
-    const body = hasPlaceholders(path) ? fillPlaceholders(await data.text(), { basePath: "", formEndpoint }) : new Uint8Array(await data.arrayBuffer());
+    const body = hasPlaceholders(path) ? fillPlaceholders(await data.text(), { basePath: "", formEndpoint, siteUrl }) : new Uint8Array(await data.arrayBuffer());
     const put = (key: string) =>
       s3.send(
         new PutObjectCommand({

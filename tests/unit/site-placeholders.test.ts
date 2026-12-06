@@ -43,3 +43,12 @@ test("content types that are rewritten", () => {
   for (const t of ["text/html; charset=utf-8", "text/javascript; charset=utf-8", "text/plain; charset=utf-8", "application/json; charset=utf-8", "image/svg+xml", "application/manifest+json"]) assert.ok(isTextType(t), t);
   for (const t of ["image/png", "font/woff2", "application/pdf", "video/mp4"]) assert.ok(!isTextType(t), t);
 });
+
+test("the site's own address is filled in, without touching the base path", () => {
+  const xml = "<loc>https://__baba_site__/menu</loc><loc>https://__baba_site__</loc>";
+  assert.equal(
+    fillPlaceholders(xml, { basePath: "/p/abc", formEndpoint: "", siteUrl: "https://d1.cloudfront.net/p/abc/" }),
+    "<loc>https://d1.cloudfront.net/p/abc/menu</loc><loc>https://d1.cloudfront.net/p/abc</loc>",
+  );
+  assert.equal(fillPlaceholders(xml, { basePath: "", formEndpoint: "", siteUrl: "https://cafe.com" }), "<loc>https://cafe.com/menu</loc><loc>https://cafe.com</loc>");
+});

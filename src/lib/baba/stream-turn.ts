@@ -59,7 +59,10 @@ type RunOptions = Omit<TurnOptions, "request"> & {
  */
 export async function runTurn({ logName, prepare, kickoff, catchUp, track, customTools, headless, blockedAgents, emit: rawEmit, signal }: RunOptions) {
   const claude = getClaude();
+  // Baba's replies in this task: a file it names there is offered even if it was made earlier
+  let replies = "";
   const emit = (event: BabaStreamEvent) => {
+    if (event.type === "message") replies += `\n${event.text}`;
     if (event.type !== "ping") track?.event(event);
     rawEmit(event);
   };
@@ -140,7 +143,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     if (finished) {
       // Files the agents saved to /mnt/session/outputs/ during this task (indexing can lag a moment)
       for (let attempt = 0; attempt < 3; attempt++) {
-        const files = newFilesSince(await listSessionFiles(sessionId), turnStartedAt);
+        const files = filesToOffer(await listSessionFiles(sessionId), turnStartedAt, replies);
         if (files.length > 0) {
           emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
           break;
@@ -221,4 +224,27 @@ export function newFilesSince<F extends { filename: string; created_at: string }
     out.push(file);
   }
   return out.reverse();
+}
+
+/**
+ * What a task offers for download: the files it made, plus earlier files Baba names in its reply
+ * (e.g. "here's bean-and-brew-home.png" for a screenshot taken in an earlier message).
+ * The chat skips files it already shows, so a named file appears only once.
+ */
+export function filesToOffer<F extends { filename: string; created_at: string }>(newestFirst: F[], since: number, replies: string) {
+  const made = newFilesSince(newestFirst, since);
+  const names = new Set(made.map((f) => f.filename));
+  const named: F[] = [];
+  for (const file of newestFirst) {
+    if (names.has(file.filename) || !mentions(replies, file.filename)) continue;
+    names.add(file.filename);
+    named.push(file);
+  }
+  return [...named, ...made];
+}
+
+/** True if the text names the file on its own (not as part of a longer name). */
+function mentions(text: string, fileName: string) {
+  const escaped = fileName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^\\w.-])${escaped}(?![\\w-]|\\.\\w)`, "i").test(text);
 }

@@ -66,3 +66,18 @@ test("a task only offers the files it made, newest version of each name", async 
   assert.deepEqual(newFilesSince(newestFirst, t).map((f) => `${f.filename}@${f.created_at}`), [`cafe-site.zip@${at(2)}`, `cafe-home.png@${at(3)}`]);
   assert.deepEqual(newFilesSince(newestFirst.slice(3), t), []);
 });
+
+test("a file Baba names in its reply is offered even if it was made earlier", async () => {
+  const { filesToOffer } = await import("../../src/lib/baba/stream-turn");
+  const t = Date.parse("2026-12-06T16:00:00Z");
+  const old = new Date(t - 3_600_000).toISOString();
+  const files = [
+    { filename: "bean-and-brew-home.png", created_at: old },
+    { filename: "bean-and-brew-cafe-site.zip", created_at: old },
+    { filename: "home.png", created_at: old },
+  ];
+  const reply = "Here's the home page. The file is also saved as **bean-and-brew-home.png** in your outputs folder.";
+  assert.deepEqual(filesToOffer(files, t, reply).map((f) => f.filename), ["bean-and-brew-home.png"]);
+  assert.deepEqual(filesToOffer(files, t, "Nothing to share."), []);
+  assert.deepEqual(filesToOffer(files, t, "Saved /mnt/session/outputs/home.png.").map((f) => f.filename), ["home.png"]);
+});
