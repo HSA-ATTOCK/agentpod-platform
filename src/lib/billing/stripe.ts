@@ -66,8 +66,15 @@ async function customerFor(workspaceId: string, workspaceName: string, email: st
   return customer.id;
 }
 
+/** Subscription states that still bill (or will): a second checkout would start a second subscription. */
+export const LIVE_SUBSCRIPTION = ["active", "trialing", "past_due", "unpaid", "incomplete"];
+
 export async function createCheckout(input: { workspaceId: string; workspaceName: string; email: string; planId: string; origin: string }) {
   const db = getSupabaseAdmin();
+  const { data: billing } = await db.from("workspace_billing").select("status").eq("workspace_id", input.workspaceId).maybeSingle();
+  if (billing?.status && LIVE_SUBSCRIPTION.includes(billing.status)) {
+    throw new BillingError("This workspace already has a subscription. Use Manage billing to switch plan, so you aren't charged twice.");
+  }
   const { data: plan } = await db.from("subscription_plans").select("id, name, stripe_price_id, active, is_public").eq("id", input.planId).maybeSingle();
   if (!plan?.active || !plan.is_public || !plan.stripe_price_id) throw new BillingError("That plan can't be bought online.");
   const customer = await customerFor(input.workspaceId, input.workspaceName, input.email);

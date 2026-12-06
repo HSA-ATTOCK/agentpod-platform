@@ -67,11 +67,12 @@ export async function uploadForBaba(file: File) {
 
 /** Stop button: asks Baba to stop working on the current task. */
 export async function interruptBaba(conversationId: string) {
-  await fetch("/api/baba/interrupt", {
+  const response = await fetch("/api/baba/interrupt", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ conversationId }),
   });
+  if (!response.ok) throw new Error(await readError(response));
 }
 
 /** Approve or deny a tool call Baba paused on. */
@@ -102,6 +103,12 @@ export function fileKindFromName(name: string) {
   if (["pptx", "ppt"].includes(ext)) return "presentation" as const;
   if (INLINE_IMAGE_TYPES[ext]) return "image" as const;
   return "other" as const;
+}
+
+/** The kind saved in the files table (Projects page). Its database rule has no "image": pictures are saved as "other". */
+export function storedFileKind(name: string) {
+  const kind = fileKindFromName(name);
+  return kind === "image" ? ("other" as const) : kind;
 }
 
 export function formatBytes(bytes: number) {

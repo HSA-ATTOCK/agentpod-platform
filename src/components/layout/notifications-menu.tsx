@@ -25,6 +25,8 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
   const [open, setOpen] = useState(false);
   const [notes, setNotes] = useState<Note[] | null>(null);
   const [seen, setSeen] = useState("");
+  // Bumped to load the list again: when the menu opens and every minute while the tab is visible
+  const [refresh, setRefresh] = useState(0);
   const ref = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -73,7 +75,14 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
     return () => {
       cancelled = true;
     };
-  }, [workspaceId]);
+  }, [workspaceId, refresh]);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") setRefresh((n) => n + 1);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -96,6 +105,7 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
   function toggle() {
     const next = !open;
     setOpen(next);
+    if (next) setRefresh((n) => n + 1);
     if (next && notes?.length) {
       const latest = notes[0].at;
       try {

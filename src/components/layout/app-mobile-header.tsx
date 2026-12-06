@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { Avatar } from "@/components/ui/avatar";
 import { Logo } from "@/components/ui/logo";
-import { appSecondaryNavigation } from "@/config/navigation";
+import { appNavigation, appSecondaryNavigation } from "@/config/navigation";
 import { routes } from "@/config/routes";
 import { switchWorkspace } from "@/lib/data/workspace-cookie";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
@@ -23,6 +23,8 @@ type AppMobileHeaderProps = {
 /** Slim top bar for phones and tablets, with a user menu behind the avatar. */
 export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMobileHeaderProps) {
   const [open, setOpen] = useState(false);
+  const [joining, setJoining] = useState<string | null>(null);
+  const [joinError, setJoinError] = useState<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
 
@@ -69,7 +71,7 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
           {open && (
             <div
               id="mobile-user-menu"
-              className="absolute right-0 z-50 mt-1 w-60 rounded-xl border border-border bg-surface-raised p-2 text-sm shadow-xl"
+              className="absolute right-0 z-50 mt-1 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised p-2 text-sm shadow-xl"
             >
               <div className="mb-1 border-b border-border px-3 py-2">
                 <p className="font-semibold text-foreground">{user.fullName}</p>
@@ -93,17 +95,43 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
                     <span className="truncate text-xs text-muted">Invite: {invite.workspaceName}</span>
                     <button
                       type="button"
+                      disabled={joining !== null}
                       onClick={async () => {
-                        const { data } = await getSupabaseBrowser().rpc("accept_invite", { invite_id: invite.id });
-                        if (data) switchWorkspace(data);
+                        setJoining(invite.id);
+                        setJoinError(null);
+                        const { data, error } = await getSupabaseBrowser().rpc("accept_invite", { invite_id: invite.id });
+                        if (data) return switchWorkspace(data);
+                        setJoining(null);
+                        setJoinError(error?.message ?? "Couldn't join. The invite may have expired.");
                       }}
-                      className="shrink-0 rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-accent-foreground"
+                      className="min-h-9 shrink-0 rounded-md bg-accent px-3 py-1 text-xs font-semibold text-accent-foreground disabled:opacity-60"
                     >
-                      Join
+                      {joining === invite.id ? "Joining…" : "Join"}
                     </button>
                   </li>
                 ))}
               </ul>
+              {joinError && (
+                <p role="alert" className="px-3 pb-2 text-xs text-danger">
+                  {joinError}
+                </p>
+              )}
+              {/* Pages that aren't in the bottom tab bar */}
+              <nav aria-label="More pages" className="border-b border-border pb-1">
+                {appNavigation
+                  .filter((item) => !item.inTabBar)
+                  .map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setOpen(false)}
+                      className="flex items-center gap-2.5 rounded-md px-3 py-2.5 text-muted hover:bg-border hover:text-foreground"
+                    >
+                      <item.icon aria-hidden="true" className="size-4" />
+                      {item.label}
+                    </Link>
+                  ))}
+              </nav>
               <nav aria-label="Account">
                 {appSecondaryNavigation.map((item) => (
                   <Link

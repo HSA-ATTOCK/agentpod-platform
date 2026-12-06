@@ -1,6 +1,18 @@
 # Changelog
 
 ## 2026-12-06
+- Baba app review (fixes found checking the app itself):
+  - Stop in Ask Baba: if stopping fails, the chat now says so and keeps the task running, instead of looking stopped while Baba carries on.
+  - Spending totals (Settings, Usage, the daily and monthly limits, spending alerts) counted only the first 1,000 tasks of the month; every task is counted now.
+  - Pictures attached in the chat could fail to save (the database didn't accept the file kind); fixed.
+  - Phone menu: Projects, Websites, Memory, Integrations and Usage & billing are reachable from the top menu, which now scrolls on small screens; joining a workspace shows progress and errors.
+  - Opening a link to an older chat (beyond the 50 most recent) now opens it; following a chat link while Ask Baba is open switches to that chat.
+  - Viewers: no rename, delete, retry or edit for chats they can't change; approval and connection requests show "Waiting for a member, admin or owner" instead of buttons that fail. Deleting a chat asks first. Rename or delete that the database refused now shows an error instead of pretending it worked.
+  - Workflows: schedules can be paused and resumed ("Paused" badge); editing a paused workflow no longer turns it back on; webhooks for manual workflows work.
+  - Settings: the spending limits show the plan's cap when it's lower than yours; the Billing tab links to Usage & billing instead of "Plans coming soon". A workspace that already has a subscription is sent to the billing portal instead of a second checkout. Time zones list every zone.
+  - App setups (Google, OAuth apps) no longer count towards the plan's connection limit. **Run the new SQL `supabase/migrations/20261206100000_app_setups_not_connections.sql` in the Supabase SQL editor.**
+  - The notifications bell refreshes when opened and every minute, instead of only when the page loads.
+  - Sign-up: no flicker or warning when opened from an invite link; /login, /signin, /signup and /register go to the right page; small grey text is easier to read (contrast).
 - Order numbers: every order, booking or message sent on a Baba website gets a short reference (e.g. K7Q2MX). The visitor sees it on the thank-you page ("Your order number: K7Q2MX") and it's in the email title and on the Websites page, so a phone call can be matched to the order. Sites built before this don't show it on their thank-you page until they're rebuilt or changed.
 - No duplicate orders: the same form sent again within 10 minutes (a double tap, a resend) is saved and emailed only once.
 - Websites page: form messages can be marked as handled (and back); handled ones are tucked away under "Show handled", and the count shows how many are new. The CSV includes the reference and when it was handled.

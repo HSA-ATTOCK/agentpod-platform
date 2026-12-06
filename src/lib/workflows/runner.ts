@@ -299,14 +299,15 @@ export async function hashWebhookToken(token: string) {
   return Buffer.from(digest).toString("hex");
 }
 
-/** Starts a webhook run. Returns null when the token doesn't match an enabled workflow. */
+/** Starts a webhook run. Returns null when the token doesn't match a workflow, or its schedule is paused. */
 export async function runWorkflowFromWebhook(token: string, payload: string) {
   if (!schedulerReady() || !/^[A-Za-z0-9_-]{32,64}$/.test(token)) return null;
   const { data } = await getSupabaseAdmin()
     .from("workflows")
     .select(WORKFLOW_COLUMNS)
     .eq("webhook_token_hash", await hashWebhookToken(token))
-    .eq("enabled", true)
+    // Manual workflows run by webhook whenever called; scheduled ones not while paused
+    .or("enabled.eq.true,frequency.eq.manual")
     .maybeSingle();
   if (!data) return null;
   const wf = data as unknown as DueWorkflow;

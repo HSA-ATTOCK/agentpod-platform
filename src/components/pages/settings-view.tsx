@@ -1,12 +1,12 @@
 "use client";
 
-import { Bell, Building2, Copy, CreditCard, Cpu, KeyRound, Lock, Receipt, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Bell, Building2, Copy, CreditCard, Cpu, KeyRound, Lock, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, selectClasses } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
@@ -15,6 +15,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
+import { TIME_ZONES } from "@/config/time-zones";
 import type { WorkspaceRole } from "@/lib/data/context";
 import { ImageUpload } from "@/components/ui/image-upload";
 import { TwoFactorSettings } from "./two-factor-settings";
@@ -47,7 +48,7 @@ const ROLE_DESCRIPTION: Record<WorkspaceRole, string> = {
 
 
 
-const TIMEZONES = ["UTC", "Europe/London", "Europe/Paris", "Asia/Karachi", "Asia/Dubai", "Asia/Kolkata", "Asia/Singapore", "Australia/Sydney", "America/New_York", "America/Chicago", "America/Los_Angeles"];
+const TIMEZONES = TIME_ZONES;
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
@@ -94,6 +95,8 @@ type SettingsViewProps = {
   myTimeZone: string;
   /** Open this tab first (e.g. ?tab=notifications from the getting-started checklist). */
   initialTab?: string;
+  /** Limits from the workspace's plan; the lower of these and the workspace's own settings applies. */
+  planLimits?: { monthlyLimitUsd: number | null; taskCapUsd: number | null };
 };
 
 export function SettingsView({
@@ -111,6 +114,7 @@ export function SettingsView({
   briefing,
   myTimeZone,
   initialTab,
+  planLimits,
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -341,7 +345,10 @@ export function SettingsView({
     window.location.assign(routes.dashboard);
   }
 
-  const limitCents = Math.round(settings.monthlyLimitUsd * 100);
+  // The limit that really applies: the workspace's own, or the plan's when that's lower
+  const planMonthly = planLimits?.monthlyLimitUsd ?? null;
+  const planTask = planLimits?.taskCapUsd ?? null;
+  const limitCents = Math.round(Math.min(settings.monthlyLimitUsd, planMonthly ?? Infinity) * 100);
   const usedPct = Math.min(100, Math.round((monthSpendCents / Math.max(1, limitCents)) * 100));
 
   return (
@@ -609,7 +616,7 @@ export function SettingsView({
                     value={caps.task}
                     onChange={(e) => setCaps({ ...caps, task: e.target.value })}
                     error={capErrors.task}
-                    hint="Baba pauses when a conversation reaches this. Click Continue to add the same amount again."
+                    hint={`Baba pauses when a conversation reaches this. Click Continue to add the same amount again.${planTask !== null ? ` Your plan allows up to $${planTask.toFixed(2)}; the lower amount applies.` : ""}`}
                   />
                   <Input
                     id="cap-month"
@@ -620,7 +627,7 @@ export function SettingsView({
                     value={caps.month}
                     onChange={(e) => setCaps({ ...caps, month: e.target.value })}
                     error={capErrors.month}
-                    hint="New tasks are blocked once the workspace spends this much in a month."
+                    hint={`New tasks are blocked once the workspace spends this much in a month.${planMonthly !== null ? ` Your plan allows up to $${planMonthly.toFixed(2)} a month; the lower amount applies (see Usage & billing to change plan).` : ""}`}
                   />
                 </fieldset>
                 <div className="rounded-xl border border-border bg-surface-raised p-4">
@@ -774,10 +781,13 @@ export function SettingsView({
             <Section title="Usage & billing" description="Your plan and what you've used this month.">
               <div className="flex flex-col justify-between gap-4 rounded-card border border-border bg-surface-raised p-5 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-xl font-bold text-foreground">Testing</p>
-                  <p className="mt-1 text-xs text-muted">Plans and payments aren&apos;t set up yet. AI usage is charged to your own Anthropic account for now.</p>
+                  <p className="text-sm font-semibold text-foreground">Plan, payments and invoices</p>
+                  <p className="mt-1 text-xs text-muted">Choose or change your plan, update payment details and download invoices on the Usage &amp; billing page.</p>
                 </div>
-                <Badge tone="neutral">Plans coming soon</Badge>
+                <ButtonLink href={routes.usage} variant="secondary">
+                  <CreditCard aria-hidden="true" className="size-4" />
+                  Open Usage &amp; billing
+                </ButtonLink>
               </div>
               <div>
                 <h3 className="mb-3 text-sm font-semibold text-foreground">This month</h3>
@@ -796,10 +806,6 @@ export function SettingsView({
                     ))}
                   </tbody>
                 </table>
-              </div>
-              <div className="rounded-xl border border-border bg-surface-raised/40 p-8 text-center">
-                <Receipt aria-hidden="true" className="mx-auto mb-2 size-6 text-subtle" />
-                <p className="text-sm font-medium text-foreground">No invoices yet</p>
               </div>
             </Section>
           )}

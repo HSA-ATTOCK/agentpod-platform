@@ -5,17 +5,19 @@ import { isEmailConfigured } from "@/lib/email/mailer";
 import { requireAppContext } from "@/lib/data/context";
 import { getWorkspaceSettings, listInvites, listMembers, modelInfo, monthStart } from "@/lib/data/pages";
 import { Suspense } from "react";
+import { taskCentsSince } from "@/lib/data/all-rows";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 
 export const metadata: Metadata = { title: "Settings" };
 
 async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [settings, members, invites, monthTasks, prefs, claims, briefing, profile] = await Promise.all([
+  const [settings, members, invites, monthSpend, monthCount, prefs, claims, briefing, profile] = await Promise.all([
     getWorkspaceSettings(ctx),
     listMembers(ctx),
     listInvites(ctx),
-    ctx.supabase.from("tasks").select("cost_cents").eq("workspace_id", ctx.workspace.id).gte("started_at", monthStart()),
+    taskCentsSince(ctx.supabase, ctx.workspace.id, monthStart()),
+    ctx.supabase.from("tasks").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.workspace.id).gte("started_at", monthStart()),
     ctx.supabase
       .from("notification_preferences")
       .select("prefs")
@@ -28,7 +30,6 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
   ]);
 
   const appMetadata = claims.data?.claims.app_metadata as { providers?: string[] } | undefined;
-  const tasks = monthTasks.data ?? [];
 
   return (
     <SettingsView
@@ -38,13 +39,14 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
       myId={ctx.user.id}
       myRole={ctx.workspace.role}
       model={modelInfo()}
-      monthSpendCents={tasks.reduce((sum, t) => sum + t.cost_cents, 0)}
-      monthTasks={tasks.length}
+      monthSpendCents={monthSpend}
+      monthTasks={monthCount.count ?? 0}
       notificationPrefs={(prefs.data?.prefs as NotificationPrefs | null) ?? {}}
       signInMethods={appMetadata?.providers ?? ["email"]}
       emailConfigured={isEmailConfigured()}
       briefing={{ enabled: briefing.data?.enabled ?? false, hour: briefing.data?.send_hour ?? 8 }}
       myTimeZone={profile.data?.timezone ?? "UTC"}
+      planLimits={{ monthlyLimitUsd: ctx.workspace.limits.monthlyLimitUsd, taskCapUsd: ctx.workspace.limits.taskCapUsd }}
       initialTab={typeof params.tab === "string" ? params.tab : undefined}
     />
   );

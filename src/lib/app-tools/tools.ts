@@ -12,6 +12,7 @@ import { nextSlot } from "@/lib/schedule";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { isValidEmail } from "@/lib/validation";
 import type { Json, TablesUpdate } from "@/types/database";
+import { taskCentsSince } from "@/lib/data/all-rows";
 import { likeExact } from "@/lib/utils";
 
 /**
@@ -124,10 +125,10 @@ async function overview(ctx: AppContext) {
     getWorkspaceSettings(ctx),
     listMembers(ctx),
     ctx.supabase.from("notification_preferences").select("prefs").eq("user_id", ctx.user.id).eq("workspace_id", ctx.workspace.id).maybeSingle(),
-    ctx.supabase.from("tasks").select("cost_cents").eq("workspace_id", ctx.workspace.id).gte("started_at", monthStart()),
+    taskCentsSince(ctx.supabase, ctx.workspace.id, monthStart()),
   ]);
   const prefs = (prefsRow.data?.prefs ?? {}) as NotificationPrefs;
-  const spent = (spend.data ?? []).reduce((sum, t) => sum + t.cost_cents, 0);
+  const spent = spend;
   return ok(
     [
       `You: ${ctx.user.fullName} (${ctx.user.email}), role ${ROLE[ctx.workspace.role]}`,

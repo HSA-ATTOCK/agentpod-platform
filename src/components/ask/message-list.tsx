@@ -40,6 +40,8 @@ type MessageListProps = {
   onEdit?: (text: string) => void;
   /** When the running task started (shows a live timer under it). */
   runStartedAt?: number;
+  /** False for viewers: they see the chat but can't approve, retry, continue or connect. */
+  canWrite?: boolean;
 };
 
 type Handlers = Pick<
@@ -49,6 +51,8 @@ type Handlers = Pick<
 
 // Item types that get Copy / Retry / Helpful buttons underneath
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
+// Item types that ask the person to act (approve, connect, continue...): shown read-only to viewers
+const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "oauth_app_request"]);
 // Item types that sit under the previous Baba message without their own avatar
 const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
@@ -111,6 +115,7 @@ export function MessageList({
   onSend,
   onEdit,
   runStartedAt,
+  canWrite = true,
 }: MessageListProps) {
   const lastUserId = [...items].reverse().find((i) => i.type === "user")?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -153,16 +158,25 @@ export function MessageList({
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
           {items.map((item, index) => {
             if (item.type === "user") {
-              const editable = onEdit && !working && item.id === lastUserId && item.text;
+              const editable = canWrite && onEdit && !working && item.id === lastUserId && item.text;
               return <UserMessage key={item.id} item={item} onEdit={editable ? () => onEdit(item.text) : undefined} />;
             }
             const previous = items[index - 1];
             const showAvatar = !NO_AVATAR.has(item.type) || previous?.type === "user";
             return (
               <BabaRow key={item.id} showAvatar={showAvatar} className={item.type === "task_time" ? "-mt-3" : "group"}>
-                {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })}
+                {!canWrite && NEEDS_ACTION.has(item.type) ? (
+                  <div>
+                    <div inert className="opacity-70">
+                      {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })}
+                    </div>
+                    <p className="mt-1.5 text-xs text-subtle">Waiting for a member, admin or owner: viewers can&apos;t respond to this.</p>
+                  </div>
+                ) : (
+                  renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })
+                )}
                 {WITH_ACTIONS.has(item.type) && (
-                  <MessageActions copyText={itemToPlainText(item)} onRetry={onRetry} />
+                  <MessageActions copyText={itemToPlainText(item)} onRetry={canWrite ? onRetry : undefined} />
                 )}
               </BabaRow>
             );

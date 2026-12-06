@@ -11,7 +11,8 @@ import { rateLimited, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
-import { fileKindFromName } from "./client";
+import { taskCentsSince } from "@/lib/data/all-rows";
+import { storedFileKind } from "./client";
 import type { BabaStreamEvent } from "./protocol";
 import { babaUnavailable } from "./server";
 
@@ -163,7 +164,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
         task_id: task ?? null,
         claude_file_id: f.id,
         name: f.name,
-        kind: fileKindFromName(f.name),
+        kind: storedFileKind(f.name),
         size_bytes: f.sizeBytes,
       })),
       { onConflict: "workspace_id,claude_file_id", ignoreDuplicates: true },
@@ -285,12 +286,7 @@ export async function monthlySpendCents(ctx: AppContext) {
   const start = new Date();
   start.setUTCDate(1);
   start.setUTCHours(0, 0, 0, 0);
-  const { data } = await ctx.supabase
-    .from("tasks")
-    .select("cost_cents")
-    .eq("workspace_id", ctx.workspace.id)
-    .gte("started_at", start.toISOString());
-  return (data ?? []).reduce((sum, row) => sum + row.cost_cents, 0);
+  return taskCentsSince(ctx.supabase, ctx.workspace.id, start.toISOString());
 }
 
 /** Returns an error Response when the workspace has used up its monthly limit. */
@@ -299,12 +295,7 @@ export async function monthlyLimitReached(ctx: AppContext): Promise<Response | n
   if (ctx.workspace.dailyLimitUsd !== null) {
     const dayStart = new Date();
     dayStart.setUTCHours(0, 0, 0, 0);
-    const { data } = await ctx.supabase
-      .from("tasks")
-      .select("cost_cents")
-      .eq("workspace_id", ctx.workspace.id)
-      .gte("started_at", dayStart.toISOString());
-    const today = (data ?? []).reduce((sum, row) => sum + row.cost_cents, 0);
+    const today = await taskCentsSince(ctx.supabase, ctx.workspace.id, dayStart.toISOString());
     const dailyLimit = Math.round(ctx.workspace.dailyLimitUsd * 100);
     if (today >= dailyLimit) {
       return Response.json(

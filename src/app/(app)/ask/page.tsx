@@ -14,7 +14,7 @@ function one(value: string | string[] | undefined) {
 
 async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [conversations, startState] = await Promise.all([listConversations(ctx), getStartState(ctx)]);
+  const [conversations, startState] = await Promise.all([listConversations(ctx, 50, one(params.c)), getStartState(ctx)]);
 
   return (
     // Fills the screen between the top bar and (on phones) the bottom tab bar

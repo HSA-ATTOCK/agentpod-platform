@@ -36,7 +36,7 @@ const DAYS = [
   { label: "Sun", value: 0 },
 ];
 type Frequency = WorkflowRecord["frequency"];
-type Draft = { id?: string; name: string; instruction: string; frequency: Frequency; day: number; time: string; cap: string; steps: WorkflowStep[] };
+type Draft = { id?: string; name: string; instruction: string; frequency: Frequency; day: number; time: string; cap: string; steps: WorkflowStep[]; enabled?: boolean };
 
 const emptyDraft: Draft = { name: "", instruction: "", frequency: "manual", day: 1, time: "09:00", cap: "1.00", steps: [] };
 
@@ -136,6 +136,8 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
       time: wf.timeOfDay?.slice(0, 5) ?? "09:00",
       cap: wf.capUsd.toFixed(2),
       steps: wf.steps,
+      // Manual workflows were saved as "off" before pausing existed: they count as on
+      enabled: wf.enabled || wf.frequency === "manual",
     });
   }
 
@@ -160,7 +162,8 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
       day_of_week: draft.frequency === "weekly" ? draft.day : null,
       time_of_day: draft.frequency === "manual" ? null : draft.time,
       cap_usd: Math.round(cap * 100) / 100,
-      enabled: draft.frequency !== "manual",
+      // Saving keeps a paused schedule paused (new workflows start on)
+      enabled: draft.enabled ?? true,
       steps: cleanSteps(draft.steps),
     };
     const { error } = draft.id
@@ -219,10 +222,23 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
     router.refresh();
   }
 
+  async function setPaused(wf: WorkflowRecord, paused: boolean) {
+    const { error } = await supabase
+      .from("workflows")
+      // Resuming counts from now on: runs missed while paused don't all fire at once
+      .update(paused ? { enabled: false } : { enabled: true, last_run_slot: new Date().toISOString() })
+      .eq("id", wf.id);
+    showToast(error ? "Couldn't change the workflow." : paused ? "Schedule paused. It won't run until you resume it." : "Schedule resumed.");
+    if (!error) router.refresh();
+  }
+
   function actions(wf: WorkflowRecord) {
     const list: { label: string; onSelect: () => void; danger?: boolean }[] = [];
     if (canWrite) list.push({ label: "Run now", onSelect: () => router.push(runPrompt(wf)) });
     if (canChange(wf)) list.push({ label: "Edit", onSelect: () => openEdit(wf) });
+    if (canChange(wf) && wf.frequency !== "manual") {
+      list.push(wf.enabled ? { label: "Pause schedule", onSelect: () => void setPaused(wf, true) } : { label: "Resume schedule", onSelect: () => void setPaused(wf, false) });
+    }
     if (canWrite) list.push({ label: "Duplicate", onSelect: () => void duplicate(wf) });
     if (canChange(wf)) {
       list.push({ label: wf.hasWebhook ? "New webhook link" : "Create webhook link", onSelect: () => void webhook(wf, "create") });
@@ -289,7 +305,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
                       <p className="mt-0.5 truncate text-xs text-muted">{wf.steps.length ? `${wf.steps.length} steps · ` : ""}{wf.instruction}</p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">
-                      {scheduleLabel(wf)}
+                      {scheduleLabel(wf)}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}
                     {wf.frequency !== "manual" && (
                       <span className="text-subtle">
                         · next <NextRun wf={wf} timeZone={timeZone} />
@@ -334,7 +350,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
                   </div>
                   <div className="flex items-center gap-1.5 text-xs text-muted">
                     <CalendarClock aria-hidden="true" className="size-3.5" />
-                    {scheduleLabel(wf)}
+                    {scheduleLabel(wf)}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}
                     {averageCost(wf) && <span className="ml-auto text-foreground">{averageCost(wf)} avg</span>}
                   </div>
                   <div className="flex items-center justify-between gap-2 border-t border-border pt-3">

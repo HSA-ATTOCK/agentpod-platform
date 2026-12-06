@@ -9,6 +9,8 @@ type ChatHeaderProps = {
   isSample?: boolean;
   /** False for a brand-new chat (no rename/delete menu). */
   hasConversation: boolean;
+  /** Rename and Delete: only for its starter, owners and admins. */
+  canEdit?: boolean;
   taskPanelOpen: boolean;
   onOpenConversations: () => void;
   onToggleTaskPanel: () => void;
@@ -24,6 +26,7 @@ export function ChatHeader({
   title,
   isSample,
   hasConversation,
+  canEdit = true,
   taskPanelOpen,
   onOpenConversations,
   onToggleTaskPanel,
@@ -92,7 +95,7 @@ export function ChatHeader({
 
         {isSample && <Badge tone="info" className="hidden text-[11px] sm:inline-flex">Sample</Badge>}
 
-        {hasConversation && !renaming && (
+        {hasConversation && canEdit && !renaming && (
           <div ref={menuRef} className="relative">
             <button
               ref={menuButtonRef}

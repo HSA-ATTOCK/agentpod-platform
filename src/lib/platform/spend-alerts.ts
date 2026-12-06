@@ -5,6 +5,7 @@ import { sendEmail } from "@/lib/email/mailer";
 import { spendAlertEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import { taskCentsSince } from "@/lib/data/all-rows";
 import { notifyInApp } from "./account";
 
 /**
@@ -19,8 +20,7 @@ export async function checkSpendAlerts(ctx: AppContext) {
     start.setUTCDate(1);
     start.setUTCHours(0, 0, 0, 0);
     const month = start.toISOString().slice(0, 7);
-    const { data: tasks } = await db.from("tasks").select("cost_cents").eq("workspace_id", ctx.workspace.id).gte("started_at", start.toISOString());
-    const spent = (tasks ?? []).reduce((s, t) => s + (t.cost_cents ?? 0), 0);
+    const spent = await taskCentsSince(db, ctx.workspace.id, start.toISOString());
     const limit = Math.round(ctx.workspace.monthlyLimitUsd * 100);
     if (limit <= 0) return;
     const level = spent >= limit ? 100 : spent >= limit * 0.8 ? 80 : 0;

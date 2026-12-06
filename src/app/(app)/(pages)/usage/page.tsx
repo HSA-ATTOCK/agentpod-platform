@@ -4,11 +4,12 @@ import { BillingButton } from "@/components/pages/billing-actions";
 import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { LocalTime } from "@/components/ui/local-time";
-import { isStripeConfigured, listInvoices } from "@/lib/billing/stripe";
+import { isStripeConfigured, listInvoices, LIVE_SUBSCRIPTION } from "@/lib/billing/stripe";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { formatCents } from "@/lib/format";
 import { canManage, requireAppContext } from "@/lib/data/context";
+import { allRows } from "@/lib/data/all-rows";
 import { cn } from "@/lib/utils";
 
 export const metadata: Metadata = { title: "Usage & billing" };
@@ -42,17 +43,21 @@ async function PageContent({ searchParams }: { searchParams: Promise<{ billing?:
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const [{ data: tasks }, { count: workflows }, { count: connections }, { count: sites }, { data: members }, { data: plans }, { data: billing }, invoices] = await Promise.all([
-    ctx.supabase.from("tasks").select("cost_cents, started_at, created_by, request").eq("workspace_id", ws.id).gte("started_at", monthStart.toISOString()),
+  const [tasks, { count: workflows }, { count: connections }, { count: sites }, { data: members }, { data: plans }, { data: billing }, invoices] = await Promise.all([
+    allRows((from, to) =>
+      ctx.supabase.from("tasks").select("cost_cents, started_at, created_by, request").eq("workspace_id", ws.id).gte("started_at", monthStart.toISOString()).order("id").range(from, to),
+    ),
     ctx.supabase.from("workflows").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id),
-    ctx.supabase.from("integrations").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).neq("provider", "google_app"),
+    ctx.supabase.from("integrations").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).not("provider", "like", "%\\_app") /* app setups (Client ID + secret) aren't connections */,
     ctx.supabase.from("sites").select("id", { count: "exact", head: true }).eq("workspace_id", ws.id).neq("status", "disabled"),
     ctx.supabase.from("workspace_members").select("user_id").eq("workspace_id", ws.id),
     ctx.supabase.from("subscription_plans").select("id, name, description, price_label, features, is_public, stripe_price_id").eq("is_public", true).order("sort"),
     ctx.supabase.from("workspace_billing").select("status, current_period_end, cancel_at_period_end, stripe_customer_id").eq("workspace_id", ws.id).maybeSingle(),
     listInvoices(ws.id),
   ]);
-  const t = tasks ?? [];
+  const t = tasks;
+  // A subscription that still bills (trial, payment due...) is changed in Stripe's portal, never bought again
+  const hasSubscription = Boolean(billing?.stripe_customer_id && billing.status && LIVE_SUBSCRIPTION.includes(billing.status));
   const monthCents = t.reduce((s, x) => s + x.cost_cents, 0);
   const todayCents = t.filter((x) => x.started_at >= todayStart.toISOString()).reduce((s, x) => s + x.cost_cents, 0);
   const limitCents = Math.round(ws.monthlyLimitUsd * 100);
@@ -167,7 +172,7 @@ async function PageContent({ searchParams }: { searchParams: Promise<{ billing?:
                   ))}
                 </ul>
                 {stripe && manager && p.stripe_price_id && p.name !== ws.limits.planName && (
-                  <BillingButton kind={billing?.stripe_customer_id && billing.status === "active" ? "portal" : "checkout"} planId={p.id} label={billing?.status === "active" ? "Switch plan" : "Choose plan"} />
+                  <BillingButton kind={hasSubscription ? "portal" : "checkout"} planId={p.id} label={hasSubscription ? "Switch plan" : "Choose plan"} />
                 )}
               </Card>
             ))}

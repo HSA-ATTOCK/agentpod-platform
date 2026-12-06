@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   if (error) return error;
   const max = ctx.workspace.limits.maxIntegrations;
   if (max !== null) {
-    const { count } = await ctx.supabase.from("integrations").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.workspace.id).neq("provider", "google_app");
+    const { count } = await ctx.supabase.from("integrations").select("id", { count: "exact", head: true }).eq("workspace_id", ctx.workspace.id).not("provider", "like", "%\\_app") /* app setups (Client ID + secret) aren't connections */;
     if ((count ?? 0) >= max) return Response.json({ error: `Your plan allows ${max} connections. Remove one first.` }, { status: 402 });
   }
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;

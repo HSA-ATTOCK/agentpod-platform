@@ -20,23 +20,12 @@ import { routes } from "@/config/routes";
 import { formatCents } from "@/lib/format";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { isValidEmail, meetsPasswordRules } from "@/lib/validation";
+import { TIME_ZONES } from "@/config/time-zones";
 import type { ProfileRecord } from "@/types/app-data";
 
 const ROLE_LABEL = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer" } as const;
 
-const TIMEZONES = [
-  "UTC",
-  "Europe/London",
-  "Europe/Paris",
-  "Asia/Karachi",
-  "Asia/Dubai",
-  "Asia/Kolkata",
-  "Asia/Singapore",
-  "Australia/Sydney",
-  "America/New_York",
-  "America/Chicago",
-  "America/Los_Angeles",
-];
+const TIMEZONES = TIME_ZONES;
 
 export type ProfileUsage = { tasks: number; costCents: number; topSpecialist: string | null };
 

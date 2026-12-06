@@ -197,8 +197,13 @@ export function AskBaba({
   useEffect(() => {
     const timer = setTimeout(() => {
       for (const c of conversations) {
-        if (!c.loaded) continue;
-        const changed = c.items.filter((item) => savedRef.current.get(item.id) !== JSON.stringify(item));
+        // Viewers can't save; in someone else's chat a member may add items but not change saved ones
+        if (!c.loaded || !canWrite || c.isSample) continue;
+        const mayEdit = canManage || !c.createdBy || c.createdBy === userId;
+        const changed = c.items.filter((item) => {
+          const saved = savedRef.current.get(item.id);
+          return saved !== JSON.stringify(item) && (mayEdit || saved === undefined);
+        });
         if (changed.length === 0) continue;
         const snapshot = changed.map((item) => [item.id, JSON.stringify(item)] as const);
         saveConversationItems(c.id, workspaceId, changed)
@@ -213,7 +218,7 @@ export function AskBaba({
       }
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [conversations, workspaceId]);
+  }, [conversations, workspaceId, canWrite, canManage, userId]);
 
   /** Marks items as already saved (they just came from the database). */
   function rememberSaved(items: ChatItem[]) {
@@ -239,12 +244,20 @@ export function AskBaba({
   }
 
   /** The Stop button: stops the task in the conversation on screen. */
-  function stop(id = activeId) {
+  async function stop(id = activeId) {
     if (!id) return;
     const controller = runsRef.current.get(id);
     if (controller) {
-      // Tell Claude to stop the task, then stop listening
-      void interruptBaba(id);
+      // Tell Claude to stop the task; only stop listening once it has (otherwise it would carry on unseen)
+      try {
+        await interruptBaba(id);
+      } catch (error) {
+        updateConversation(id, (c) => ({
+          ...c,
+          items: [...c.items, { id: `stop-error-${Date.now()}`, type: "error", text: `Baba couldn't be stopped, so it's still working: ${error instanceof Error ? error.message : String(error)} Try Stop again.` }],
+        }));
+        return;
+      }
       stoppedRef.current.add(id);
       controller.abort();
       runsRef.current.delete(id);
@@ -572,6 +585,7 @@ export function AskBaba({
         tools: [],
         items: [userItem, ...notes],
         loaded: false, // saved once the database row exists
+        createdBy: userId,
       };
       setConversations((prev) => [conversation, ...prev]);
       setActiveId(id);
@@ -694,6 +708,26 @@ export function AskBaba({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
   }, []);
 
+  // A new ?c= link while Ask Baba is already open (search, the bell, a link elsewhere): switch to it,
+  // without stopping anything running. Its row comes from the page's fresh list when this tab lacked it.
+  const [linkedId, setLinkedId] = useState(initialActiveId);
+  if (initialActiveId && initialActiveId !== linkedId) {
+    setLinkedId(initialActiveId);
+    const row = initialConversations.find((c) => c.id === initialActiveId);
+    if (row) {
+      setConversations((list) => (list.some((c) => c.id === row.id) ? list : [row, ...list]));
+      setActiveId(row.id);
+      setConversationsSheetOpen(false);
+    }
+  }
+  const loadedLink = useRef(initialActiveId); // the first link is loaded by the effect above
+  useEffect(() => {
+    if (!linkedId || linkedId === loadedLink.current) return;
+    loadedLink.current = linkedId;
+    loadIfNeeded(linkedId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the link changes
+  }, [linkedId]);
+
   function startNewChat() {
     setActiveId(null);
     setDraft("");
@@ -705,9 +739,12 @@ export function AskBaba({
   function deleteActive() {
     if (!activeId) return;
     const id = activeId;
-    stop(id);
+    const target = conversations.find((c) => c.id === id);
+    if (!window.confirm(`Delete "${target?.title ?? "this conversation"}"? Its messages can't be brought back.`)) return;
+    void stop(id);
     setConversations((prev) => prev.filter((c) => c.id !== id));
     setActiveId(null);
+    if (target?.isSample) return; // examples only live in this browser
     deleteConversation(id).catch((error) => {
       console.error(error);
       setSaveError(true);
@@ -718,6 +755,7 @@ export function AskBaba({
     if (!active) return;
     const id = active.id;
     updateConversation(id, (c) => ({ ...c, title }));
+    if (active.isSample) return;
     renameConversation(id, title).catch((error) => {
       console.error(error);
       setSaveError(true);
@@ -740,7 +778,7 @@ export function AskBaba({
           value={draft}
           onChange={setDraft}
           onSend={send}
-          onStop={() => stop()}
+          onStop={() => void stop()}
           working={working}
           size={size}
           textareaRef={textareaRef}
@@ -778,6 +816,7 @@ export function AskBaba({
           title={active?.title ?? "New chat"}
           isSample={active?.isSample}
           hasConversation={Boolean(active)}
+          canEdit={Boolean(active && (active.isSample || canManage || active.createdBy === userId))}
           taskPanelOpen={taskPanelOpen}
           onOpenConversations={() => setConversationsSheetOpen(true)}
           onToggleTaskPanel={toggleTaskPanel}
@@ -801,6 +840,7 @@ export function AskBaba({
               conversationId={active.id}
               onSend={(text) => void send(text, [])}
               onEdit={(text) => setDraft(text)}
+              canWrite={canWrite}
             />
             <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8">
               <div className="mx-auto max-w-3xl">{composer("normal")}</div>

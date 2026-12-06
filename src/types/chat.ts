@@ -163,6 +163,8 @@ export type Conversation = {
   cost?: { cents: number; capCents: number | null };
   /** True while the conversation is paused at its spending cap. */
   paused?: boolean;
+  /** Who started it (only they, owners and admins can rename or delete it). */
+  createdBy?: string;
   tools: ToolId[];
   items: ChatItem[];
   /** False until the conversation's saved messages have been fetched. */

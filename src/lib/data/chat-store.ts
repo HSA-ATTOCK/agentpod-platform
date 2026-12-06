@@ -48,20 +48,21 @@ export async function saveConversationItems(conversationId: string, workspaceId:
 }
 
 export async function renameConversation(conversationId: string, title: string) {
-  const { error } = await getSupabaseBrowser().from("conversations").update({ title }).eq("id", conversationId);
-  if (error) throw new Error("Couldn't rename the conversation.");
+  // Database rules let only its starter, owners and admins change it: no row back means it wasn't allowed
+  const { data, error } = await getSupabaseBrowser().from("conversations").update({ title }).eq("id", conversationId).select("id");
+  if (error || !data?.length) throw new Error("Couldn't rename the conversation.");
 }
 
 export async function deleteConversation(conversationId: string) {
-  const { error } = await getSupabaseBrowser().from("conversations").delete().eq("id", conversationId);
-  if (error) throw new Error("Couldn't delete the conversation.");
+  const { data, error } = await getSupabaseBrowser().from("conversations").delete().eq("id", conversationId).select("id");
+  if (error || !data?.length) throw new Error("Couldn't delete the conversation.");
 }
 
 /** The workspace's most recent conversations (same as the server's first load). */
 export async function listRecentConversations(workspaceId: string, limit = 50): Promise<Conversation[]> {
   const { data, error } = await getSupabaseBrowser()
     .from("conversations")
-    .select("id, title, updated_at, claude_session_id, cost_cents, cap_cents, paused")
+    .select("id, title, updated_at, claude_session_id, cost_cents, cap_cents, paused, created_by")
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false })
     .limit(limit);
@@ -73,6 +74,7 @@ export async function listRecentConversations(workspaceId: string, limit = 50): 
     sessionId: row.claude_session_id ?? undefined,
     cost: row.claude_session_id ? { cents: row.cost_cents, capCents: row.cap_cents } : undefined,
     paused: row.paused,
+    createdBy: row.created_by ?? undefined,
     tools: [],
     items: [],
     loaded: false,
