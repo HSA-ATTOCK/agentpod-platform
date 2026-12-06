@@ -115,6 +115,20 @@ resource "aws_s3_object" "site_not_found" {
   cache_control = "public, max-age=300"
 }
 
+# No longer used (replaced by the error page above), but kept: deleting it in the same run that unhooks it
+# from the distribution fails ("FunctionInUse"), because Terraform deletes it first. It costs nothing.
+resource "aws_cloudfront_function" "preview_not_found" {
+  name    = "baba-preview-not-found-${var.environment}"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  comment = "Unused: replaced by the CloudFront error page"
+  code    = <<-JS
+    function handler(event) {
+      return event.response;
+    }
+  JS
+}
+
 resource "aws_acm_certificate" "sites" {
   count             = local.has_sites_domain ? 1 : 0
   provider          = aws.us_east_1
