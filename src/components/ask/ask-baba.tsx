@@ -43,6 +43,17 @@ const SAVE_DELAY_MS = 800;
 // The Task details panel sits beside the chat from this width; below it, it opens as a sheet.
 const WIDE_SCREEN_QUERY = "(min-width: 1280px)";
 
+/**
+ * True when the latest message's task has no "Completed in …" line yet, so it may still be running
+ * (Baba can write a reply mid-task, e.g. "I've asked the Website Builder…", and then carry on).
+ * Only for messages that record when they were sent: older chats never got the line.
+ */
+function awaitingFinish(items: ChatItem[]) {
+  const at = items.findLastIndex((i) => i.type === "user");
+  const lastUser = items[at];
+  return lastUser?.type === "user" && Boolean(lastUser.sentAt) && !items.slice(at + 1).some((i) => i.type === "task_time");
+}
+
 /** When the latest message was sent, so a task we catch up on is timed from its start. */
 function lastSentAt(items: ChatItem[]) {
   const lastUser = [...items].reverse().find((i) => i.type === "user");
@@ -630,10 +641,13 @@ export function AskBaba({
           updateConversation(id, (c) => ({ ...c, items: [...items, ...c.items], loaded: true }));
           // It was still working when we last saw it (you switched page or reloaded):
           // catch up on what happened since, and keep following it live
-          const lastProgress = [...items].reverse().find((i) => i.type === "progress");
+          // Only the latest message's own progress block (not an earlier task's)
+          const lastProgress = items.slice(items.findLastIndex((i) => i.type === "user") + 1).findLast((i) => i.type === "progress");
           const last = items[items.length - 1];
           const unfinished =
-            (lastProgress?.type === "progress" && lastProgress.title === "Working on it") || last?.type === "user";
+            (lastProgress?.type === "progress" && lastProgress.title === "Working on it") ||
+            last?.type === "user" ||
+            awaitingFinish(items);
           if (conversation.sessionId && unfinished && !conversation.paused) {
             const sessionId = conversation.sessionId;
             void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id, lastSentAt(items));
