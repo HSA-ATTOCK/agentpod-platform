@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
 
       # Prints only who GitHub says this run is (the "sub" and "aud" claims), never the token.
-      # The AWS deploy role only accepts sub = repo:<owner>/<repo>:environment:<environment>.
+      # The AWS deploy role accepts sub = repo:<owner>/<repo>:environment:<env> or the immutable-ID form repo:<owner>@<id>/<repo>@<id>:environment:<env>.
       - name: Show the identity AWS will check
         run: |
           curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" \

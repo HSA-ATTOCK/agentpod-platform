@@ -33,10 +33,16 @@ data "aws_iam_policy_document" "github_assume" {
       variable = "token.actions.githubusercontent.com:aud"
       values   = ["sts.amazonaws.com"]
     }
+    # GitHub sends either the classic form, repo:owner/repo:environment:production, or (when the
+    # account uses immutable IDs) repo:owner@<id>/repo@<id>:environment:production. Owner and
+    # repository names are unique on GitHub and can't contain "/", so the wildcards only match IDs.
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${var.github_repository}:environment:${var.environment}"]
+      values = [
+        "repo:${var.github_repository}:environment:${var.environment}",
+        "repo:${split("/", var.github_repository)[0]}@*/${split("/", var.github_repository)[1]}@*:environment:${var.environment}",
+      ]
     }
   }
 }
