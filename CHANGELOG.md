@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Website previews now run on AWS (S3 + CloudFront): every website gets a link like `https://<id>.cloudfront.net/p/<site>`, and changes asked for in the same chat update the same website and the same link. Previews expire 30 days after their last update. Old `/preview/...` links forward to the new address. **Run `bash infrastructure/aws-setup.sh`, deploy, and run `npm run baba:setup`.**
 - Live on AWS (us-east-1): ECS Fargate behind a load balancer, keys in Secrets Manager, deploys from GitHub Actions (OIDC, no AWS keys in GitHub).
 - Works without a domain: CloudFront's own https address until one is added; live customer websites stay off until then.
 - One-command setup: `bash infrastructure/aws-setup.sh [domain]` (bucket, Terraform, secret from `.env.local`, GitHub values).

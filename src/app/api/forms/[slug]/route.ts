@@ -5,6 +5,7 @@ import { serverOrigin } from "@/lib/origin";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimited } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
+import { previewUrl } from "@/lib/sites/sites";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 
@@ -51,7 +52,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // Send the visitor back to the address they came from: the live site, its own domain, or the preview
   const origin = request.headers.get("origin") ?? "";
   const ownDomain = site.custom_domain && site.domain_status === "live" ? `https://${site.custom_domain}` : null;
-  const back = ownDomain && origin === ownDomain ? ownDomain : site.production_url && origin && site.production_url.startsWith(origin) ? site.production_url : `${serverOrigin()}/preview/${slug}`;
+  const back = ownDomain && origin === ownDomain ? ownDomain : site.production_url && origin && site.production_url.startsWith(origin) ? site.production_url : previewUrl(slug);
   const redirect = nextPage ? `${back}/${nextPage}` : null;
   const done = () => (redirect ? Response.redirect(redirect, 303) : thanks("Thank you! Your message was sent."));
 

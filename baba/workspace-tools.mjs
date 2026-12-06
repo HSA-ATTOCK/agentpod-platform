@@ -50,7 +50,7 @@ export const workspaceTools = [
   ),
   tool(
     "site_publish_preview",
-    "Publish a website built in this conversation to a live preview link. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top. Publishing the same zip name again creates a new version of the same site. Returns the preview URL.",
+    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top. Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. Returns the preview URL and site_id.",
     {
       zip_file_name: { type: "string", description: "e.g. acme-site.zip" },
       site_name: { type: "string", description: "Human name for the site, e.g. Acme Dental." },
@@ -107,7 +107,12 @@ products, search the knowledge base with knowledge_search first and say which do
 
 WEBSITES: build with the specialists (see How you work), then call site_publish_preview with the <name>-site.zip
 name (never the -source.zip) and share the link. If it reports a problem with the zip, send the exact message to the
-Website Builder to fix, then publish again. Previews are temporary (30 days) and private to people with the link. Real-domain/production publishing
+Website Builder to fix, then publish again. Previews are hosted on AWS, temporary (30 days after the last update)
+and private to people with the link.
+CHANGES TO A WEBSITE in this conversation: change the SAME website, never start a new one. Ask the Website Builder
+to edit the existing project (same folder, same <name>), rebuild, test and package both zips with the same names;
+send changes that affect several pages to the QA Reviewer; then call site_publish_preview with the site_id from the
+first publish. Tell the user the same link now shows the update (ask them to refresh) and list what changed. Real-domain/production publishing
 needs site_publish_production (approval), only once the user is happy with the preview; it may say it isn't set up yet. Restoring an older version uses site_restore_version (needs approval).
 
 DATABASES: for data in the user's database, check list_connections; if none, call request_database_connection

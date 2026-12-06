@@ -1,5 +1,6 @@
 import "server-only";
-import { fillPlaceholders, isTextType } from "./placeholders";
+import { awsPreviewUrl, isAwsPreviewConfigured } from "./aws-preview";
+import { fillPlaceholders, isTextType, previewHtml } from "./placeholders";
 import { readSiteFile } from "./sites";
 
 /**
@@ -12,12 +13,6 @@ import { readSiteFile } from "./sites";
  * so a page imitating a sign-in screen is easy to spot (see docs/SECURITY_GUIDELINES.md).
  */
 
-const PREVIEW_BANNER =
-  '<div role="note" style="position:fixed;left:0;right:0;bottom:0;z-index:2147483647;background:#111827;color:#fff;font:13px/1.4 system-ui,sans-serif;padding:6px 12px;text-align:center">Website preview made with Baba. Never enter your Baba password or payment details on this page.</div>';
-
-function withBanner(html: string) {
-  return /<\/body>/i.test(html) ? html.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${PREVIEW_BANNER}</body>`) : `${html}${PREVIEW_BANNER}`;
-}
 export const SECURITY_HEADERS = {
   "Content-Security-Policy":
     "sandbox allow-scripts allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'none'; form-action 'self'; frame-ancestors 'self'; base-uri 'self'",
@@ -28,6 +23,10 @@ export const SECURITY_HEADERS = {
 };
 
 export async function servePreview(slug: string, path: string[]) {
+  // With AWS set up, previews live there; older links to this address are forwarded
+  if (isAwsPreviewConfigured() && /^[a-z0-9]{16,40}$/.test(slug)) {
+    return Response.redirect(`${awsPreviewUrl(slug)}${path.length ? `/${path.map(encodeURIComponent).join("/")}` : ""}`, 302);
+  }
   const file = await readSiteFile(slug, path.map((p) => {
     try {
       return decodeURIComponent(p);
@@ -48,11 +47,8 @@ export async function servePreview(slug: string, path: string[]) {
   const status = file.status ?? 200;
   if (!isTextType(file.type)) return new Response(file.body, { status, headers });
   // Next.js sites use /__baba_base__ as their base path; forms post to Baba's form endpoint for this site
-  const text = fillPlaceholders(await file.body.text(), { basePath: `/preview/${slug}`, formEndpoint: `/api/forms/${slug}` });
-  if (!file.type.startsWith("text/html")) return new Response(text, { status, headers });
-  // HTML pages get a <base> so relative links resolve inside the site (the preview's home page has no trailing slash)
-  const html = withBanner(text);
-  const base = `<base href="/preview/${slug}/">`;
-  const withBase = /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, (m) => `${m}${base}`) : `${base}${html}`;
-  return new Response(withBase, { status, headers });
+  const opts = { basePath: `/preview/${slug}`, formEndpoint: `/api/forms/${slug}` };
+  const text = await file.body.text();
+  if (!file.type.startsWith("text/html")) return new Response(fillPlaceholders(text, opts), { status, headers });
+  return new Response(previewHtml(text, opts), { status, headers });
 }

@@ -1,6 +1,7 @@
 # ---------------------------------------------------------------------------
-# Live customer websites: private S3 bucket behind CloudFront.
-# https://<slug>.<sites_domain>/about.html is served from s3://bucket/<slug>/about.html
+# Customer websites: private S3 bucket behind CloudFront.
+# Live:    https://<slug>.<sites_domain>/about          -> s3://bucket/<slug>/about.html
+# Preview: https://<distribution>.cloudfront.net/p/<slug>/about -> s3://bucket/p/<slug>/about.html
 # ---------------------------------------------------------------------------
 
 resource "aws_s3_bucket" "sites" {
@@ -31,6 +32,35 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "sites" {
   }
 }
 
+# Previews expire 30 days after their last update (every update rewrites all their files)
+resource "aws_s3_bucket_lifecycle_configuration" "sites" {
+  bucket = aws_s3_bucket.sites.id
+  rule {
+    id     = "expire-previews"
+    status = "Enabled"
+    filter {
+      prefix = "p/"
+    }
+    expiration {
+      days = 30
+    }
+    noncurrent_version_expiration {
+      noncurrent_days = 7
+    }
+  }
+  rule {
+    id     = "clean-old-versions"
+    status = "Enabled"
+    filter {}
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+}
+
 resource "aws_cloudfront_origin_access_control" "sites" {
   name                              = "baba-sites-${var.environment}"
   origin_access_control_origin_type = "s3"
@@ -38,7 +68,9 @@ resource "aws_cloudfront_origin_access_control" "sites" {
   signing_protocol                  = "sigv4"
 }
 
-# Maps the subdomain to the site's folder: acme123.sites.example.com/about -> /acme123/about.html
+# Maps an address to a site's folder:
+#   previews (CloudFront's own address): /p/acme123/about -> /p/acme123/about.html
+#   live sites (subdomains):             acme123.sites.example.com/about -> /acme123/about.html
 resource "aws_cloudfront_function" "site_router" {
   name    = "baba-site-router-${var.environment}"
   runtime = "cloudfront-js-2.0"
@@ -47,11 +79,18 @@ resource "aws_cloudfront_function" "site_router" {
     function handler(event) {
       var request = event.request;
       var host = request.headers.host ? request.headers.host.value : "";
-      var site = host.split(".")[0];
-      if (!/^[a-z0-9]{16,40}$/.test(site)) {
-        return { statusCode: 404, statusDescription: "Not Found" };
-      }
       var uri = request.uri;
+      var site;
+      var preview = uri.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
+      if (preview && host.endsWith(".cloudfront.net")) {
+        site = "p/" + preview[1];
+        uri = preview[2] || "/";
+      } else {
+        site = host.split(".")[0];
+        if (!/^[a-z0-9]{16,40}$/.test(site)) {
+          return { statusCode: 404, statusDescription: "Not Found" };
+        }
+      }
       if (uri.endsWith("/")) {
         uri += "index.html";
       } else if (uri.split("/").pop().indexOf(".") === -1) {
@@ -119,6 +158,22 @@ resource "aws_cloudfront_distribution" "sites" {
     }
   }
 
+  # Previews: same routing, plus the preview's security headers
+  ordered_cache_behavior {
+    path_pattern               = "/p/*"
+    target_origin_id           = "sites-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    response_headers_policy_id = aws_cloudfront_response_headers_policy.previews.id
+    function_association {
+      event_type   = "viewer-request"
+      function_arn = aws_cloudfront_function.site_router.arn
+    }
+  }
+
   restrictions {
     geo_restriction {
       restriction_type = "none"
@@ -131,6 +186,50 @@ resource "aws_cloudfront_distribution" "sites" {
     acm_certificate_arn            = !local.has_sites_domain ? null : (var.route53_zone_id == "" ? aws_acm_certificate.sites[0].arn : aws_acm_certificate_validation.sites[0].certificate_arn)
     ssl_support_method             = local.has_sites_domain ? "sni-only" : null
     minimum_protocol_version       = local.has_sites_domain ? "TLSv1.2_2021" : "TLSv1"
+  }
+}
+
+# Previews share one address, so each page gets its own sandboxed origin (it can't read another
+# preview's storage), may only send forms to Baba, can't call other servers, and isn't indexed.
+# Fonts and module scripts need CORS because a sandboxed page's origin is "null".
+resource "aws_cloudfront_response_headers_policy" "previews" {
+  name = "baba-previews-${var.environment}"
+  cors_config {
+    access_control_allow_credentials = false
+    origin_override                  = true
+    access_control_allow_headers {
+      items = ["*"]
+    }
+    access_control_allow_methods {
+      items = ["GET", "HEAD"]
+    }
+    access_control_allow_origins {
+      items = ["*"]
+    }
+  }
+  security_headers_config {
+    content_security_policy {
+      override                = true
+      content_security_policy = "sandbox allow-scripts allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'none'; form-action ${local.app_url}; frame-ancestors 'self' ${local.app_url}; base-uri 'self'"
+    }
+    content_type_options {
+      override = true
+    }
+    referrer_policy {
+      override        = true
+      referrer_policy = "no-referrer"
+    }
+    strict_transport_security {
+      override                   = true
+      access_control_max_age_sec = 31536000
+    }
+  }
+  custom_headers_config {
+    items {
+      header   = "X-Robots-Tag"
+      value    = "noindex, nofollow"
+      override = true
+    }
   }
 }
 
@@ -167,6 +266,16 @@ data "aws_iam_policy_document" "publish_sites" {
   statement {
     actions   = ["s3:PutObject", "s3:DeleteObject"]
     resources = ["${aws_s3_bucket.sites.arn}/*"]
+  }
+  # Listing a preview's files, to remove the ones a new version no longer has
+  statement {
+    actions   = ["s3:ListBucket"]
+    resources = [aws_s3_bucket.sites.arn]
+    condition {
+      test     = "StringLike"
+      variable = "s3:prefix"
+      values   = ["p/*"]
+    }
   }
   statement {
     actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetDistribution"]

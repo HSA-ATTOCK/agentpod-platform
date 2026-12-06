@@ -7,6 +7,7 @@ import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
+import { awsPreviewUrl, isAwsPreviewConfigured, removeAwsPreview, uploadAwsPreview } from "./aws-preview";
 import { missingBasePath } from "./placeholders";
 
 /**
@@ -52,7 +53,22 @@ export const CONTENT_TYPES: Record<string, string> = {
 
 export const contentTypeFor = (path: string) => CONTENT_TYPES[path.split(".").pop()?.toLowerCase() ?? ""] ?? null;
 
-export const previewUrl = (slug: string) => `${serverOrigin()}/preview/${slug}`;
+/** The preview link: on AWS when it's set up (see ./aws-preview), otherwise on Baba's own address. */
+export const previewUrl = (slug: string) => (isAwsPreviewConfigured() ? awsPreviewUrl(slug) : `${serverOrigin()}/preview/${slug}`);
+
+/** The stored files of one version (for re-publishing it). */
+async function loadVersionFiles(siteId: string, version: number) {
+  const db = getSupabaseAdmin();
+  const { data: v } = await db.from("site_versions").select("files").eq("site_id", siteId).eq("version", version).maybeSingle();
+  if (!v) throw new Error("That version wasn't found.");
+  const files: SiteFile[] = [];
+  for (const path of (v.files as string[]) ?? []) {
+    const { data } = await db.storage.from(BUCKET).download(`${siteId}/v${version}/${path}`);
+    if (!data) throw new Error(`File ${path} is missing from version ${version}.`);
+    files.push({ path, bytes: new Uint8Array(await data.arrayBuffer()), type: contentTypeFor(path) ?? "application/octet-stream" });
+  }
+  return files;
+}
 
 /** Safe relative path inside the site, or null. */
 function cleanPath(raw: string) {
@@ -139,15 +155,17 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
     if (!data) throw new Error("That site wasn't found in this workspace. Leave site_id out to create a new preview.");
     site = data;
   } else {
-    // Same conversation + same zip name = same site
+    // Same conversation + same zip name (or same site name) = same site, so the link stays the same
+    const names = [...new Set([input.siteName, zipName.replace(/(-site)?\.zip$/i, "")].filter((n): n is string => Boolean(n)).map((n) => n.slice(0, 100)))];
     const { data } = await db
       .from("sites")
       .select("id, slug, name")
       .eq("workspace_id", ctx.workspace.id)
       .eq("conversation_id", scope.conversationId)
-      .eq("name", (input.siteName || zipName.replace(/(-site)?\.zip$/i, "")).slice(0, 100))
-      .maybeSingle();
-    site = data;
+      .in("name", names)
+      .order("created_at", { ascending: false })
+      .limit(1);
+    site = data?.[0] ?? null;
   }
   if (!site) {
     const max = ctx.workspace.limits.maxPreviews;
@@ -189,6 +207,15 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
     created_by: ctx.user.id,
   });
   if (versionError) throw new Error(`Couldn't save the version: ${versionError.message}`);
+  // The same preview link, now showing this version
+  if (isAwsPreviewConfigured()) {
+    try {
+      await uploadAwsPreview(site.slug, siteFiles);
+    } catch (error) {
+      console.error("[sites] AWS preview upload failed:", error instanceof Error ? error.message : error);
+      throw new Error("The site was saved, but putting it on the preview address failed. Try site_publish_preview again in a minute.");
+    }
+  }
   await db
     .from("sites")
     .update({ current_version: version, status: "preview", expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString() })
@@ -217,12 +244,20 @@ export async function restoreSiteVersion(ctx: AppContext, siteId: string, versio
   const db = getSupabaseAdmin();
   const { data: v } = await db.from("site_versions").select("version").eq("site_id", siteId).eq("workspace_id", ctx.workspace.id).eq("version", version).maybeSingle();
   if (!v) throw new Error("That version wasn't found.");
+  const { data: site } = await db.from("sites").select("slug, status").eq("id", siteId).maybeSingle();
+  if (site && site.status !== "disabled" && isAwsPreviewConfigured()) await uploadAwsPreview(site.slug, await loadVersionFiles(siteId, version));
   const { error } = await db.from("sites").update({ current_version: version }).eq("id", siteId).eq("workspace_id", ctx.workspace.id);
   if (error) throw new Error(error.message);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "site.version_restored", targetType: "site", targetId: siteId, details: { version } });
 }
 
 export async function setSiteStatus(ctx: AppContext, siteId: string, status: "preview" | "disabled") {
+  if (isAwsPreviewConfigured()) {
+    const { data: site } = await getSupabaseAdmin().from("sites").select("slug, current_version").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
+    if (!site) throw new Error("Site not found.");
+    if (status === "disabled") await removeAwsPreview(site.slug);
+    else if (site.current_version) await uploadAwsPreview(site.slug, await loadVersionFiles(siteId, site.current_version));
+  }
   const { error } = await getSupabaseAdmin().from("sites").update({ status }).eq("id", siteId).eq("workspace_id", ctx.workspace.id);
   if (error) throw new Error(error.message);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: status === "disabled" ? "site.disabled" : "site.enabled", targetType: "site", targetId: siteId });
@@ -230,8 +265,9 @@ export async function setSiteStatus(ctx: AppContext, siteId: string, status: "pr
 
 export async function deleteSite(ctx: AppContext, siteId: string) {
   const db = getSupabaseAdmin();
-  const { data: site } = await db.from("sites").select("id").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
+  const { data: site } = await db.from("sites").select("id, slug").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("Site not found.");
+  if (isAwsPreviewConfigured()) await removeAwsPreview(site.slug);
   // Remove the stored files (all versions), then the records
   const { data: versions } = await db.from("site_versions").select("version, files").eq("site_id", siteId);
   for (const v of versions ?? []) {

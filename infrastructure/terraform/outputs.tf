@@ -35,6 +35,11 @@ output "ecs_cluster" {
   value = aws_ecs_cluster.main.name
 }
 
+output "previews_url" {
+  description = "Website previews are published here (SITES_PREVIEW_URL)"
+  value       = "https://${aws_cloudfront_distribution.sites.domain_name}"
+}
+
 output "sites_bucket" {
   value = aws_s3_bucket.sites.bucket
 }

@@ -110,7 +110,7 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
           note: str(input, "note") || undefined,
         });
         return {
-          text: `Published "${result.name}" version ${result.version} (${result.files.length} files).\nPreview link: ${result.url}\nsite_id: ${result.siteId}\nShare this link with the user. It works for 30 days; the user can manage versions on the Websites page.`,
+          text: `Published "${result.name}" version ${result.version} (${result.files.length} files).\nPreview link: ${result.url}\nsite_id: ${result.siteId}\nShare this link with the user. It works for 30 days after the last update; the user can manage versions on the Websites page.\nFor changes, rebuild and publish again with this site_id (or the same zip name): the same link then shows the new version.`,
           isError: false,
         };
       }

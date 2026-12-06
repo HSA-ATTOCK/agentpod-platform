@@ -81,12 +81,15 @@ locals {
   has_domain       = var.app_domain != ""
   has_sites_domain = var.sites_domain != ""
   app_url          = local.has_domain ? "https://${var.app_domain}" : "https://${aws_cloudfront_distribution.app[0].domain_name}"
-  sites_env = local.has_sites_domain ? [
+  # Previews always run on AWS (CloudFront's own address); live websites need a sites domain
+  sites_env = concat([
     { name = "SITES_S3_BUCKET", value = aws_s3_bucket.sites.bucket },
     { name = "SITES_CLOUDFRONT_DISTRIBUTION_ID", value = aws_cloudfront_distribution.sites.id },
+    { name = "SITES_PREVIEW_URL", value = "https://${aws_cloudfront_distribution.sites.domain_name}" },
+    ], local.has_sites_domain ? [
     { name = "SITES_PUBLIC_DOMAIN", value = var.sites_domain },
     { name = "SITES_OAC_ID", value = aws_cloudfront_origin_access_control.sites.id },
-  ] : []
+  ] : [])
 }
 
 resource "aws_ecs_cluster" "main" {
