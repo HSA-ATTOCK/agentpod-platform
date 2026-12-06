@@ -51,3 +51,5 @@ next-env.d.ts
 *.tfstate
 *.tfstate.*
 terraform.tfvars
+
+updatefromrepo.md

@@ -1,0 +1,55 @@
+{
+  "agents": {
+    "research_analyst": {
+      "id": "agent_017iQ5Aq1rFV3UMAAcVZ2M1f",
+      "version": 5,
+      "name": "Research Analyst"
+    },
+    "writer": {
+      "id": "agent_01CDbMJzsnSQ2KkSWZW6KbvK",
+      "version": 5,
+      "name": "Writer"
+    },
+    "data_analyst": {
+      "id": "agent_011CE7Sgqj1gv3DvWHQcEKB7",
+      "version": 4,
+      "name": "Data Analyst"
+    },
+    "baba": {
+      "id": "agent_01J3pHWVqUuZGbdMF4zGUHs2",
+      "version": 11,
+      "name": "Baba"
+    },
+    "qa_reviewer": {
+      "id": "agent_01Rksk2CpjvFQEm3MByyh7mh",
+      "version": 1,
+      "name": "QA Reviewer"
+    },
+    "website_builder": {
+      "id": "agent_01GU6PbTWcxHdj31fNME4tiJ",
+      "version": 1,
+      "name": "Website Builder"
+    },
+    "mobile_app_builder": {
+      "id": "agent_01JpDUsN38JYyT3uxQRhcWT1",
+      "version": 1,
+      "name": "Mobile App Builder"
+    },
+    "designer": {
+      "id": "agent_0164An1LSznYwc6dgcs2Gf57",
+      "version": 1,
+      "name": "UI/UX Designer"
+    },
+    "marketing_seo": {
+      "id": "agent_01JkXGEMY8LgGcqRHnhUgFTU",
+      "version": 1,
+      "name": "Marketing & SEO"
+    },
+    "finance_analyst": {
+      "id": "agent_015eJKMgw1FGoQDrJ5xKCKJ9",
+      "version": 1,
+      "name": "Finance Analyst"
+    }
+  },
+  "environmentId": "env_01HjB2cQN8ZPT8EkUueVsf2g"
+}

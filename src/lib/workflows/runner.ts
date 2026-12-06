@@ -8,6 +8,7 @@ import {
 } from "@/lib/baba/conversations";
 import { createCustomToolHandler } from "@/lib/baba/custom-tools";
 import { babaConfig, babaUnavailable, getClaude } from "@/lib/baba/server";
+import { sessionTitle } from "@/lib/baba/session-title";
 import { runTurn } from "@/lib/baba/stream-turn";
 import { createTranscript } from "@/lib/baba/transcript";
 import type { AppContext } from "@/lib/data/context";
@@ -266,7 +267,7 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
         const session = await claude.beta.sessions.create({
           agent: agentId!,
           environment_id: environmentId!,
-          title: `${wf.name} (scheduled)`.slice(0, 80),
+          title: sessionTitle(`${wf.name} (scheduled)`, 80, "Scheduled workflow"),
           budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
           metadata: { workspace_id: wf.workspace_id, conversation_id: conversationId, workflow_id: wf.id },
         });

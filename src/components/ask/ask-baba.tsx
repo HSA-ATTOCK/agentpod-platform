@@ -113,11 +113,12 @@ export function AskBaba({
     });
   }
 
-  // Leaving the page only stops listening; the task carries on (and is caught up on return)
-  useEffect(() => {
-    const runs = runsRef.current;
-    return () => runs.forEach((controller) => controller.abort());
-  }, []);
+  // Opening another page doesn't stop a task, so there's deliberately no "abort on unmount" here.
+  // With Cache Components, Next.js hides this page (React <Activity>) rather than unmounting it,
+  // and runs effect cleanups when it does. Aborting there cut every running task's connection
+  // and marked it "Done". With no abort, each task keeps streaming into this hidden page, and
+  // you see its current state when you come back. If Next.js drops the page instead (it keeps
+  // only a few), the server still finishes the turn and opening the chat catches up (see loadIfNeeded).
 
   // ---- Keeping the list fresh ----
   // Conversations can be created elsewhere (scheduled workflows, teammates, other tabs):

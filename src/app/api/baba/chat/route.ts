@@ -12,6 +12,7 @@ import {
 } from "@/lib/baba/conversations";
 import type { BabaChatRequest } from "@/lib/baba/protocol";
 import { babaConfig, getClaude } from "@/lib/baba/server";
+import { sessionTitle } from "@/lib/baba/session-title";
 import { streamTurn } from "@/lib/baba/stream-turn";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
@@ -127,7 +128,7 @@ export async function POST(request: Request) {
         const session = await claude.beta.sessions.create({
           agent: agentId!,
           environment_id: environmentId!,
-          title: text.slice(0, 80),
+          title: sessionTitle(text),
           budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
           metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
         });
