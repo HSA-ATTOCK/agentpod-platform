@@ -1,0 +1,48 @@
+// Visual check: node check_site.mjs <base-url> /about /menu ...  (screenshots in ./qa-shots/)
+import { mkdirSync } from "node:fs";
+import chromium from "@sparticuz/chromium";
+import puppeteer from "puppeteer-core";
+const [base, ...rest] = process.argv.slice(2);
+const pages = ["/", ...rest];
+mkdirSync("qa-shots", { recursive: true });
+const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
+let problems = 0;
+for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
+  for (const path of pages) {
+    const page = await browser.newPage();
+    await page.setViewport({ width, height });
+    const errors = [];
+    page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
+    page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
+    await page.goto(base.replace(/\/$/, "") + (path === "/" ? "" : path), { waitUntil: "networkidle0" });
+    const found = await page.evaluate(() => {
+      const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+      const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = "#000"; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
+      const lum = ([r, g, b]) => [r, g, b].map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+      const background = (el) => { for (let e = el; e; e = e.parentElement) { const s = getComputedStyle(e); if (s.backgroundImage !== "none") return null; const c = rgba(s.backgroundColor); if (c[3] > 0.5) return c; } return [255, 255, 255, 1]; };
+      const out = [];
+      for (const el of document.querySelectorAll("body *")) {
+        const text = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join(" ").trim();
+        const s = getComputedStyle(el);
+        if (!text || el.closest('[role="note"]') || s.visibility === "hidden" || +s.opacity === 0 || !el.getClientRects().length) continue;
+        const bg = background(el); if (!bg) continue; // text on an image or gradient: check it on the screenshot
+        const a = lum(rgba(s.color)), b = lum(bg), ratio = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        const large = parseFloat(s.fontSize) >= 24 || (parseFloat(s.fontSize) >= 18.66 && +s.fontWeight >= 700);
+        if (ratio < (large ? 3 : 4.5)) out.push(`low contrast ${ratio.toFixed(1)}:1 (needs ${large ? 3 : 4.5}): "${text.slice(0, 50)}"`);
+      }
+      if (document.documentElement.scrollWidth > innerWidth + 1) out.push("page scrolls sideways (something is too wide)");
+      if (document.querySelectorAll("h1").length !== 1) out.push(`${document.querySelectorAll("h1").length} h1 headings (should be 1)`);
+      for (const img of document.querySelectorAll("img")) { if (!img.hasAttribute("alt")) out.push(`image without alt: ${img.src}`); if (!img.naturalWidth) out.push(`image doesn't load: ${img.src}`); }
+      if (/\[[^\]]{3,60}\]/.test(document.body.innerText.replace(/Website preview made with Baba.*/, ""))) out.push("visible [placeholder] text: " + document.body.innerText.match(/\[[^\]]{3,60}\]/g).slice(0, 3).join(", "));
+      return out;
+    });
+    const file = `qa-shots/${size}${path === "/" ? "-home" : path.replace(/\//g, "-")}.png`;
+    await page.screenshot({ path: file, fullPage: true });
+    const all = [...new Set([...found, ...errors])];
+    problems += all.length;
+    console.log(`${all.length ? "PROBLEMS" : "OK"}  ${size} ${path}  screenshot: ${file}${all.map((p) => `\n  - ${p}`).join("")}`);
+    await page.close();
+  }
+}
+await browser.close();
+console.log(problems ? `${problems} problem(s) found` : "No problems found. Still look at every screenshot.");

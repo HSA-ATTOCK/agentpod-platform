@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-06
+- Website quality, from reviewing the first real site: the Website Builder and QA Reviewer now open every page in a real browser (installed from npm) on desktop and phone, look at the screenshots, and check text contrast, broken files, sideways scrolling and visible placeholders; a CSS check stops styles that silently override Tailwind classes (the cause of the invisible footer headings, and why the requested fix didn't show). No more "[to be supplied]" boxes or fake maps, no "today" labels frozen at build time, and Baba doesn't call a change done until it's confirmed on screenshots. **Run `npm run baba:setup` again.**
 - Website previews now run on AWS (S3 + CloudFront): every website gets a link like `https://<id>.cloudfront.net/p/<site>`, and changes asked for in the same chat update the same website and the same link. Previews expire 30 days after their last update. Old `/preview/...` links forward to the new address. **Run `bash infrastructure/aws-setup.sh`, deploy, and run `npm run baba:setup`.**
 - Live on AWS (us-east-1): ECS Fargate behind a load balancer, keys in Secrets Manager, deploys from GitHub Actions (OIDC, no AWS keys in GitHub).
 - Works without a domain: CloudFront's own https address until one is added; live customer websites stay off until then.

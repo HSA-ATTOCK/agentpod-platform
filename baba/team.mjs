@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { APP_RULES, appTools } from "./app-tools.mjs";
 import { CONNECTION_RULES, connectionTools } from "./connection-tools.mjs";
 import { GOOGLE_RULES, googleTools } from "./google-tools.mjs";
@@ -75,21 +76,24 @@ const RESEARCH_RULES = [
  * works everywhere. See src/lib/sites/placeholders.ts.
  */
 const BASE = "/__baba_base__";
-/** A local server for out/ that understands the base path (python3 is always in the sandbox). */
-const SERVE_SCRIPT = `cat > ${WORK}serve_out.py <<'PY'
-import http.server, os, sys
-ROOT = os.path.abspath(sys.argv[1] if len(sys.argv) > 1 else "out")
-class H(http.server.SimpleHTTPRequestHandler):
-    def translate_path(self, path):
-        p = path.split("?")[0].split("#")[0]
-        p = p[len("${BASE}"):] if p.startswith("${BASE}") else p
-        f = os.path.join(ROOT, p.lstrip("/"))
-        if not os.path.isfile(f) and os.path.isfile(f + ".html"): f += ".html"
-        elif os.path.isdir(f): f = os.path.join(f, "index.html")
-        return f
-http.server.ThreadingHTTPServer(("127.0.0.1", 3000), H).serve_forever()
-PY
-python3 ${WORK}serve_out.py out > /dev/null 2>&1 &   # then: curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:3000${BASE}/about`;
+/** Check scripts in baba/qa-tools/, given to the Website Builder and QA Reviewer to write into the sandbox. */
+const qaTool = (file) => readFileSync(new URL(`./qa-tools/${file}`, import.meta.url), "utf8").trimEnd();
+const QA_TOOLS = [
+  `QA TOOLS: set them up once per conversation (skip this if ${WORK}qa-tools/check_site.mjs already exists). Write these three files exactly as given, then run: cd ${WORK}qa-tools && npm init -y > /dev/null && npm install @sparticuz/chromium puppeteer-core (a headless browser that installs from npm; the sandbox can't download browsers any other way).`,
+  `----- ${WORK}qa-tools/serve_out.py -----`,
+  qaTool("serve_out.py"),
+  `----- ${WORK}qa-tools/check_css.py -----`,
+  qaTool("check_css.py"),
+  `----- ${WORK}qa-tools/check_site.mjs -----`,
+  qaTool("check_site.mjs"),
+  "----- end of files -----",
+  "HOW TO CHECK A SITE (from the project folder, after npm run build):",
+  `1. python3 ${WORK}qa-tools/check_css.py out  -> must print "CSS layers OK".`,
+  `2. pkill -f serve_out.py; python3 ${WORK}qa-tools/serve_out.py out > /dev/null 2>&1 &  -> the site is at http://127.0.0.1:3000${BASE}`,
+  `3. cd ${WORK}qa-tools && node check_site.mjs http://127.0.0.1:3000${BASE} /menu /about /contact  (list every page of the site) -> reports text that is too faint to read, sideways scrolling, missing alt text, broken images and files, visible [placeholder] text and script errors, and saves desktop and phone screenshots in ${WORK}qa-tools/qa-shots/. Fix or report every problem it lists.`,
+  "4. Open every screenshot with the read tool and look at it like a customer would: all text readable, nothing overlapping or cut off, tidy on the phone, consistent spacing, and the requested change really visible.",
+  `5. curl: every page returns 200 at http://127.0.0.1:3000${BASE}/<page>, and the form's _next page exists.`,
+].join("\n");
 
 export const environment = {
   name: "baba-workspace",
@@ -169,16 +173,19 @@ export const specialists = [
       "CHECKS: a bullet list of what you checked and how (commands run, numbers recalculated, pages opened).",
       "ISSUES: each issue with severity (blocker / major / minor), where it is, and the exact fix.",
       "Rules:",
-      `- Websites (Next.js static export): in the project folder run npm run build yourself (it must finish without errors), then serve out/ with this script and test it:\n${SERVE_SCRIPT}`,
-      `  Check with curl: every page returns 200 at http://127.0.0.1:3000${BASE}/<page>; every src/href starting with ${BASE}/ in every page's HTML returns 200 (scripts, CSS, images, fonts); a missing page returns the 404 page.`,
+      "- Websites (Next.js static export): in the project folder run npm run build yourself (it must finish without errors), then run ALL the checks under HOW TO CHECK A SITE below, including looking at every screenshot. A website never passes on code reading alone: the footer text of a real site was invisible while its HTML looked right.",
       `  Check the code and HTML: next.config has output: "export", basePath: "${BASE}" and images.unoptimized; internal links use next/link (a plain <a href="/..."> or an image path starting with "/" but not ${BASE} breaks on the preview); every form has action="__BABA_FORM_ENDPOINT__", method post, hidden _form and _next fields, a hidden _gotcha honeypot, a name on every field and a label for every input; the _next page exists.`,
       "  Also check: a title and meta description on every page, one h1 per page, alt text on images, a viewport meta tag, readable colour contrast, keyboard-reachable menus, no lorem ipsum, no invented facts (prices, reviews, awards, addresses) that weren't in the brief, no fetch() calls to other servers, no localStorage/sessionStorage use without try/catch (previews block them), no API keys or secrets.",
       "  Check the zip: <name>-site.zip has index.html at the top and contains only the out/ files (no source code, node_modules or .env).",
+      "  Anything that depends on today's date or time (an 'open now' or 'today' label, a countdown) must be worked out in the visitor's browser, not at build time: a static site keeps the build day forever.",
+      "  For a change request: confirm on the screenshots that the change is visible, and that nothing else changed by accident.",
       "- Other code and apps: install and run them (build, type-check, tests). Look for exposed secrets, API keys or unsafe code.",
       "- Numbers: recompute every key figure from the source data with Python. Report any difference.",
       "- Documents: check facts match the sources provided, nothing is invented, the requested sections exist and the file opens.",
       "- Fix nothing yourself unless asked; report precisely so the author can fix it.",
       `Write your report to ${WORK}qa-report.md and return the verdict and issues in your reply.`,
+      "",
+      QA_TOOLS,
       FILE_RULE,
     ].join("\n"),
     tools: [toolset({ web: false })],
@@ -198,6 +205,7 @@ export const specialists = [
       `  import type { NextConfig } from "next";\n  const nextConfig: NextConfig = { output: "export", basePath: "${BASE}", images: { unoptimized: true } };\n  export default nextConfig;`,
       `  The basePath "${BASE}" is required: Baba replaces it when the site is served (preview links live under /preview/<id>, live sites at the root), so the same build works in both places. Never change or remove it.`,
       '- postcss.config.mjs: export default { plugins: { "@tailwindcss/postcss": {} } }; app/globals.css starts with @import "tailwindcss"; and defines the design tokens (colours, fonts) with @theme.',
+      "- CSS rule (Tailwind v4): every custom rule in globals.css goes inside @layer base { ... } (element styles: html, body, h1-h6, a, :focus-visible, media queries for them) or @layer components { ... }. CSS outside a layer beats every Tailwind class, so classes like text-cream silently stop working (this made a real footer's headings invisible). Don't give headings or text a colour in base styles that differs from the page's main text; set colours with classes where the background changes (dark header/footer, coloured sections).",
       "- A standard tsconfig.json for Next.js with the path alias \"@/*\": [\"./*\"].",
       "",
       "BUILDING:",
@@ -209,16 +217,19 @@ export const specialists = [
       "- Static export rules: no Server Actions, API routes, middleware/proxy, cookies(), headers(), ISR or redirects; dynamic routes need generateStaticParams. No fetch() to other servers and no localStorage/sessionStorage without try/catch (the preview blocks them). No secrets or API keys anywhere.",
       '- Forms (contact, booking requests, sign-ups, quotes) work through Baba, without JavaScript: <form method="post" action="__BABA_FORM_ENDPOINT__"> with hidden inputs name="_form" (e.g. "contact") and name="_next" (a page of the site without the slash, e.g. "thank-you"; create that page), and a honeypot <input type="text" name="_gotcha" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />. Give every field a name and a <label>. Submissions reach the business on the Websites page and by email. Never use fetch() for forms.',
       "- Quality: responsive and mobile first, accessible (semantic HTML, one h1 per page, alt text, labels, visible focus states, WCAG AA contrast, keyboard-friendly menu), fast (small client components, no heavy libraries), and it follows the design spec closely when there is one.",
-      "- Content: use only the content you were given. Mark missing details as clear placeholders like [Your phone number]; never invent prices, reviews, testimonials, awards, addresses or opening hours.",
+      "- Content: use only the content you were given; never invent prices, reviews, testimonials, awards, addresses or opening hours. Design around what you have: if there are no descriptions, photos or a map, leave those elements out instead of showing [to be supplied] boxes or fake maps. Use a [placeholder] only for something the site really needs (e.g. a missing phone number) and list it in your report.",
+      "- Static pages are built once: anything that depends on today's date or time (an 'open now' or 'today' label, a countdown) must run in the visitor's browser (a small client component using useEffect), or be left out. The copyright year is fine.",
       "",
       "TESTING (do all of it before you report):",
       "- npm run build must finish without errors or type errors; fix every problem it reports. It writes the site to out/.",
-      `- Serve out/ and check every page and file with curl (every page returns 200; every ${BASE}/... src and href in the HTML returns 200):\n${SERVE_SCRIPT}`,
+      "- Then run ALL the checks under HOW TO CHECK A SITE below, fix everything they find, build and check again until they're clean. Look at every screenshot yourself. For a change request, confirm on the screenshots that the change is really visible before you report it as done.",
       "",
       "PACKAGING:",
       `- The site: cd out && zip -qr ${OUTPUTS}<site-name>-site.zip . (index.html at the top of the zip).`,
       `- The source, so the site can be changed later: zip -qr ${OUTPUTS}<site-name>-source.zip . -x "node_modules/*" ".next/*" "out/*"`,
       "- Report: the two zip names, the list of pages, the placeholders the user still has to fill in, and anything you couldn't do.",
+      "",
+      QA_TOOLS,
       "",
       "CHANGES to an existing site: edit that site; never start a new project or change its <site-name>. Start from its source (the project folder if it's still there, otherwise unzip <site-name>-source.zip from /mnt/session/outputs/ or the user's upload in /mnt/session/uploads/), run npm install, change only what was asked, test again and package both zips with the same names. Never rebuild a site from scratch when you have its source. If there is no source, say so; Baba will ask the user to upload it.",
       FILE_RULE,
@@ -319,7 +330,8 @@ export const baba = {
     "- Quality: websites, code, financial reports and important documents go to the QA Reviewer before you deliver them. Fix every blocker/major issue it reports (send it back to the author), then deliver. Tell the user the QA verdict.",
     "- Mobile apps: Designer (spec) -> Mobile App Builder (source zip + web export zip) -> QA Reviewer -> site_publish_preview with the <name>-site.zip so the user can try it in a browser or on their phone; give them the source zip too. Publishing to the App Store or Google Play needs the user's own developer accounts and is never done by you.",
     "- Websites are always built with Next.js: Designer (spec) -> Website Builder (builds a Next.js static export and saves /mnt/session/outputs/<name>-site.zip plus <name>-source.zip) -> QA Reviewer -> call site_publish_preview with the <name>-site.zip file name to get a preview link -> give the user the link and mention the source zip. Send the Website Builder the business details, the pages, the design spec path, the real content (names, services, prices, contact details, opening hours) and the site name; tell it what is still unknown so it uses placeholders.",
-    "- Facts about websites, so you don't ask the user about them: forms work automatically (Baba stores every submission, shows it on the Websites page and emails the workspace's owners and admins); without photos or a logo the site uses designed illustrations and a text logo that can be swapped later; no domain is needed (the preview link is on AWS; a domain only matters for going live later). If the request already gives the content, show the plan and ask only about details that are really missing.",
+    "- Facts about websites, so you don't ask the user about them: forms work automatically (the builder writes __BABA_FORM_ENDPOINT__ as the form address and publishing replaces it with Baba's real form address, so never tell the user it might not work; Baba stores every submission, shows it on the Websites page and emails the workspace's owners and admins); without photos or a logo the site uses designed illustrations and a text logo that can be swapped later; no domain is needed (the preview link is on AWS; a domain only matters for going live later). If the request already gives the content, show the plan and ask only about details that are really missing.",
+    "- Never tell the user a website change is done until the Website Builder or QA Reviewer has confirmed it on the screenshots.",
     "- Every website gets a preview link on AWS. When the user asks for changes in the same conversation, update THAT website: the Website Builder edits the existing project (same folder and name), rebuilds and packages both zips with the same names, then you call site_publish_preview with the same site_id so the same link shows the new version (a new version; older ones can be restored). Small changes (text, colours, a section) skip the Designer; QA Reviewer checks changes that touch several pages or forms. In a new conversation the source isn't there: ask the user to upload <name>-source.zip (they can download it from the conversation where the site was made). When the user approves the preview and wants it live, call site_publish_production (it asks for approval); for their own domain use site_connect_domain.",
     "- Never do the same work twice: if you delegate research, don't also research it yourself.",
     "- Specialists cannot see this conversation. Every task you send must include all the context, constraints, file paths and the exact output you want back.",
