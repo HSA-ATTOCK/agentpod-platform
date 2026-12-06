@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Page not found</title>
+<script>
+  // Shown by CloudFront for any missing page. Go to the website's own "page not found" page
+  // (Next.js makes /404); if that is what's missing (preview expired or switched off), show the message below.
+  (function () {
+    var path = location.pathname;
+    var preview = path.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
+    var isNotFoundPage = function (p) { return /^\/404(\.html)?\/?$/.test(p || ""); };
+    var target = preview ? (isNotFoundPage(preview[2]) ? null : "/p/" + preview[1] + "/404") : isNotFoundPage(path) ? null : "/404";
+    if (target) {
+      document.documentElement.style.visibility = "hidden";
+      location.replace(target);
+    }
+  })();
+</script>
+</head>
+<body style="margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f8fafc;color:#0f172a;text-align:center">
+<main style="padding:24px;max-width:420px">
+<h1 style="font-size:24px;margin:0 0 8px">This page isn't here</h1>
+<p style="margin:0;color:#475569">The link may be wrong, or this website was switched off or its preview has expired. Ask the person who shared it for a new link.</p>
+</main>
+</body>
+</html>

@@ -4,7 +4,8 @@ import { test } from "node:test";
 import { previewHtml } from "../../src/lib/sites/placeholders";
 
 // The CloudFront function from infrastructure/terraform/sites.tf, run as plain JavaScript
-const code = /code\s*=\s*<<-JS\n([\s\S]*?)\n\s*JS/.exec(readFileSync("infrastructure/terraform/sites.tf", "utf8"))![1];
+const tf = readFileSync("infrastructure/terraform/sites.tf", "utf8");
+const code = /code\s*=\s*<<-JS\n([\s\S]*?)\n\s*JS/.exec(tf)![1];
 const handler = new Function(`${code}\nreturn handler;`)() as (e: unknown) => { uri?: string; statusCode?: number };
 const route = (host: string, uri: string) => {
   const r = handler({ request: { uri, headers: { host: { value: host } } } });
@@ -39,27 +40,28 @@ test("preview pages get the base path, form endpoint, banner and <base>", () => 
   assert.ok(/Website preview made with Baba[\s\S]*<\/body>/.test(html));
 });
 
-// The preview "page not found" function (viewer response)
-const tf = readFileSync("infrastructure/terraform/sites.tf", "utf8");
-const notFoundCode = /"preview_not_found"[\s\S]*?code\s*=\s*<<-JS\n([\s\S]*?)\n\s*JS/.exec(tf)![1];
-const notFound = new Function(`${notFoundCode}\nreturn handler;`)() as (e: unknown) => { statusCode: number; headers?: Record<string, { value: string }> };
-const respond = (uri: string, statusCode: number) => {
-  const r = notFound({ request: { uri }, response: { statusCode, headers: {} } });
-  return r.statusCode === 302 ? r.headers!.location.value : r.statusCode;
+// The "page not found" page CloudFront shows for missing files
+const notFoundHtml = readFileSync("infrastructure/terraform/files/site-not-found.html", "utf8");
+const notFoundScript = /<script>([\s\S]*?)<\/script>/.exec(notFoundHtml)![1];
+const goesTo = (pathname: string) => {
+  let target: string | null = null;
+  const location = { pathname, replace: (t: string) => (target = t) };
+  const document = { documentElement: { style: {} } };
+  new Function("location", "document", notFoundScript)(location, document);
+  return target;
 };
 
-test("a missing preview page goes to the site's 404 page, then to a plain message", () => {
-  assert.equal(respond(`/p/${SLUG}/menu/biryanii.html`, 403), `/p/${SLUG}/404`);
-  assert.equal(respond(`/p/${SLUG}/nope`, 404), `/p/${SLUG}/404`);
-  assert.equal(respond(`/p/${SLUG}/404.html`, 403), "/p/gone"); // the site has no 404 page: no loop
-  assert.equal(respond(`/p/${SLUG}/404`, 404), "/p/gone");
-  assert.equal(respond(`/p/${SLUG}/menu.html`, 200), 200); // found pages are untouched
-  assert.equal(respond(`/${SLUG}/about.html`, 403), 403); // live sites are untouched
+test("a missing page goes to the site's own 404 page, and shows a message when that's missing too", () => {
+  assert.equal(goesTo(`/p/${SLUG}/menu/biryanii`), `/p/${SLUG}/404`);
+  assert.equal(goesTo(`/p/${SLUG}`), `/p/${SLUG}/404`);
+  assert.equal(goesTo(`/p/${SLUG}/404`), null); // the preview has no 404 page (or expired): no loop
+  assert.equal(goesTo(`/p/${SLUG}/404.html`), null);
+  assert.equal(goesTo("/about-us"), "/404"); // live sites
+  assert.equal(goesTo("/404"), null);
+  assert.ok(notFoundHtml.includes("This page isn't here"));
 });
 
-test("/p/gone is a plain 'page not found' message made by CloudFront itself", () => {
-  const r = handler({ request: { uri: "/p/gone", headers: { host: { value: CF } } } }) as { statusCode?: number; body?: { data: string } };
-  assert.equal(r.statusCode, 404);
-  assert.ok(r.body!.data.includes("This page isn't here"));
-  assert.equal(route(`${SLUG}.sites.example.com`, "/p/gone"), `/${SLUG}/p/gone.html`); // only on the preview address
+test("previews may be sent back to their own thank-you page after a form", () => {
+  assert.match(tf, /form-action 'self' \$\{local\.app_url\}/);
+  assert.match(tf, /response_page_path\s*=\s*"\/_baba\/not-found\.html"/);
 });

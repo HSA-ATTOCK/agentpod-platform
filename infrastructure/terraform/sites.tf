@@ -81,14 +81,6 @@ resource "aws_cloudfront_function" "site_router" {
       var host = request.headers.host ? request.headers.host.value : "";
       var uri = request.uri;
       var site;
-      if (uri === "/p/gone" && host.endsWith(".cloudfront.net")) {
-        return {
-          statusCode: 404,
-          statusDescription: "Not Found",
-          headers: { "content-type": { value: "text/html; charset=utf-8" }, "cache-control": { value: "no-store" } },
-          body: { encoding: "text", data: "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Page not found</title></head><body style=\"margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f8fafc;color:#0f172a;text-align:center\"><main style=\"padding:24px;max-width:420px\"><h1 style=\"font-size:24px;margin:0 0 8px\">This page isn't here</h1><p style=\"margin:0;color:#475569\">The link may be wrong, or this website preview was switched off or has expired. Ask the person who shared it for a new link.</p></main></body></html>" }
-        };
-      }
       var preview = uri.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
       if (preview && host.endsWith(".cloudfront.net")) {
         site = "p/" + preview[1];
@@ -110,28 +102,17 @@ resource "aws_cloudfront_function" "site_router" {
   JS
 }
 
-# Previews: a page that doesn't exist goes to the site's own "page not found" page (Next.js makes 404.html),
-# and when there's none (or the preview is gone), to a plain message instead of the storage's XML error.
-# Live sites are left alone: their own domain setups decide what a missing page shows.
-resource "aws_cloudfront_function" "preview_not_found" {
-  name    = "baba-preview-not-found-${var.environment}"
-  runtime = "cloudfront-js-2.0"
-  publish = true
-  code    = <<-JS
-    function handler(event) {
-      var response = event.response;
-      var status = response.statusCode;
-      if (status !== 403 && status !== 404) return response;
-      var m = event.request.uri.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
-      if (!m) return response;
-      var target = /^\/404(\.html)?$/.test(m[2] || "") ? "/p/gone" : "/p/" + m[1] + "/404";
-      return {
-        statusCode: 302,
-        statusDescription: "Found",
-        headers: { location: { value: target }, "cache-control": { value: "no-store" } }
-      };
-    }
-  JS
+# The page CloudFront shows for any missing page (previews and live sites). A CloudFront viewer-response
+# function can't do this: CloudFront doesn't run those when the bucket answers with an error.
+# The page sends the visitor to the website's own "page not found" page (/404), and shows a plain
+# message when that is missing too (an expired or switched-off preview).
+resource "aws_s3_object" "site_not_found" {
+  bucket        = aws_s3_bucket.sites.id
+  key           = "_baba/not-found.html"
+  source        = "${path.module}/files/site-not-found.html"
+  etag          = filemd5("${path.module}/files/site-not-found.html")
+  content_type  = "text/html; charset=utf-8"
+  cache_control = "public, max-age=300"
 }
 
 resource "aws_acm_certificate" "sites" {
@@ -204,9 +185,28 @@ resource "aws_cloudfront_distribution" "sites" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.site_router.arn
     }
-    function_association {
-      event_type   = "viewer-response"
-      function_arn = aws_cloudfront_function.preview_not_found.arn
+  }
+
+  # The "page not found" page itself, served as stored (no address rewriting)
+  ordered_cache_behavior {
+    path_pattern               = "/_baba/*"
+    target_origin_id           = "sites-bucket"
+    viewer_protocol_policy     = "redirect-to-https"
+    allowed_methods            = ["GET", "HEAD"]
+    cached_methods             = ["GET", "HEAD"]
+    compress                   = true
+    cache_policy_id            = "658327ea-f89d-4fab-a63d-7e88639e58f6"
+    response_headers_policy_id = "67f7725c-6f97-4210-82d7-5512b31e9d03"
+  }
+
+  # A missing page (the private bucket answers 403 for files that don't exist) shows the page above
+  dynamic "custom_error_response" {
+    for_each = [403, 404]
+    content {
+      error_code            = custom_error_response.value
+      response_code         = 404
+      response_page_path    = "/_baba/not-found.html"
+      error_caching_min_ttl = 10
     }
   }
 
@@ -228,7 +228,8 @@ resource "aws_cloudfront_distribution" "sites" {
 # Previews live on this distribution's own address, never Baba's, so they may keep their origin
 # (allow-same-origin): carts, favourites and "dark mode remembered" can save in the browser like on
 # the live site. Sites prefix their storage keys with their own name, as previews share the address.
-# They may only send forms to Baba, can only fetch from their own address, and aren't indexed.
+# They may only send forms to Baba (and be sent back to their own thank-you page: browsers check
+# the redirect after a form too), can only fetch from their own address, and aren't indexed.
 resource "aws_cloudfront_response_headers_policy" "previews" {
   name = "baba-previews-${var.environment}"
   cors_config {
@@ -247,7 +248,7 @@ resource "aws_cloudfront_response_headers_policy" "previews" {
   security_headers_config {
     content_security_policy {
       override                = true
-      content_security_policy = "sandbox allow-scripts allow-same-origin allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; form-action ${local.app_url}; frame-ancestors 'self' ${local.app_url}; base-uri 'self'"
+      content_security_policy = "sandbox allow-scripts allow-same-origin allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; form-action 'self' ${local.app_url}; frame-ancestors 'self' ${local.app_url}; base-uri 'self'"
     }
     content_type_options {
       override = true

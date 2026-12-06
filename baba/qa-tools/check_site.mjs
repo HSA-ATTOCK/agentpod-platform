@@ -33,7 +33,9 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push("page scrolls sideways (something is too wide)");
       if (document.querySelectorAll("h1").length !== 1) out.push(`${document.querySelectorAll("h1").length} h1 headings (should be 1)`);
       for (const img of document.querySelectorAll("img")) { if (!img.hasAttribute("alt")) out.push(`image without alt: ${img.src}`); if (!img.naturalWidth) out.push(`image doesn't load: ${img.src}`); }
-      if (/\[[^\]]{3,60}\]/.test(document.body.innerText.replace(/Website preview made with Baba.*/, ""))) out.push("visible [placeholder] text: " + document.body.innerText.match(/\[[^\]]{3,60}\]/g).slice(0, 3).join(", "));
+      const text = document.body.innerText.replace(/Website preview made with Baba.*/s, "");
+      const unfinished = text.match(/\[[^\]]{3,60}\]|[^\n]{0,30}\b(placeholder|coming soon|lorem ipsum|to be (added|supplied|confirmed)|TBC|TODO)\b[^\n]{0,20}/gi);
+      if (unfinished) out.push("visible unfinished text: " + [...new Set(unfinished.map((t) => t.trim()))].slice(0, 4).join(" | "));
       return out;
     });
     const name = `${size}${path === "/" ? "-home" : path.replace(/\//g, "-")}`;
