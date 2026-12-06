@@ -18,7 +18,8 @@ mock_provider "aws" {
   mock_resource "aws_ecr_repository" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_ecr_repository/x" } }
   mock_data "aws_iam_policy_document" { defaults = { json = "{}" } }
   mock_data "aws_caller_identity" { defaults = { account_id = "123456789012" } }
-  mock_data "aws_subnets" { defaults = { ids = ["subnet-1", "subnet-2"] } }
+  mock_data "aws_subnets" { defaults = { ids = ["subnet-1", "subnet-2", "subnet-3"] } }
+  mock_data "aws_subnet" { defaults = { availability_zone_id = "use1-az1" } }
 }
 mock_provider "aws" {
   alias = "us_east_1"
@@ -43,6 +44,10 @@ variables {
 }
 run "no_domain" {
   command = apply
+  override_data {
+    target = data.aws_subnet.default["subnet-3"]
+    values = { availability_zone_id = "use1-az3" }
+  }
   variables {
     app_domain   = ""
     sites_domain = ""
@@ -54,6 +59,10 @@ run "no_domain" {
   assert {
     condition     = length(aws_acm_certificate.app) == 0 && length(aws_lb_listener.https) == 0 && length(aws_lb_listener.http) == 0 && length(aws_acm_certificate.sites) == 0
     error_message = "no certificates or HTTPS listener without a domain"
+  }
+  assert {
+    condition     = toset(aws_lb.app.subnets) == toset(["subnet-1", "subnet-2"])
+    error_message = "use1-az3 (no Fargate) must be left out"
   }
   assert {
     condition     = length(aws_cloudfront_distribution.sites.aliases) == 0

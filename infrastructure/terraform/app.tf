@@ -7,11 +7,26 @@ data "aws_vpc" "default" {
   default = true
 }
 
-data "aws_subnets" "default" {
+# Only AWS's own default subnet in each zone (one per zone; the load balancer refuses two in the
+# same zone, and extra subnets in an older account may be private). Fargate doesn't run in use1-az3.
+data "aws_subnets" "all_default" {
   filter {
     name   = "vpc-id"
     values = [data.aws_vpc.default.id]
   }
+  filter {
+    name   = "default-for-az"
+    values = ["true"]
+  }
+}
+
+data "aws_subnet" "default" {
+  for_each = toset(data.aws_subnets.all_default.ids)
+  id       = each.value
+}
+
+locals {
+  subnet_ids = sort([for s in data.aws_subnet.default : s.id if !contains(var.excluded_az_ids, s.availability_zone_id)])
 }
 
 resource "aws_ecr_repository" "app" {
@@ -204,7 +219,7 @@ resource "aws_lb" "app" {
   name               = "baba-${var.environment}"
   load_balancer_type = "application"
   security_groups    = [aws_security_group.alb.id]
-  subnets            = data.aws_subnets.default.ids
+  subnets            = local.subnet_ids
   # Long Baba tasks stream for minutes
   idle_timeout = 900
 }
@@ -286,7 +301,7 @@ resource "aws_ecs_service" "app" {
   desired_count   = var.desired_count
   launch_type     = "FARGATE"
   network_configuration {
-    subnets          = data.aws_subnets.default.ids
+    subnets          = local.subnet_ids
     security_groups  = [aws_security_group.app.id]
     assign_public_ip = true
   }
