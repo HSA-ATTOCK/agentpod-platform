@@ -1,11 +1,12 @@
 import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
-import { babaNoticeEmail } from "@/lib/email/templates";
+import { formSubmissionEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimited } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
 import { previewUrl } from "@/lib/sites/sites";
+import { formatSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 
@@ -75,17 +76,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   });
 
   // Tell the workspace's owners and admins
-  const summary = Object.entries(data)
-    .slice(0, 8)
-    .map(([k, v]) => `${k}: ${v}`)
-    .join("\n");
+  // Readable: the person's details first, order items one per line, totals last
+  const rows = formatSubmission(data);
+  const summary = submissionText(rows);
   const { data: managers } = await db.from("workspace_members").select("user_id").eq("workspace_id", site.workspace_id).in("role", ["owner", "admin"]);
   const ids = (managers ?? []).map((m) => m.user_id);
-  const title = `New ${formName} message on ${site.name}`;
+  const title = submissionTitle(formName, site.name);
   await notifyInApp(ids.map((userId) => ({ userId, workspaceId: site.workspace_id, kind: "info" as const, title, body: summary, link: routes.sites })));
   // Email at most 20 messages per site per hour (the rest are still saved and in the bell menu)
   if ((lastHour ?? 0) >= 20) return done();
   const { data: people } = ids.length ? await db.from("profiles").select("email").in("id", ids) : { data: [] };
-  await Promise.all((people ?? []).map((p) => sendEmail(babaNoticeEmail({ to: p.email, title, message: summary, url: `${serverOrigin()}${routes.sites}` }))));
+  await Promise.all((people ?? []).map((p) => sendEmail(formSubmissionEmail({ to: p.email, title, rows, text: summary, url: `${serverOrigin()}${routes.sites}` }))));
   return done();
 }

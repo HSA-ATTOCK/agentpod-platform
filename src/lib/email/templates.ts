@@ -1,4 +1,5 @@
 import "server-only";
+import type { SubmissionRow } from "@/lib/sites/submission-format";
 import type { Email } from "./mailer";
 
 /** Simple, email-client-safe HTML layout (tables + inline styles), with a plain-text twin. */
@@ -13,11 +14,14 @@ const ACCOUNT_FOOTER =
 function layout({
   heading,
   paragraphs,
+  extra = "",
   button,
   footer = ACCOUNT_FOOTER,
 }: {
   heading: string;
   paragraphs: string[];
+  /** Ready-made HTML (e.g. a table) placed after the paragraphs. */
+  extra?: string;
   button?: { label: string; url: string };
   footer?: string;
 }) {
@@ -34,7 +38,7 @@ function layout({
       <tr><td>
         <p style="margin:0 0 24px;font-size:18px;font-weight:700;color:#0a0a0a">Baba</p>
         <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#0a0a0a">${heading}</h1>
-        ${body}${cta}
+        ${body}${extra}${cta}
         <p style="margin:24px 0 0;font-size:12px;color:#a1a1aa">${footer}</p>
       </td></tr>
     </table>
@@ -205,6 +209,29 @@ export function babaNoticeEmail(input: { to: string; title: string; message: str
       button: { label: "Open in Baba", url: input.url },
     }),
     text: `${input.title}\n\n${input.message}\n\nOpen in Baba: ${input.url}`,
+  };
+}
+
+/** A form sent on a website Baba built (an order, a booking, a message): every field as a readable table. */
+export function formSubmissionEmail(input: { to: string; title: string; rows: SubmissionRow[]; text: string; url: string }): Email {
+  const cell = "padding:6px 0;vertical-align:top;font-size:14px;line-height:1.5;border-bottom:1px solid #f4f4f5";
+  const rows = input.rows
+    .map((r) => {
+      const value = r.lines
+        ? r.lines.map((l) => `&bull; ${escape(l)}`).join("<br>")
+        : r.link
+          ? `<a href="${escape(r.link.href)}" style="color:#4d7c0f">${escape(r.value)}</a>`
+          : escape(r.value).replace(/\r?\n/g, "<br>");
+      const weight = r.emphasis ? "font-weight:700;color:#0a0a0a" : "color:#3f3f46";
+      return `<tr><td style="${cell};width:35%;padding-right:12px;color:#71717a">${escape(r.label)}</td><td style="${cell};${weight};word-break:break-word">${value}</td></tr>`;
+    })
+    .join("");
+  const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${rows}</table>`;
+  return {
+    to: input.to,
+    subject: input.title.slice(0, 150),
+    html: layout({ heading: escape(input.title), paragraphs: [], extra: table, button: { label: "Open in Baba", url: input.url } }),
+    text: `${input.title}\n\n${input.text}\n\nOpen in Baba: ${input.url}`,
   };
 }
 

@@ -81,6 +81,14 @@ resource "aws_cloudfront_function" "site_router" {
       var host = request.headers.host ? request.headers.host.value : "";
       var uri = request.uri;
       var site;
+      if (uri === "/p/gone" && host.endsWith(".cloudfront.net")) {
+        return {
+          statusCode: 404,
+          statusDescription: "Not Found",
+          headers: { "content-type": { value: "text/html; charset=utf-8" }, "cache-control": { value: "no-store" } },
+          body: { encoding: "text", data: "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><meta name=\"robots\" content=\"noindex\"><title>Page not found</title></head><body style=\"margin:0;min-height:100vh;display:grid;place-items:center;font:16px/1.5 system-ui,sans-serif;background:#f8fafc;color:#0f172a;text-align:center\"><main style=\"padding:24px;max-width:420px\"><h1 style=\"font-size:24px;margin:0 0 8px\">This page isn't here</h1><p style=\"margin:0;color:#475569\">The link may be wrong, or this website preview was switched off or has expired. Ask the person who shared it for a new link.</p></main></body></html>" }
+        };
+      }
       var preview = uri.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
       if (preview && host.endsWith(".cloudfront.net")) {
         site = "p/" + preview[1];
@@ -98,6 +106,30 @@ resource "aws_cloudfront_function" "site_router" {
       }
       request.uri = "/" + site + uri;
       return request;
+    }
+  JS
+}
+
+# Previews: a page that doesn't exist goes to the site's own "page not found" page (Next.js makes 404.html),
+# and when there's none (or the preview is gone), to a plain message instead of the storage's XML error.
+# Live sites are left alone: their own domain setups decide what a missing page shows.
+resource "aws_cloudfront_function" "preview_not_found" {
+  name    = "baba-preview-not-found-${var.environment}"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  code    = <<-JS
+    function handler(event) {
+      var response = event.response;
+      var status = response.statusCode;
+      if (status !== 403 && status !== 404) return response;
+      var m = event.request.uri.match(/^\/p\/([a-z0-9]{16,40})(\/.*)?$/);
+      if (!m) return response;
+      var target = /^\/404(\.html)?$/.test(m[2] || "") ? "/p/gone" : "/p/" + m[1] + "/404";
+      return {
+        statusCode: 302,
+        statusDescription: "Found",
+        headers: { location: { value: target }, "cache-control": { value: "no-store" } }
+      };
     }
   JS
 }
@@ -172,6 +204,10 @@ resource "aws_cloudfront_distribution" "sites" {
       event_type   = "viewer-request"
       function_arn = aws_cloudfront_function.site_router.arn
     }
+    function_association {
+      event_type   = "viewer-response"
+      function_arn = aws_cloudfront_function.preview_not_found.arn
+    }
   }
 
   restrictions {
@@ -189,9 +225,10 @@ resource "aws_cloudfront_distribution" "sites" {
   }
 }
 
-# Previews share one address, so each page gets its own sandboxed origin (it can't read another
-# preview's storage), may only send forms to Baba, can't call other servers, and isn't indexed.
-# Fonts and module scripts need CORS because a sandboxed page's origin is "null".
+# Previews live on this distribution's own address, never Baba's, so they may keep their origin
+# (allow-same-origin): carts, favourites and "dark mode remembered" can save in the browser like on
+# the live site. Sites prefix their storage keys with their own name, as previews share the address.
+# They may only send forms to Baba, can only fetch from their own address, and aren't indexed.
 resource "aws_cloudfront_response_headers_policy" "previews" {
   name = "baba-previews-${var.environment}"
   cors_config {
@@ -210,7 +247,7 @@ resource "aws_cloudfront_response_headers_policy" "previews" {
   security_headers_config {
     content_security_policy {
       override                = true
-      content_security_policy = "sandbox allow-scripts allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'none'; form-action ${local.app_url}; frame-ancestors 'self' ${local.app_url}; base-uri 'self'"
+      content_security_policy = "sandbox allow-scripts allow-same-origin allow-popups allow-modals allow-forms; default-src 'self' data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self'; form-action ${local.app_url}; frame-ancestors 'self' ${local.app_url}; base-uri 'self'"
     }
     content_type_options {
       override = true

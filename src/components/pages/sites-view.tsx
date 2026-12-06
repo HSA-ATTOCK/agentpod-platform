@@ -11,6 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
+import { formatSubmission, submissionKind } from "@/lib/sites/submission-format";
 
 export type SiteRow = {
   id: string;
@@ -202,13 +203,27 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
                     {s.submissions.slice(0, 50).map((f) => (
                       <li key={f.id} className="py-2 text-sm">
                         <p className="text-xs text-muted">
-                          {f.form} · <LocalTime iso={f.createdAt} />
+                          {submissionKind(f.form)} · <LocalTime iso={f.createdAt} />
                         </p>
                         <dl className="mt-1 grid gap-x-3 gap-y-0.5 sm:grid-cols-[8rem_1fr]">
-                          {Object.entries(f.data).map(([k, v]) => (
-                            <div key={k} className="contents">
-                              <dt className="text-xs text-subtle">{k}</dt>
-                              <dd className="whitespace-pre-wrap break-words text-foreground">{v}</dd>
+                          {formatSubmission(f.data).map((r, i) => (
+                            <div key={`${r.label}-${i}`} className="contents">
+                              <dt className="text-xs text-subtle sm:pt-0.5">{r.label}</dt>
+                              <dd className={`whitespace-pre-wrap break-words ${r.emphasis ? "font-semibold text-foreground" : "text-foreground"}`}>
+                                {r.lines ? (
+                                  <ul className="list-disc space-y-0.5 pl-4">
+                                    {r.lines.map((l, j) => (
+                                      <li key={j}>{l}</li>
+                                    ))}
+                                  </ul>
+                                ) : r.link ? (
+                                  <a href={r.link.href} className="text-accent hover:underline">
+                                    {r.value}
+                                  </a>
+                                ) : (
+                                  r.value
+                                )}
+                              </dd>
                             </div>
                           ))}
                         </dl>
