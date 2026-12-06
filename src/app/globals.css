@@ -21,7 +21,7 @@
   /* Text */
   --foreground: #fafafa;
   --muted: #a1a1aa;
-  --subtle: #71717a;
+  --subtle: #8a8a93; /* 4.5:1 or more on every background (small text stays readable) */
 
   /* Brand accent: neon lime */
   --accent: #a3e635;

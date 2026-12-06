@@ -15,7 +15,15 @@ const highlights = [
   "A private workspace for your business and team",
 ];
 
-export default function SignUpPage() {
+type SearchParams = Promise<{ email?: string | string[] }>;
+
+/** Invite links carry the invited email (?email=), filled in for the user. */
+async function InvitedSignUpForm({ searchParams }: { searchParams: SearchParams }) {
+  const { email } = await searchParams;
+  return <SignUpForm invitedEmail={typeof email === "string" ? email.slice(0, 320) : ""} />;
+}
+
+export default function SignUpPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <AuthSplitLayout
       badge={{ icon: Zap, label: "Get started" }}
@@ -38,8 +46,9 @@ export default function SignUpPage() {
         title="Create your account"
         subtitle="Set up your Baba workspace in a few minutes."
       />
-      <Suspense fallback={null}>
-        <SignUpForm />
+      {/* The same form while the address is read, so the page doesn't jump when it appears */}
+      <Suspense fallback={<SignUpForm />}>
+        <InvitedSignUpForm searchParams={searchParams} />
       </Suspense>
       <AuthFooterLink text="Already have an account?" href={routes.signIn} linkLabel="Sign in" />
     </AuthSplitLayout>

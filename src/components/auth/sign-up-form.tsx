@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -39,9 +38,8 @@ function validate(f: Fields): Errors {
   return errors;
 }
 
-export function SignUpForm() {
-  // Invite links carry the invited email (?email=)
-  const invitedEmail = useSearchParams().get("email") ?? "";
+/** invitedEmail: invite links carry the invited email (?email=); the page passes it in. */
+export function SignUpForm({ invitedEmail = "" }: { invitedEmail?: string }) {
   const [fields, setFields] = useState<Fields>({
     fullName: "",
     email: invitedEmail,

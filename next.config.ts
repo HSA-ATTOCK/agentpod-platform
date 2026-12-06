@@ -5,6 +5,15 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   // Docker builds set NEXT_OUTPUT=standalone (a small self-contained server; see Dockerfile)
   output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
+  // Addresses people often type: send them to the real pages
+  async redirects() {
+    return [
+      { source: "/login", destination: "/sign-in", permanent: true },
+      { source: "/signin", destination: "/sign-in", permanent: true },
+      { source: "/signup", destination: "/sign-up", permanent: true },
+      { source: "/register", destination: "/sign-up", permanent: true },
+    ];
+  },
   // Security headers for every page and API (website previews set their own, stricter ones)
   async headers() {
     return [
