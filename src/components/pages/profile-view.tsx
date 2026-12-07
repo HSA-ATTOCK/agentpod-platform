@@ -15,6 +15,7 @@ import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Sheet } from "@/components/ui/sheet";
+import { PasskeySettings } from "./passkey-settings";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
 import { formatCents } from "@/lib/format";
@@ -342,6 +343,8 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
           </form>
         )}
       </Card>
+
+      <PasskeySettings twoFactorOn={twoFactorOn} />
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-base font-semibold text-foreground">Your usage this month</h2>

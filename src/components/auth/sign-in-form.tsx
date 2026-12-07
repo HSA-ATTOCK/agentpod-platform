@@ -1,13 +1,15 @@
 "use client";
 
+import { Fingerprint } from "lucide-react";
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { routes } from "@/config/routes";
 import { needsTwoFactor, signInWithPassword, type AuthResult } from "@/lib/auth/client";
+import { passkeyAutofillSupported, passkeysSupported, signInWithPasskey } from "@/lib/auth/passkeys";
 import { safeNext } from "@/lib/auth/safe-next";
 import { isValidEmail } from "@/lib/validation";
 import { AuthDivider } from "./auth-divider";
@@ -29,6 +31,60 @@ export function SignInForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AuthResult | null>(null);
+  const [canUsePasskey, setCanUsePasskey] = useState(false);
+  const [passkeyLoading, setPasskeyLoading] = useState(false);
+  const autofillRef = useRef<AbortController | null>(null);
+
+  /** Signed in (password or passkey): on to the app, via the authenticator code when two-step verification is on. */
+  async function continueSignedIn() {
+    const next = safeNext(new URLSearchParams(window.location.search).get("next"));
+    // Full page load so every server page sees the new session cookie
+    window.location.assign((await needsTwoFactor()) ? `${routes.twoFactor}?next=${encodeURIComponent(next)}` : next);
+  }
+  const continueRef = useRef(continueSignedIn);
+  useEffect(() => {
+    continueRef.current = continueSignedIn;
+  });
+
+  // Passkeys: show the button where the device has them, and offer saved passkeys in the email box's
+  // suggestions (Chrome, Safari, Edge). Picking one there signs straight in.
+  useEffect(() => {
+    if (!passkeysSupported()) return;
+    let cancelled = false;
+    const controller = new AbortController();
+    autofillRef.current = controller;
+    void (async () => {
+      if (cancelled) return;
+      setCanUsePasskey(true);
+      if (!(await passkeyAutofillSupported()) || cancelled) return;
+      const response = await signInWithPasskey({ autofill: true, signal: controller.signal });
+      if (cancelled || controller.signal.aborted) return;
+      if (response.ok) {
+        setPasskeyLoading(true);
+        await continueRef.current();
+      } else if (response.error) {
+        setResult({ ok: false, error: response.error });
+      }
+    })();
+    return () => {
+      cancelled = true;
+      controller.abort();
+    };
+  }, []);
+
+  async function handlePasskey() {
+    setResult(null);
+    // Only one passkey prompt at a time: stop the email-box suggestions first
+    autofillRef.current?.abort();
+    setPasskeyLoading(true);
+    const response = await signInWithPasskey();
+    if (response.ok) {
+      await continueSignedIn();
+      return;
+    }
+    setPasskeyLoading(false);
+    if (response.error) setResult({ ok: false, error: response.error });
+  }
 
   // Re-check a single field when the user leaves it
   function handleBlur(field: keyof Errors) {
@@ -51,11 +107,7 @@ export function SignInForm() {
     setLoading(true);
     const response = await signInWithPassword(email, password);
     if (response.ok) {
-      const next = safeNext(new URLSearchParams(window.location.search).get("next"));
-      // Full page load so every server page sees the new session cookie
-      window.location.assign(
-        (await needsTwoFactor()) ? `${routes.twoFactor}?next=${encodeURIComponent(next)}` : next,
-      );
+      await continueSignedIn();
       return;
     }
     setResult(response);
@@ -65,6 +117,20 @@ export function SignInForm() {
   return (
     <>
       <GoogleButton onResult={setResult} />
+      {canUsePasskey && (
+        <Button
+          type="button"
+          variant="secondary"
+          fullWidth
+          onClick={() => void handlePasskey()}
+          loading={passkeyLoading}
+          loadingText="Waiting for your passkey…"
+          className="mt-3 h-11"
+        >
+          <Fingerprint aria-hidden="true" className="size-4" />
+          Sign in with a passkey
+        </Button>
+      )}
       <AuthDivider label="or continue with email" />
 
       <form noValidate onSubmit={handleSubmit} className="space-y-4">
@@ -75,7 +141,7 @@ export function SignInForm() {
           type="email"
           label="Work email"
           placeholder="name@company.com"
-          autoComplete="email"
+          autoComplete="email webauthn"
           required
           value={email}
           onChange={(e) => setEmail(e.target.value)}
