@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { AskBaba } from "@/components/ask/ask-baba";
+import { FillScreen } from "@/components/layout/fill-screen";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { listConversations } from "@/lib/data/conversations";
 import { getStartState } from "@/lib/data/getting-started";
@@ -18,7 +19,8 @@ async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
 
   return (
     // Fills the screen between the top bar (and any notice banners) and, on phones, the bottom tab bar
-    <main data-fill className="flex min-h-0 flex-1 overflow-hidden pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
+    <main className="flex min-h-0 flex-1 overflow-hidden pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
+      <FillScreen />
       <AskBaba
         initialConversations={conversations}
         workspaceId={ctx.workspace.id}

@@ -1,3 +1,5 @@
+import { FillScreen } from "@/components/layout/fill-screen";
+
 /** Grey placeholder blocks shown while an app page loads. */
 export function PageSkeleton() {
   return (
@@ -20,9 +22,9 @@ export function AskSkeleton() {
     <main
       aria-busy="true"
       aria-label="Loading"
-      data-fill
       className="flex min-h-0 flex-1 animate-pulse pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0"
     >
+      <FillScreen />
       <div className="hidden w-72 shrink-0 space-y-3 border-r border-border bg-surface p-4 lg:block">
         <div className="h-10 rounded-control bg-surface-raised" />
         <div className="h-10 rounded-control bg-surface-raised" />

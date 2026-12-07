@@ -18,8 +18,8 @@ async function AppFrame({ children }: { children: ReactNode }) {
   const invites = await listMyInvites(ctx);
   const current = { id: workspace.id, name: workspace.name, role: workspace.role, logoUrl: workspace.logoUrl };
   return (
-    // A page whose <main> has data-fill (Ask Baba) gets exactly the screen's height, whatever banners show above it
-    <div className="flex min-h-screen flex-1 flex-col has-[main[data-fill]]:h-dvh has-[main[data-fill]]:flex-none has-[main[data-fill]]:min-h-0 has-[main[data-fill]]:overflow-hidden">
+    // While a full-screen page shows (Ask Baba, see FillScreen) the frame is exactly the screen's height, whatever banners show above it
+    <div className="flex min-h-screen flex-1 flex-col [html[data-fill-screen]_&]:h-dvh [html[data-fill-screen]_&]:flex-none [html[data-fill-screen]_&]:min-h-0 [html[data-fill-screen]_&]:overflow-hidden">
       <AppSidebar workspace={current} workspaces={workspaces} invites={invites} user={user} />
       <AppMobileHeader workspace={current} workspaces={workspaces} invites={invites} user={user} />
 

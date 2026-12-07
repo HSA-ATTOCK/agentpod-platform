@@ -3,6 +3,7 @@
 ## 2026-12-07
 - **New:** crop your profile photo (round preview) and the workspace logo before saving: drag to move, slider or mouse wheel to zoom.
 - **New:** every email has the same Baba design, including the sign-up, password-reset, email-change and security emails Supabase sends (`npm run auth-emails -- --upload`, see the deployment guide, step C5). Emails now show a proper preview line in the inbox.
+- Fix: after visiting Ask Baba, other pages (Dashboard and the rest) were cut off at the bottom and wouldn't scroll until you refreshed. Next.js keeps pages you've left loaded in the background, and the hidden Ask Baba page kept its "fit the screen" rule on.
 - Fix: in Ask Baba only the messages scroll; the page, the chat list, the task details and the message box stay in place.
 - **New:** create more workspaces ("New workspace" in the workspace menu, also on phones; you become the owner) and decline invites you don't want.
 - **New:** Approvals page (in the menu): everything Baba is waiting for a yes on, across all chats, oldest first, with a button to review each one in its chat.
