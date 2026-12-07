@@ -1,5 +1,6 @@
 import "server-only";
 import type { BetaManagedAgentsAgentCustomToolUseEvent } from "@anthropic-ai/sdk/resources/beta/sessions/events";
+import { after } from "next/server";
 import {
   apiRequest,
   apiRequestSummary,
@@ -20,6 +21,17 @@ import { APP_LABELS, APP_TOOL_NAMES, appApprovalSummary, appToolNeedsApproval, r
 import { audit } from "@/lib/platform/account";
 import { NATIVE_LABELS, NATIVE_NEEDS_APPROVAL, NATIVE_TOOL_NAMES, nativeApprovalSummary, runNativeTool } from "@/lib/integrations/native-tools";
 import { isOAuthProvider, oauthClientFor, PROVIDERS } from "@/lib/integrations/oauth-apps";
+import {
+  runVercelTool,
+  vercelApprovalSummary,
+  vercelSummary,
+  VERCEL_CARD_TOOLS,
+  VERCEL_LABELS,
+  VERCEL_LONG_RUNNING,
+  VERCEL_NEEDS_APPROVAL,
+  VERCEL_TOOL_NAMES,
+  vercelEnvRequest,
+} from "@/lib/integrations/vercel";
 import {
   runWorkspaceTool,
   WORKSPACE_LABELS,
@@ -51,10 +63,11 @@ export type CustomToolHandler = (
 ) => Promise<CustomToolOutcome>;
 
 type Input = Record<string, unknown>;
+const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" || ctx.workspace.role === "admin";
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -70,7 +83,7 @@ function label(name: string, input: Input) {
     case "run_custom_agent":
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
-      return NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return VERCEL_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -79,6 +92,7 @@ function summary(name: string, input: Input) {
   if (APP_TOOL_NAMES.has(name)) return appApprovalSummary(name, input);
   if (WORKSPACE_TOOL_NAMES.has(name)) return workspaceApprovalSummary(name, input);
   if (NATIVE_TOOL_NAMES.has(name)) return nativeApprovalSummary(name, input);
+  if (VERCEL_TOOL_NAMES.has(name)) return vercelApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
 }
 
@@ -111,6 +125,7 @@ async function runTool(name: string, input: Input, scope: { workspaceId: string;
 
 async function runToolInner(name: string, input: Input, scope: { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext }) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
+  if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
   if (GOOGLE_TOOL_NAMES.has(name)) return runGoogleTool(name, input, scope);
@@ -173,7 +188,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     const stepLabel = label(event.name, input);
     const stepId = `custom-${event.id}`;
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -296,6 +311,57 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
+    if (event.name === "vercel_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect Vercel. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await vercelSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(
+          sessionId,
+          event.id,
+          `Vercel is already connected as ${current.username}${current.teamName ? ` (team "${current.teamName}")` : " (personal account)"}. Carry on (vercel_status lists the projects). Only if the user wants a different account or the token stopped working, call vercel_connect with reconnect: true.`,
+          false,
+        );
+        return "handled";
+      }
+      emit({ type: "vercel_request", id: event.id, mode: "connect", reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect Vercel' box is now shown in the chat. It links to vercel.com/account/tokens, where the user creates a token (Create Token, any name, the right scope, an expiry they're happy with) and pastes it into the box, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "vercel_request_env") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can change an app's settings on Vercel. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const request = vercelEnvRequest(input);
+      if ("error" in request) {
+        await sendResult(sessionId, event.id, request.error, true);
+        return "handled";
+      }
+      if (!(await vercelSummary(scope.workspaceId))) {
+        await sendResult(sessionId, event.id, "Vercel isn't connected yet. Call vercel_connect first.", true);
+        return "handled";
+      }
+      emit({ type: "vercel_request", id: event.id, mode: "env", project: request.project, variables: request.variables, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        `A secure settings box for the Vercel project "${request.project}" is now shown in the chat, with a field for each of: ${request.variables.map((v) => v.key).join(", ")}. The values go straight to Vercel, encrypted; you never see them. Briefly say where to find each value if it isn't obvious, then stop and wait. When the user says they're saved (or presses Continue), redeploy with vercel_deploy so the app uses them.`,
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
     // ---- Changes outside Baba: wait for a person's OK ----
     if (approval && !isAdminConfigured()) {
       await sendResult(sessionId, event.id, "Changes that need approval can't be made on this server yet (SUPABASE_SECRET_KEY is missing). This is a one-time setup by the platform owner.", true);
@@ -375,13 +441,26 @@ export async function decidePendingTool(input: {
     await sendResult(input.sessionId, input.toolUseId, "The user declined this action. Don't retry it unless they ask.", true);
     return { ok: true as const, message: "Declined." };
   }
-  const result = await runTool(claimed.tool_name, claimed.input as Input, {
-    workspaceId: input.workspaceId,
-    sessionId: input.sessionId,
-    conversationId: input.conversationId,
-    ctx: input.ctx,
-  });
-  if (result.isError) await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
-  await sendResult(input.sessionId, input.toolUseId, result.text, result.isError);
+  const finish = async () => {
+    const result = await runTool(claimed.tool_name, claimed.input as Input, {
+      workspaceId: input.workspaceId,
+      sessionId: input.sessionId,
+      conversationId: input.conversationId,
+      ctx: input.ctx,
+    });
+    if (result.isError) await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
+    await sendResult(input.sessionId, input.toolUseId, result.text, result.isError);
+    return result;
+  };
+  // A deploy takes minutes: answer the click now, keep going after the response (Baba posts the result)
+  if (VERCEL_LONG_RUNNING.has(claimed.tool_name)) {
+    after(() =>
+      finish().catch((error: unknown) => {
+        console.error(`[custom-tools] ${claimed.tool_name} (after approval)`, error);
+      }),
+    );
+    return { ok: true as const, message: "Started. Baba will tell you here when it's finished (usually 1 to 5 minutes)." };
+  }
+  const result = await finish();
   return { ok: !result.isError, message: result.text };
 }

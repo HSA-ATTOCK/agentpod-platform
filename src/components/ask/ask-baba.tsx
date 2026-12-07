@@ -454,6 +454,7 @@ export function AskBaba({
         case "connect_request":
         case "google_app_request":
         case "db_request":
+        case "vercel_request":
         case "oauth_app_request":
         case "key_request": {
           const itemId = `${event.type}-${event.id}`;
@@ -472,6 +473,8 @@ export function AskBaba({
                 }
               : event.type === "db_request"
               ? { id: itemId, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" }
+              : event.type === "vercel_request"
+              ? { id: itemId, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" }
               : event.type === "connect_request"
               ? { id: itemId, type: "connect_request", service: event.service, reason: event.reason, status: "pending" }
               : event.type === "google_app_request"

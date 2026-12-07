@@ -3,6 +3,7 @@ import { APP_RULES, appTools } from "./app-tools.mjs";
 import { CONNECTION_RULES, connectionTools } from "./connection-tools.mjs";
 import { GOOGLE_RULES, googleTools } from "./google-tools.mjs";
 import { NATIVE_RULES, nativeTools } from "./native-tools.mjs";
+import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
 /**
  * Baba's agent team — the single source of truth for every agent's
@@ -283,6 +284,7 @@ export const specialists = [
       "- Keys only from environment variables: .env.example lists every one (empty, with a comment on where to get it); never a real key in the code.",
       "- The sandbox can't reach Supabase, Stripe or email services, so test what can be tested: npm run build with dummy values for every variable, npx tsc --noEmit, npm run lint, and unit tests (e.g. vitest) for the logic: price and fee calculations, form validation, the webhook handler with a signed test payload, the role checks.",
       `- README.md: what each part does, the accounts to create, the setup steps in order (create the Supabase project and run the migrations, set the variables, create the Stripe products and webhook, deploy e.g. on Vercel), and what was and wasn't tested. Package it as ${OUTPUTS}<site-name>-app-source.zip (exclude node_modules, .next and any .env file). It is never published with site_publish_preview.`,
+      "- Make it deploy cleanly on Vercel (Baba can put it there with the user's token): package.json at the top of the zip with a \"build\" script, the package-lock.json from your npm install, \"engines\": { \"node\": \">=20\" }, no output: \"export\", and a build that only needs the variables in .env.example (nothing read from files outside the project). Pages that need the database must not run database calls at build time (render them on request).",
       "",
       PROJECT_RULE,
       IMPORT_RULE,
@@ -426,8 +428,9 @@ export const baba = {
     APP_RULES,
     WORKSPACE_RULES,
     NATIVE_RULES,
+    VERCEL_RULES,
   ].join("\n"),
-  tools: [toolset({ web: true }), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools],
+  tools: [toolset({ web: true }), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...vercelTools],
 };
 
 /** Builds Baba's multiagent block from the specialists' stored agent IDs. */

@@ -112,6 +112,11 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
         case "db_request":
           items.push({ id: `db_request-${event.id}`, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" });
           break;
+        case "vercel_request":
+          if (!items.some((i) => i.id === `vercel_request-${event.id}`)) {
+            items.push({ id: `vercel_request-${event.id}`, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" });
+          }
+          break;
         case "done": {
           const p = items.find((i) => i.id === progressId) as Extract<ChatItem, { type: "progress" }> | undefined;
           if (event.reason === "budget_reached") {

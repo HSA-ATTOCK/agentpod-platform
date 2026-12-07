@@ -143,6 +143,19 @@ export type ChatItem =
     }
   /** A secure form for connecting a database (read-only; the password goes to the server only). */
   | { id: string; type: "db_request"; engine: "postgres" | "mysql"; reason: string; status: "pending" | "saved"; name?: string }
+  /** A secure box for a Vercel token (mode "connect") or an app's settings on Vercel (mode "env"). */
+  | {
+      id: string;
+      type: "vercel_request";
+      mode: "connect" | "env";
+      reason: string;
+      project?: string;
+      variables?: { key: string; description: string; secret: boolean; value?: string }[];
+      status: "pending" | "saved";
+      /** After saving: the Vercel account (connect) or the saved setting names (env). */
+      account?: string;
+      saved?: string[];
+    }
   /** Shown when the conversation hits its spending cap; "Continue" resumes the same task. */
   | { id: string; type: "budget_paused"; status: "paused" | "resumed" }
   /** The line under a finished task: how long it took and when it ended (times in ms since 1970). */

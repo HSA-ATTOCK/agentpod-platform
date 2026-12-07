@@ -158,6 +158,20 @@ export async function listConnectionsText(workspaceId: string) {
         : `${PROVIDERS[p].name}: not connected${app ? " (app set up; use request_connection)" : " (use request_connection: it shows a one-time setup card first)"}.`,
     );
   }
+  // Read straight from the table (src/lib/integrations/vercel.ts owns the connection; importing it here would pull in the app)
+  const { data: vercelRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "vercel")
+    .limit(1)
+    .maybeSingle();
+  const vercel = vercelRow?.config as { username?: string; teamName?: string | null } | null | undefined;
+  lines.push(
+    vercel
+      ? `Vercel (hosting): connected as ${vercel.username}${vercel.teamName ? `, team "${vercel.teamName}"` : " (personal account)"}. Use vercel_status, vercel_deploy and vercel_add_domain.`
+      : "Vercel (hosting): not connected. Use vercel_connect: it shows a secure box for a Vercel token.",
+  );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
   return lines.join("\n\n");
 }

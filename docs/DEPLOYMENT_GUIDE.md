@@ -168,6 +168,24 @@ Nothing to set up: deploy and run `npm run baba:setup` once. How it works, for w
 - Running Baba outside Docker: install Chromium and set `CHROMIUM_PATH` (for example `/usr/bin/chromium`) to enable the browser; without it, JavaScript-built pages are read from their raw HTML and the README says so.
 - Some sites block every automated visitor even in a browser (strong bot protection or a login). Baba then says so and asks for the content to be uploaded instead.
 
+### C9. Vercel (putting websites and apps on the customer's own Vercel account)
+
+Nothing to set up on the server: deploy, run `npm run baba:setup` once and start a new chat. Each workspace connects its own Vercel account:
+
+1. In Baba, say "put my website on Vercel" (or Integrations → **Hosting → Vercel**). A secure box appears.
+2. At **vercel.com/account/tokens** → **Create Token**: any name (e.g. "Baba"), the scope (personal account or a team) and an expiry. Copy it (Vercel shows it once) and paste it into the box, never into the chat. Baba checks it with Vercel and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
+3. If the token can reach teams, choose where new projects go (the card or the Integrations page).
+
+What Baba can then do (each **deploy** and **domain** needs a person's approval):
+
+- **A website** Baba built: it's published as a preview first, then the same files go to Vercel (`vercel_deploy` with the `site_id`). Forms keep arriving in Baba (Websites page and email). Clean addresses (`/about`) are on.
+- **An app package** (`<name>-app-source.zip` with `package.json`): Vercel installs and builds it. `node_modules`, `.next`, `.git` and every `.env` file are left out. The app's settings (Supabase, Stripe…) are entered in a secure **settings box** in the chat and saved on the Vercel project as encrypted environment variables (production, preview and development); Baba never sees the values. A failed build comes back with Vercel's message and the end of the build log.
+- **Own domain**: `vercel_add_domain` returns the exact DNS records (A for `example.com`, CNAME for `www`, TXT if Vercel needs proof) to add at the domain provider; `vercel_check_domain` checks later.
+- The approval click returns straight away; the deploy carries on in the background (1 to 10 minutes) and Baba posts the address or the error in the chat. Limit: 30 deploys an hour per workspace.
+- Disconnect: Integrations → Vercel → **Disconnect** (sites already on Vercel stay online). Also delete the token at vercel.com/account/tokens if it's no longer needed.
+- `VERCEL_API_URL` (optional, normally unset) points Baba at a different Vercel API address, for tests.
+- Troubleshooting: "didn't accept the token" = expired, deleted or mistyped (connect again); "refused … team" = the token was made for another scope; a test (non-production) address asks visitors to log in to Vercel unless the project's Deployment Protection is turned off in Vercel.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).
