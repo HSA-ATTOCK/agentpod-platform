@@ -17,8 +17,8 @@ async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
   const [conversations, startState] = await Promise.all([listConversations(ctx, 50, one(params.c)), getStartState(ctx)]);
 
   return (
-    // Fills the screen between the top bar and (on phones) the bottom tab bar
-    <main className="flex h-[calc(100dvh-7rem-1px-env(safe-area-inset-bottom))] min-h-0 overflow-hidden lg:h-[calc(100dvh-4rem)]">
+    // Fills the screen between the top bar (and any notice banners) and, on phones, the bottom tab bar
+    <main data-fill className="flex min-h-0 flex-1 overflow-hidden pb-[calc(3.5rem+1px+env(safe-area-inset-bottom))] lg:pb-0">
       <AskBaba
         initialConversations={conversations}
         workspaceId={ctx.workspace.id}

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 const actionButton =
-  "flex size-8 items-center justify-center rounded-lg text-subtle transition-colors hover:bg-surface-raised hover:text-foreground";
+  "flex size-10 items-center sm:size-8 justify-center rounded-lg text-subtle transition-colors hover:bg-surface-raised hover:text-foreground";
 
 type MessageActionsProps = {
   /** Text copied by the Copy button. */

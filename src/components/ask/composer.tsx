@@ -136,7 +136,7 @@ export function Composer({
                   type="button"
                   onClick={() => setAttachments((prev) => prev.filter((f) => f.id !== file.id))}
                   aria-label={`Remove ${file.name}`}
-                  className="flex size-6 items-center justify-center rounded text-subtle hover:text-danger"
+                  className="-my-2 -mr-2 flex size-10 items-center justify-center rounded text-subtle hover:text-danger"
                 >
                   <X aria-hidden="true" className="size-3.5" />
                 </button>

@@ -15,7 +15,8 @@ const variantClasses: Record<Variant, string> = {
 };
 
 const sizeClasses: Record<Size, string> = {
-  sm: "h-9 px-3 text-xs gap-1.5",
+  // A little taller on phones, where it's tapped with a finger
+  sm: "h-10 px-3 text-xs gap-1.5 sm:h-9",
   md: "h-10 px-4 text-sm gap-2",
   lg: "h-12 px-7 text-base gap-2",
 };

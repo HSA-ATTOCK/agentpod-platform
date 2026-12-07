@@ -4,6 +4,8 @@ import { X } from "lucide-react";
 import { useEffect, useRef, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
+
 type SheetSide = "left" | "right" | "wide-right" | "bottom-on-phone" | "center";
 
 const sideClasses: Record<SheetSide, string> = {
@@ -30,7 +32,7 @@ type SheetProps = {
 
 /**
  * Overlay panel (drawer / bottom sheet) for small screens.
- * Escape or tapping the backdrop closes it, and focus returns to whatever opened it.
+ * Escape or tapping the backdrop closes it, Tab stays inside it, and focus returns to whatever opened it.
  */
 export function Sheet({ open, onClose, side, title, children, footer }: SheetProps) {
   const panelRef = useRef<HTMLDivElement>(null);
@@ -45,12 +47,37 @@ export function Sheet({ open, onClose, side, title, children, footer }: SheetPro
     const previouslyFocused = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
 
+    // The page behind doesn't scroll while the panel is open
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") onCloseRef.current();
+      if (event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      // Keep Tab inside the panel (it's modal: the page behind can't be used)
+      if (event.key !== "Tab" || !panelRef.current) return;
+      const focusable = [...panelRef.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest("[inert]") && el.offsetParent !== null);
+      if (!focusable.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || active === panelRef.current || !panelRef.current.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !panelRef.current.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
     }
     document.addEventListener("keydown", onKeyDown);
     return () => {
       document.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = overflow;
       previouslyFocused?.focus?.();
     };
   }, [open]);

@@ -118,7 +118,7 @@ export function NativeIntegrations({ services, canManage, available }: { service
                       // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a server route that redirects to Shopify
                       if (shop) window.location.assign(`/api/integrations/oauth/shopify/connect?return=/integrations&shop=${encodeURIComponent(shop.trim())}`);
                     }}
-                    className="inline-flex h-8 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground hover:opacity-90"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-3 sm:h-9 text-xs font-semibold text-accent-foreground hover:opacity-90"
                   >
                     <Plug aria-hidden="true" className="size-3.5" /> {s.accounts.length ? "Add account" : "Connect"}
                   </a>
