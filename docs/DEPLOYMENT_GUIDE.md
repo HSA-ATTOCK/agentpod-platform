@@ -137,6 +137,20 @@ Supabase sends the sign-up, password-reset, email-change and security emails, so
 
 This also turns on the security emails (password changed, sign-in email changed, two-step verification on or off). Without a token you can still run `npm run auth-emails` and paste each file in `supabase/templates/` into Supabase → Authentication → **Emails** by hand.
 
+### C6. Baba as a phone app, with notifications
+
+Baba can be installed on phones and computers like an app (its own icon, full screen, no browser bars) and can send notifications when a task finishes, fails, or needs an OK.
+
+1. Run the SQL in `supabase/migrations/20261208090000_push_subscriptions.sql` in the Supabase SQL editor (it stores which devices want notifications).
+2. Run `bash infrastructure/aws-setup.sh`. The first time, it makes the notification keys (`VAPID_PUBLIC_KEY` and `VAPID_PRIVATE_KEY`) and saves them in `.env.local`. **Keep them**: new keys turn notifications off on every device until people turn them on again.
+3. Deploy.
+
+**Install on Android** (Chrome, Edge or Samsung Internet): open Baba, tap **Install** on the green bar at the top (or the browser's ⋮ menu → **Install app**).
+
+**Install on iPhone / iPad** (iOS 16.4 or later; notifications only work in the installed app): open Baba in **Safari** → **Share** (square with an arrow) → **Add to Home Screen** → **Add**. Open Baba from the new icon.
+
+**Turn on notifications** (on each device): Settings → Notifications → **Turn on notifications** → Allow. **Send a test** checks it works. The Email and Phone switches next to each event choose where each kind of notice goes.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).
