@@ -1,49 +1,7 @@
 import "server-only";
 import type { SubmissionRow } from "@/lib/sites/submission-format";
 import type { Email } from "./mailer";
-
-/** Simple, email-client-safe HTML layout (tables + inline styles), with a plain-text twin. */
-
-function escape(text: string) {
-  return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
-}
-
-const ACCOUNT_FOOTER =
-  "You're getting this email because of your Baba account. You can change which emails you get in Settings → Notifications.";
-
-function layout({
-  heading,
-  paragraphs,
-  extra = "",
-  button,
-  footer = ACCOUNT_FOOTER,
-}: {
-  heading: string;
-  paragraphs: string[];
-  /** Ready-made HTML (e.g. a table) placed after the paragraphs. */
-  extra?: string;
-  button?: { label: string; url: string };
-  footer?: string;
-}) {
-  const body = paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3f3f46">${p}</p>`).join("");
-  const cta = button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0 24px"><tr><td style="background:#a3e635;border-radius:10px">
-         <a href="${escape(button.url)}" style="display:inline-block;padding:12px 22px;font-size:15px;font-weight:600;color:#0a0a0a;text-decoration:none">${escape(button.label)}</a>
-       </td></tr></table>
-       <p style="margin:0 0 16px;font-size:12px;color:#71717a">Or copy this link: <a href="${escape(button.url)}" style="color:#4d7c0f;word-break:break-all">${escape(button.url)}</a></p>`
-    : "";
-  return `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 12px"><tr><td align="center">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border-radius:16px;padding:32px">
-      <tr><td>
-        <p style="margin:0 0 24px;font-size:18px;font-weight:700;color:#0a0a0a">Baba</p>
-        <h1 style="margin:0 0 16px;font-size:20px;line-height:1.3;color:#0a0a0a">${heading}</h1>
-        ${body}${extra}${cta}
-        <p style="margin:24px 0 0;font-size:12px;color:#a1a1aa">${footer}</p>
-      </td></tr>
-    </table>
-  </td></tr></table></body></html>`;
-}
+import { escape, layout } from "./layout";
 
 const ROLE: Record<string, string> = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer" };
 

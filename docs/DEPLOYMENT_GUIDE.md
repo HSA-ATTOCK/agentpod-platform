@@ -119,6 +119,24 @@ Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the
 - Stripe: add the webhook `https://<app-domain>/api/billing/webhook` (see `.env.example`).
 - Scheduled workflows run inside the app. With more than one container they're still claimed once per slot.
 
+### C5. Sign-up and password emails (Supabase)
+
+Supabase sends the sign-up, password-reset, email-change and security emails, so they don't use Baba's design until you give it Baba's templates. Do this once, and again whenever `scripts/auth-emails.ts` changes.
+
+1. Supabase → Authentication → **SMTP Settings**: turn on custom SMTP (for Gmail: host `smtp.gmail.com`, port `465`, your Gmail address as the user, and a Gmail **app password**, typed only into that form). Supabase's built-in sender is only for testing: it sends very few emails an hour and they often fail.
+2. Make a personal access token: https://supabase.com/dashboard/account/tokens → **Generate new token** (name it `baba-emails`). Copy it.
+3. In your own terminal (the token is typed in hidden and never saved to a file):
+   ```bash
+   read -rs SUPABASE_ACCESS_TOKEN && export SUPABASE_ACCESS_TOKEN
+   ```
+   Paste the token and press Enter (nothing shows; that's normal). Then:
+   ```bash
+   npm run auth-emails -- --upload
+   ```
+4. Delete the token on the same Supabase page once it says **Done**.
+
+This also turns on the security emails (password changed, sign-in email changed, two-step verification on or off). Without a token you can still run `npm run auth-emails` and paste each file in `supabase/templates/` into Supabase → Authentication → **Emails** by hand.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).
