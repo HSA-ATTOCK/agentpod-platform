@@ -1,5 +1,6 @@
 "use client";
 
+import { downloadCsvFile, toCsv } from "@/lib/csv";
 import { Check, ExternalLink, Globe, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,20 +35,14 @@ export type SiteRow = {
 /** Saves a site's form messages as a CSV file (opens in Excel or Google Sheets). */
 function downloadCsv(site: SiteRow) {
   const keys = [...new Set(site.submissions.flatMap((f) => Object.keys(visitorFields(f.data))))];
-  const esc = (v: string) => `"${v.replace(/"/g, '""')}"`;
-  const rows = [
-    ["date", "form", "reference", "handled", ...keys].map(esc).join(","),
+  const csv = toCsv([
+    ["date", "form", "reference", "handled", ...keys],
     ...site.submissions.map((f) => {
       const meta = submissionMeta(f.data);
-      return [f.createdAt, f.form, meta.reference ?? "", meta.doneAt ?? "", ...keys.map((k) => f.data[k] ?? "")].map(esc).join(",");
+      return [f.createdAt, f.form, meta.reference ?? "", meta.doneAt ?? "", ...keys.map((k) => f.data[k] ?? "")];
     }),
-  ];
-  const url = URL.createObjectURL(new Blob([rows.join("\n")], { type: "text/csv" }));
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${site.name.replace(/[^\w-]+/g, "-")}-messages.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  ]);
+  downloadCsvFile(csv, `${site.name.replace(/[^\w-]+/g, "-")}-messages.csv`);
 }
 
 /** Orders, bookings and messages sent on the site: newest first, handled ones tucked away. */

@@ -110,6 +110,18 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
   const spend = inPeriod.reduce((sum, t) => sum + t.costCents, 0);
   const periodLabel = { "7d": "last 7 days", "30d": "last 30 days", month: "this month", "90d": "last 90 days" }[range];
 
+  // The same filters, as a spreadsheet of every matching task (not just this page)
+  const rangeStart =
+    range === "month"
+      ? new Date(new Date(now).getFullYear(), new Date(now).getMonth(), 1)
+      : new Date(now - { "7d": 7, "30d": 30, "90d": 90 }[range] * DAY);
+  const exportHref = `/api/activity/export?${new URLSearchParams({
+    from: rangeStart.toISOString(),
+    ...(status !== "all" ? { status } : {}),
+    ...(agent !== "all" ? { agent } : {}),
+    ...(q ? { q: query.trim() } : {}),
+  }).toString()}`;
+
   function resetPage<T>(setter: (v: T) => void) {
     return (v: T) => {
       setter(v);
@@ -119,7 +131,15 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Activity" description="Everything Baba and its specialists did, with the cost of each task." />
+      <PageHeader
+        title="Activity"
+        description="Everything Baba and its specialists did, with the cost of each task."
+        actions={
+          <a href={exportHref} download className={buttonClasses({ variant: "secondary" })}>
+            <Download aria-hidden="true" className="size-4" /> Download spreadsheet
+          </a>
+        }
+      />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <StatCard label={`Tasks ${periodLabel}`} value={String(inPeriod.length)} icon={<ListChecks aria-hidden="true" className="size-4" />} />
