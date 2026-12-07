@@ -98,7 +98,7 @@ export function PasskeySettings({ twoFactorOn }: { twoFactorOn: boolean }) {
   }
 
   return (
-    <Card className="p-5 sm:p-6">
+    <Card id="passkeys" className="scroll-mt-24 p-5 sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent/15 text-accent">
           <Fingerprint aria-hidden="true" className="size-4" />

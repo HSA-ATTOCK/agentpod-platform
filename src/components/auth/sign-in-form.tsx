@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { routes } from "@/config/routes";
 import { needsTwoFactor, signInWithPassword, type AuthResult } from "@/lib/auth/client";
-import { passkeyAutofillSupported, passkeysSupported, signInWithPasskey } from "@/lib/auth/passkeys";
+import { passkeyAutofillSupported, passkeyOnDevice, passkeysSupported, signInWithPasskey } from "@/lib/auth/passkeys";
 import { safeNext } from "@/lib/auth/safe-next";
 import { isValidEmail } from "@/lib/validation";
 import { AuthDivider } from "./auth-divider";
@@ -33,6 +33,9 @@ export function SignInForm() {
   const [result, setResult] = useState<AuthResult | null>(null);
   const [canUsePasskey, setCanUsePasskey] = useState(false);
   const [passkeyLoading, setPasskeyLoading] = useState(false);
+  // This device has used or added a Baba passkey before (otherwise explain how to get one)
+  const [knownDevice, setKnownDevice] = useState(true);
+  const [passkeyHelp, setPasskeyHelp] = useState(false);
   const autofillRef = useRef<AbortController | null>(null);
 
   /** Signed in (password or passkey): on to the app, via the authenticator code when two-step verification is on. */
@@ -56,6 +59,7 @@ export function SignInForm() {
     void (async () => {
       if (cancelled) return;
       setCanUsePasskey(true);
+      setKnownDevice(passkeyOnDevice());
       if (!(await passkeyAutofillSupported()) || cancelled) return;
       const response = await signInWithPasskey({ autofill: true, signal: controller.signal });
       if (cancelled || controller.signal.aborted) return;
@@ -84,6 +88,8 @@ export function SignInForm() {
     }
     setPasskeyLoading(false);
     if (response.error) setResult({ ok: false, error: response.error });
+    // Closed the prompt (often Chrome's "scan a QR code" window, shown when this device has no passkey yet)
+    else setPasskeyHelp(true);
   }
 
   // Re-check a single field when the user leaves it
@@ -130,6 +136,13 @@ export function SignInForm() {
           <Fingerprint aria-hidden="true" className="size-4" />
           Sign in with a passkey
         </Button>
+      )}
+      {canUsePasskey && (passkeyHelp || !knownDevice) && (
+        <p role={passkeyHelp ? "status" : undefined} className="mt-2 text-center text-xs text-muted">
+          {passkeyHelp ? "No passkey on this device yet? " : "First time? "}
+          Sign in with your email and password once, then tap <span className="font-medium text-foreground">Set up</span> on the
+          fingerprint offer (or Profile → Passkeys). After that, this button uses your fingerprint or face.
+        </p>
       )}
       <AuthDivider label="or continue with email" />
 

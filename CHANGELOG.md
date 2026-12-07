@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- **Passkeys are easy to set up.** After signing in with a password on a phone or computer with fingerprint/face unlock, Baba offers "Sign in with your fingerprint or face" with a one-tap **Set up** button (Not now hides it for a month). Passkeys moved near the top of Profile. The sign-in page explains what to do when a device has no passkey yet (Chrome's "scan a QR code" window means exactly that).
 - Fix (app): touching the opening screen no longer puts the cursor in the email box and pops up the keyboard. The screen now catches every touch until it has completely faded away.
 - **New: budget mode** (`BABA_PROFILE=budget`): every agent runs on Claude Haiku 5.5 at its normal effort and normal limits (instead of test mode's lowest effort and small limits), except the Website Builder, which uses Claude Sonnet 5.5 for better websites. Settings and the Agents page show "Budget mode". Set it in `.env.local`, run `npm run baba:setup`, set the same value on the server and start a new chat.
 - **Website import reads modern websites too.** Sites that build their pages with JavaScript (Wix, Squarespace, React apps) or that turn away automated visitors are now opened in a real (hidden) browser on Baba's server, so their text and menus come through. Up to 12 pages per import use the browser; the rest are read directly. The server image now includes Chromium (it grows by about 200 MB); just deploy as usual.

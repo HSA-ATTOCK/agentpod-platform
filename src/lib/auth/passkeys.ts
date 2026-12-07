@@ -18,6 +18,29 @@ export function passkeysSupported() {
   return typeof window !== "undefined" && typeof window.PublicKeyCredential === "function" && window.isSecureContext;
 }
 
+/** The device has its own fingerprint / face / PIN unlock that can hold a passkey (most phones and laptops). */
+export async function deviceHasBuiltInPasskeys() {
+  if (!passkeysSupported()) return false;
+  return PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable().catch(() => false);
+}
+
+const ON_DEVICE_KEY = "baba:passkey-on-device";
+/** Remembers that this device has a Baba passkey (added or used here), so sign-in can offer it first. */
+export function rememberPasskeyOnDevice() {
+  try {
+    window.localStorage.setItem(ON_DEVICE_KEY, "1");
+  } catch {
+    // Private browsing: nothing to remember
+  }
+}
+export function passkeyOnDevice() {
+  try {
+    return window.localStorage.getItem(ON_DEVICE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 /** The browser can offer passkeys in the email box's autofill list. */
 export async function passkeyAutofillSupported() {
   if (!passkeysSupported()) return false;
@@ -31,7 +54,9 @@ export async function signInWithPasskey(options: { autofill?: boolean; signal?: 
     const { error } = await getSupabaseBrowser().auth.signInWithPasskey({
       options: { ...(options.autofill ? { mediation: "conditional" as const } : {}), ...(options.signal ? { signal: options.signal } : {}) },
     });
-    return error ? { ok: false, error: passkeyErrorMessage(error, "sign-in") } : { ok: true };
+    if (error) return { ok: false, error: passkeyErrorMessage(error, "sign-in") };
+    rememberPasskeyOnDevice();
+    return { ok: true };
   } catch (error) {
     return { ok: false, error: passkeyErrorMessage(error, "sign-in") };
   }
@@ -41,7 +66,9 @@ export async function signInWithPasskey(options: { autofill?: boolean; signal?: 
 export async function addPasskey(): Promise<PasskeyResult> {
   try {
     const { error } = await getSupabaseBrowser().auth.registerPasskey();
-    return error ? { ok: false, error: passkeyErrorMessage(error, "add") } : { ok: true };
+    if (error) return { ok: false, error: passkeyErrorMessage(error, "add") };
+    rememberPasskeyOnDevice();
+    return { ok: true };
   } catch (error) {
     return { ok: false, error: passkeyErrorMessage(error, "add") };
   }

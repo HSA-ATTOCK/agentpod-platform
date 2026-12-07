@@ -6,6 +6,7 @@ import { AppTabBar } from "@/components/layout/app-tab-bar";
 import { AppTopbar } from "@/components/layout/app-topbar";
 import { DeviceCacheGuard } from "@/components/layout/device-cache-guard";
 import { InstallBanner } from "@/components/layout/install-banner";
+import { PasskeyPrompt } from "@/components/layout/passkey-prompt";
 import { PwaClient } from "@/components/layout/pwa-client";
 import { UsageTracker } from "@/components/layout/usage-tracker";
 import { Spinner } from "@/components/ui/spinner";
@@ -37,6 +38,7 @@ async function AppFrame({ children }: { children: ReactNode }) {
 
       <div className="flex min-h-0 flex-1 flex-col lg:pl-64">
         <AppTopbar workspaceId={workspace.id} />
+        <PasskeyPrompt />
         {settings?.announcement && (
           <div role="status" className="border-b border-info/30 bg-info/10 px-4 py-2 text-center text-sm text-foreground">
             {settings.announcement}

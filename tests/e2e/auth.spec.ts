@@ -83,3 +83,15 @@ test.describe("APIs refuse signed-out requests", () => {
     }
   });
 });
+
+test("the passkey button explains how to get a passkey on a new device", async ({ page }) => {
+  await page.goto("/sign-in");
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+  await expect(page.getByText(/First time\? Sign in with your email and password once/)).toBeVisible();
+
+  // A device that has added or used a Baba passkey just shows the button
+  await page.evaluate(() => localStorage.setItem("baba:passkey-on-device", "1"));
+  await page.reload();
+  await expect(page.getByRole("button", { name: "Sign in with a passkey" })).toBeVisible();
+  await expect(page.getByText(/First time\?/)).toHaveCount(0);
+});

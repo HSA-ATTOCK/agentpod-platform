@@ -190,7 +190,7 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <PageHeader title="Profile" description="Your personal details, password and usage." />
+      <PageHeader title="Profile" description="Your personal details, passkeys, password and usage." />
 
       <Card className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
         <div className="flex items-center gap-4">
@@ -222,6 +222,8 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
           </div>
         </div>
       </Card>
+
+      <PasskeySettings twoFactorOn={twoFactorOn} />
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-base font-semibold text-foreground">Personal details</h2>
@@ -343,8 +345,6 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
           </form>
         )}
       </Card>
-
-      <PasskeySettings twoFactorOn={twoFactorOn} />
 
       <Card className="p-5 sm:p-6">
         <h2 className="text-base font-semibold text-foreground">Your usage this month</h2>
