@@ -54,6 +54,7 @@ jobs:
             --build-arg NEXT_PUBLIC_SUPABASE_URL="${{ vars.NEXT_PUBLIC_SUPABASE_URL }}" \
             --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}" \
             --build-arg NEXT_PUBLIC_SITE_URL="${{ vars.APP_URL }}" \
+            --build-arg BABA_VERSION="$TAG" \
             -t "${{ vars.ECR_REPOSITORY_URL }}:$TAG" -t "${{ vars.ECR_REPOSITORY_URL }}:latest" .
           docker push --all-tags "${{ vars.ECR_REPOSITORY_URL }}"
 

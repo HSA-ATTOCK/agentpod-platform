@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-07
+- Error emails: any error in Baba is emailed to you with the details: server errors (pages, API routes, server actions), errors in people's browsers (crashes, failed promises, "Something went wrong" screens), errors the app catches and logs, and Baba tasks that fail. Each email says what happened, where (page or API and the full address), who was signed in and their workspace, the browser and device, the time, the app version and the stack trace (Baba's own lines only). Repeats are grouped: one email per error every 30 minutes (the next one says how many times it happened), at most 30 an hour. Passwords, tokens and keys in addresses and messages are hidden. Goes to `ERROR_ALERT_EMAIL` (or the Gmail account Baba sends from). **Add `ERROR_ALERT_EMAIL=your@email` to `.env.local`, run `bash infrastructure/aws-setup.sh`, then deploy.**
+
 ## 2026-12-06
 - Baba app review (fixes found checking the app itself):
   - Stop in Ask Baba: if stopping fails, the chat now says so and keeps the task running, instead of looking stopped while Baba carries on.

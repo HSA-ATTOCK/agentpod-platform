@@ -100,7 +100,7 @@ AWS console → Secrets Manager → `baba/production/app` (the `app_secret_name`
 All seven are required: **the container won't start if one is missing**. Use the same `INTEGRATIONS_ENCRYPTION_KEY` as in `.env.local`, or connected tools stop working. Optional ones: add them to the JSON, list their names in `optional_secret_keys` in `terraform.tfvars`, and run `terraform apply` again.
 
 - Copy these too if they're set in your `.env.local`: `BABA_PROFILE` (the AI model level; it must match the one `npm run baba:setup` was last run with), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a platform-wide Google app; Google accounts connected through it stop refreshing without them), `EMAIL_FROM_NAME`, `CONTACT_EMAIL`.
-- Others as you start using them: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`, `ALERT_WEBHOOK_URL`, `CRON_SECRET`.
+- Others as you start using them: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`, `ALERT_WEBHOOK_URL`, `ERROR_ALERT_EMAIL`, `CRON_SECRET`.
 
 ### C3. Deploy
 
@@ -123,6 +123,7 @@ Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).
 - Server errors are logged as one JSON line each (`"level":"error"`); CloudWatch counts them and alarms above 10 in 5 minutes. Set `ALERT_WEBHOOK_URL` (e.g. a Slack incoming webhook) to get a message for each error.
+- Error emails: every server error, browser error, error the app catches and logs, and failed Baba task is emailed to `ERROR_ALERT_EMAIL` (or `GMAIL_USER`) with what happened, the page, the user and workspace, the browser, the time, the app version and the stack trace. Repeats are grouped (one email per error every 30 minutes, at most 30 an hour). Secrets in addresses and messages are hidden. Code: `src/lib/monitoring/`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `/api/errors`.
 - Admin → System health shows the state of every dependency.
 
 ## Load testing

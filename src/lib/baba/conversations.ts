@@ -12,6 +12,7 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
 import { taskCentsSince } from "@/lib/data/all-rows";
+import { reportErrorLater } from "@/lib/monitoring/report-error";
 import { storedFileKind } from "./client";
 import type { BabaStreamEvent } from "./protocol";
 import { babaUnavailable } from "./server";
@@ -264,6 +265,21 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       }
       if (spent !== undefined) conversation.cost_cents = spent;
       if (spent !== undefined) await checkSpendAlerts(ctx);
+
+      // Tell the platform owner about a task that failed (once, not on a replay of the same ending)
+      if (status === "failed" && previous && previous.status !== "failed") {
+        reportErrorLater({
+          source: "baba-task",
+          name: "Task failed",
+          message: lastError ?? "The task didn't finish.",
+          kind: "Ask Baba / workflow task",
+          url: chatUrl ?? undefined,
+          route: routes.ask,
+          user: { id: ctx.user.id, email: ctx.user.email, name: ctx.user.fullName },
+          workspace: { id: ctx.workspace.id, name: ctx.workspace.name },
+          extra: { "What they asked": previous.request.slice(0, 500), "Task id": task, "Conversation id": conversation.id },
+        });
+      }
 
       // Email once per change of outcome (a reconnect replaying the same ending sends nothing)
       const kind = EMAIL_FOR[status];

@@ -254,3 +254,38 @@ export function briefingEmail(input: { to: string; heading: string; sections: { 
     text: `${input.heading}\n\n${input.sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join("\n")}`).join("\n\n")}\n\nOpen Baba: ${input.url}\n\nTurn this off in Settings → Notifications.`,
   };
 }
+
+/** An error report for the platform owner: what failed, where, for whom, and the stack trace. */
+export function errorReportEmail(input: {
+  to: string;
+  subject: string;
+  heading: string;
+  summary: string;
+  rows: { label: string; value: string }[];
+  stack?: string;
+  url?: string;
+}): Email {
+  const cell = "padding:6px 0;vertical-align:top;font-size:13px;line-height:1.5;border-bottom:1px solid #f4f4f5";
+  const rows = input.rows
+    .map(
+      (r) =>
+        `<tr><td style="${cell};width:30%;padding-right:12px;color:#71717a">${escape(r.label)}</td><td style="${cell};color:#0a0a0a;word-break:break-word">${escape(r.value).replace(/\r?\n/g, "<br>")}</td></tr>`,
+    )
+    .join("");
+  const stack = input.stack
+    ? `<p style="margin:16px 0 6px;font-size:13px;font-weight:600;color:#0a0a0a">Stack trace</p><pre style="margin:0;padding:12px;background:#f4f4f5;border-radius:8px;font-size:11px;line-height:1.45;color:#27272a;white-space:pre-wrap;word-break:break-word">${escape(input.stack)}</pre>`
+    : "";
+  const extra = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 8px">${rows}</table>${stack}`;
+  return {
+    to: input.to,
+    subject: input.subject.replace(/[\r\n]+/g, " ").slice(0, 180),
+    html: layout({
+      heading: escape(input.heading),
+      paragraphs: [escape(input.summary).replace(/\r?\n/g, "<br>")],
+      extra,
+      button: input.url ? { label: "Open the page", url: input.url } : undefined,
+      footer: "Baba error report. Sent to ERROR_ALERT_EMAIL (or the Gmail account Baba sends from). Repeats of the same error are grouped: at most one email per error every 30 minutes, and 30 an hour in total.",
+    }),
+    text: `${input.heading}\n\n${input.summary}\n\n${input.rows.map((r) => `${r.label}: ${r.value}`).join("\n")}${input.stack ? `\n\nStack trace:\n${input.stack}` : ""}`,
+  };
+}

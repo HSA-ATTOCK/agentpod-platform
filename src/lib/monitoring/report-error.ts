@@ -1,0 +1,132 @@
+import "server-only";
+import { errorReportEmail } from "@/lib/email/templates";
+import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
+import { serverOrigin } from "@/lib/origin";
+import { createThrottle, errorFingerprint, redactText, redactUrl, trimStack, type ErrorReport } from "./error-details";
+
+/**
+ * Emails the platform owner about errors anywhere in Baba: server pages and API routes, the browser,
+ * errors the app catches and logs, and Baba tasks that fail.
+ *
+ * Who gets it: ERROR_ALERT_EMAIL (one address, or several separated by commas), else GMAIL_USER.
+ * When: in production (the live app). In development only with ERROR_ALERTS=on; ERROR_ALERTS=off turns it off.
+ * Repeats of one error are grouped (one email per error every 30 minutes, at most 30 emails an hour).
+ * Never throws: reporting an error must not cause another one.
+ */
+
+const store = globalThis as unknown as { __babaErrorThrottle?: ReturnType<typeof createThrottle> };
+const throttle = (store.__babaErrorThrottle ??= createThrottle());
+
+const SOURCE_LABEL: Record<ErrorReport["source"], string> = {
+  server: "Server error",
+  browser: "Browser error",
+  "baba-task": "Baba task failed",
+};
+
+export function errorAlertsOn() {
+  const setting = process.env.ERROR_ALERTS?.toLowerCase();
+  if (setting === "off") return false;
+  return process.env.NODE_ENV === "production" || setting === "on";
+}
+
+function recipients() {
+  return (process.env.ERROR_ALERT_EMAIL || process.env.GMAIL_USER || "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
+}
+
+/** Plain-text error details from anything that was thrown. */
+export function describeError(error: unknown): Pick<ErrorReport, "message" | "name" | "stack" | "digest"> {
+  if (error instanceof Error) {
+    const digest = "digest" in error ? String((error as { digest: unknown }).digest) : undefined;
+    const cause = error.cause instanceof Error ? `\nCaused by: ${error.cause.stack ?? error.cause.message}` : "";
+    return { message: error.message || error.name, name: error.name, stack: (error.stack ?? "") + cause || undefined, digest };
+  }
+  if (typeof error === "object" && error !== null) {
+    const o = error as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
+    // Supabase errors are plain objects: { message, code, details, hint }
+    if (typeof o.message === "string") {
+      const more = [o.code && `code ${o.code}`, o.details && `details: ${o.details}`, o.hint && `hint: ${o.hint}`].filter(Boolean).join("; ");
+      return { message: more ? `${o.message} (${more})` : o.message };
+    }
+    try {
+      return { message: JSON.stringify(error).slice(0, 2000) };
+    } catch {
+      return { message: String(error) };
+    }
+  }
+  return { message: String(error) };
+}
+
+function rowsFor(report: ErrorReport, repeats: number, dropped: number) {
+  const rows: { label: string; value: string }[] = [];
+  const add = (label: string, value: string | number | boolean | null | undefined) => {
+    if (value !== undefined && value !== null && value !== "") rows.push({ label, value: redactText(String(value)).slice(0, 2000) });
+  };
+  add("What happened", report.message);
+  add("Error type", report.name);
+  add("Where", SOURCE_LABEL[report.source] + (report.kind ? ` · ${report.kind}` : ""));
+  add("Page or API", [report.method, report.route].filter(Boolean).join(" "));
+  add("Full address", redactUrl(report.url));
+  add("Came from", redactUrl(report.referrer));
+  add("User", report.user ? [report.user.name, report.user.email, report.user.id && `(id ${report.user.id})`].filter(Boolean).join(" ") : "Not signed in, or unknown");
+  add("Workspace", report.workspace ? [report.workspace.name, report.workspace.id && `(id ${report.workspace.id})`].filter(Boolean).join(" ") : undefined);
+  add("Browser / device", report.userAgent);
+  add("IP address", report.ip);
+  for (const [key, value] of Object.entries(report.extra ?? {})) add(key, value);
+  add("Error reference", report.digest);
+  add("When (UTC)", new Date().toISOString().replace("T", " ").slice(0, 19));
+  add("App", `${serverOrigin()} · version ${process.env.BABA_VERSION ?? "dev"} · ${process.env.NODE_ENV}`);
+  if (repeats > 0) add("Repeats", `Happened ${repeats} more time${repeats === 1 ? "" : "s"} since the last email about it (repeats are grouped).`);
+  if (dropped > 0) add("Not emailed", `${dropped} other error${dropped === 1 ? " was" : "s were"} not emailed because of the limit of 30 emails an hour. See the server logs (CloudWatch).`);
+  return rows;
+}
+
+/** Logs the error and, if it's new (not a repeat in the last 30 minutes), emails it. */
+export async function reportError(report: ErrorReport): Promise<void> {
+  try {
+    const message = redactText(report.message || "Unknown error").slice(0, 2000);
+    const fingerprint = errorFingerprint({ ...report, message });
+    if (!errorAlertsOn() || !isEmailConfigured()) return;
+    const to = recipients();
+    if (!to.length) return;
+    const allowed = throttle.take(fingerprint);
+    if (!allowed) return;
+
+    const where = report.route ?? (report.url ? redactUrl(report.url) : undefined);
+    const subject = `[Baba error] ${SOURCE_LABEL[report.source]}${where ? ` on ${where}` : ""}: ${message.slice(0, 90)}`;
+    const summary =
+      report.source === "browser"
+        ? "A page in Baba had an error in someone's browser. These details were sent by that browser."
+        : report.source === "baba-task"
+          ? "A Baba task ended with an error. The person who asked was also told by email (if their notifications are on)."
+          : "Baba's server had an error while handling a request.";
+    // A button to open the page (not for API calls other than GET: opening those shows nothing useful)
+    const openable = report.method === undefined || report.method === "GET";
+    const url = !openable
+      ? undefined
+      : report.url && /^https?:\/\//.test(report.url)
+        ? redactUrl(report.url)
+        : report.route?.startsWith("/") && !report.route.includes("[")
+          ? `${serverOrigin()}${report.route}`
+          : undefined;
+    const email = errorReportEmail({
+      to: to.join(", "),
+      subject,
+      heading: `${SOURCE_LABEL[report.source]}: ${message.slice(0, 140)}`,
+      summary,
+      rows: rowsFor({ ...report, message }, allowed.repeats, allowed.dropped),
+      stack: report.stack ? redactText(trimStack(report.stack, 60) ?? "") : undefined,
+      url,
+    });
+    await sendEmail(email);
+  } catch {
+    // Reporting must never break anything
+  }
+}
+
+/** Runs reportError without waiting (for places that shouldn't be slowed down). */
+export function reportErrorLater(report: ErrorReport) {
+  void reportError(report);
+}

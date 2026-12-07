@@ -4,11 +4,14 @@ import { TriangleAlert } from "lucide-react";
 import { useEffect } from "react";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { routes } from "@/config/routes";
+import { sendBrowserError } from "@/lib/monitoring/send-browser-error";
 
 /** Friendly "something went wrong" screen with a retry button (used by error.tsx files). */
 export function ErrorScreen({ error, retry }: { error: unknown; retry: () => void }) {
   const digest = error instanceof Error && "digest" in error ? String(error.digest) : null;
   useEffect(() => {
+    // Sent first, so the email says the page crashed (the log line below would otherwise be sent as a plain log)
+    sendBrowserError(error, "Page crashed (showed \"Something went wrong\")");
     console.error(error);
   }, [error]);
 

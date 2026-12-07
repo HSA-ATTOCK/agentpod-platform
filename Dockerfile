@@ -27,6 +27,9 @@ RUN mkdir -p public && npm run build
 
 FROM public.ecr.aws/docker/library/node:22-alpine AS run
 WORKDIR /app
+# Which commit this is (shown in error report emails)
+ARG BABA_VERSION=unknown
+ENV BABA_VERSION=$BABA_VERSION
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

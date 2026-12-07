@@ -1,7 +1,13 @@
 "use client";
 
+import { useEffect } from "react";
+import { sendBrowserError } from "@/lib/monitoring/send-browser-error";
+
 /** Last-resort error page if the whole app shell fails. It has to bring its own <html> and styles. */
-export default function GlobalError({ retry }: { error: unknown; retry: () => void }) {
+export default function GlobalError({ error, retry }: { error: unknown; retry: () => void }) {
+  useEffect(() => {
+    sendBrowserError(error, "Whole app crashed (last-resort error page)");
+  }, [error]);
   return (
     <html lang="en">
       <body
