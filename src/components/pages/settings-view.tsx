@@ -657,11 +657,14 @@ export function SettingsView({
                   <p className="text-sm font-semibold text-foreground">
                     Model: <span className="text-accent">{model.label}</span>
                     {model.testMode && <Badge tone="warning" className="ml-2">Test mode</Badge>}
+                    {model.profile === "budget" && <Badge tone="neutral" className="ml-2">Budget mode</Badge>}
                   </p>
                   <p className="mt-1 text-xs text-muted">
                     {model.testMode
                       ? "Running on the cheapest model while you test. It switches to Claude Sonnet 5.5 for full quality when testing is done."
-                      : "Strong quality at a sensible cost for every agent."}
+                      : model.profile === "budget"
+                        ? "Low-cost mode: every agent runs on Claude Haiku 5.5, except the Website Builder, which uses Claude Sonnet 5.5 for better websites."
+                        : "Strong quality at a sensible cost for every agent."}
                   </p>
                 </div>
                 <div className="flex items-start justify-between gap-4 rounded-xl border border-border bg-surface-raised p-4">

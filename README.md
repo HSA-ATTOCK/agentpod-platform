@@ -44,6 +44,10 @@ delegates to specialist agents (Research Analyst, Writer, Data Analyst).
 Every agent then runs on Claude Haiku 5.5 at low effort with smaller limits. Set it back to
 `BABA_PROFILE=normal` (and run setup again) when you're done testing.
 
+**Budget mode:** `BABA_PROFILE=budget` keeps costs low for real use: every agent runs on Claude
+Haiku 5.5 at its normal effort and limits, except the Website Builder, which uses Claude Sonnet 5.5.
+Run `npm run baba:setup` after changing it, and set the same value on the server.
+
 **Spending caps:** set in the app under **Settings → AI & spending**: a cap per conversation
 (default `$1`) and a monthly limit per workspace (default `$50`; new tasks are blocked once it's reached). If a task reaches the cap, Baba pauses
 and shows **Continue task**: that raises the cap by the same amount and the task carries on from

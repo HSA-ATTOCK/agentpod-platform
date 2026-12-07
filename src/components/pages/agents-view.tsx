@@ -126,6 +126,7 @@ export function AgentsView({ model, usage, workspaceId, businessContext, canEdit
                 <Badge tone="success">Active</Badge>
                 <Badge tone="neutral">{model.label}</Badge>
                 {model.testMode && <Badge tone="warning">Test mode</Badge>}
+                {model.profile === "budget" && <Badge tone="neutral">Budget mode</Badge>}
               </div>
               <p className="mt-1.5 max-w-2xl text-sm text-muted">{mainAgent.description}</p>
               <dl className="mt-4 flex flex-wrap gap-x-6 gap-y-1 text-xs">

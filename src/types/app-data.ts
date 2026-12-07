@@ -100,4 +100,4 @@ export type ProfileRecord = {
 };
 
 /** Which Claude model the agents run on, from BABA_PROFILE. */
-export type ModelInfo = { label: string; testMode: boolean };
+export type ModelInfo = { label: string; testMode: boolean; profile: "test" | "budget" | "normal" };

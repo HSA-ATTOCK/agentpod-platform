@@ -89,7 +89,9 @@ async function main() {
   console.log(
     PROFILE === "test"
       ? "Profile: TEST (cheapest: Claude Haiku 5.5, low effort, small limits)\n"
-      : "Profile: normal (Claude Sonnet 5.5)\n",
+      : PROFILE === "budget"
+        ? "Profile: BUDGET (Claude Haiku 5.5 at normal effort; Website Builder on Claude Sonnet 5.5)\n"
+        : "Profile: normal (Claude Sonnet 5.5)\n",
   );
   // 1. Environment (the cloud sandbox the agents work in)
   if (!lock.environmentId) {

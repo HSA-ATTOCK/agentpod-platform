@@ -17,17 +17,24 @@ import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
  */
 
 /**
- * BABA_PROFILE=test  -> cheapest setup for development: every agent on Claude Haiku 5.5
- *                       at low effort, smaller page reads and fewer searches.
- * anything else      -> normal setup (Claude Sonnet 5.5).
+ * BABA_PROFILE=test    -> cheapest setup for development: every agent on Claude Haiku 5.5
+ *                         at low effort, smaller page reads and fewer searches.
+ * BABA_PROFILE=budget  -> low cost for real use: every agent on Claude Haiku 5.5 at its normal
+ *                         effort and normal limits, except the Website Builder (Claude Sonnet 5.5).
+ * anything else        -> normal setup (Claude Sonnet 5.5 for every agent).
  * Switch by setting BABA_PROFILE in .env.local and running `npm run baba:setup` again.
  */
-export const PROFILE = process.env.BABA_PROFILE === "test" ? "test" : "normal";
+export const PROFILE = ["test", "budget"].includes(process.env.BABA_PROFILE ?? "") ? process.env.BABA_PROFILE : "normal";
 const TEST = PROFILE === "test";
 
-/** Picks the model for an agent: Haiku 5.5 at low effort in test mode. */
-function model(id, effort) {
-  return TEST ? { id: "claude-haiku-5-5", effort: "low" } : { id, effort };
+/**
+ * Picks the model for an agent. Test: Haiku 5.5 at low effort. Budget: Haiku 5.5 at the agent's
+ * own effort, unless `keepInBudget` (the agents where a stronger model matters most).
+ */
+function model(id, effort, { keepInBudget = false } = {}) {
+  if (TEST) return { id: "claude-haiku-5-5", effort: "low" };
+  if (PROFILE === "budget" && !keepInBudget) return { id: "claude-haiku-5-5", effort };
+  return { id, effort };
 }
 
 /** Built-in tools. `enabled` per tool; "auto" lets Claude pause risky calls for approval. */
@@ -225,7 +232,8 @@ export const specialists = [
     name: "Website Builder",
     description:
       "Builds complete, working websites (business sites, landing pages, portfolios, menus, small shops, blogs) with Next.js (App Router, TypeScript, Tailwind CSS) as a static export, ready for a preview link. On request it also builds a full-stack app package (database, logins, admin area, payments) as tested source code for the user's own hosting. Give it the requirements (or the project folder with BRIEF.md), the design spec if there is one, the real content, the pages for this step and the site name (lowercase, dashes).",
-    model: model("claude-sonnet-5-5", "high"),
+    // Building whole websites is where a stronger model pays off most, so it keeps Sonnet in budget mode
+    model: model("claude-sonnet-5-5", "high", { keepInBudget: true }),
     system: [
       "You are Baba's Website Builder. You build real websites that work, not mock-ups. Every website is a Next.js app (App Router, TypeScript, Tailwind CSS v4) exported as static files.",
       "",

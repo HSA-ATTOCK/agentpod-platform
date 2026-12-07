@@ -41,8 +41,9 @@ export function daysAgo(days: number) {
 }
 
 export function modelInfo(): ModelInfo {
-  const testMode = process.env.BABA_PROFILE === "test";
-  return { label: testMode ? "Claude Haiku 5.5" : "Claude Sonnet 5.5", testMode };
+  const profile = process.env.BABA_PROFILE === "test" ? "test" : process.env.BABA_PROFILE === "budget" ? "budget" : "normal";
+  const label = profile === "normal" ? "Claude Sonnet 5.5" : "Claude Haiku 5.5";
+  return { label, testMode: profile === "test", profile };
 }
 
 type FileRow = {
