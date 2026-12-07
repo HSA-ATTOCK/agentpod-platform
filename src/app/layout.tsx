@@ -1,7 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import { GeistSans } from "geist/font/sans";
 import { GeistMono } from "geist/font/mono";
+import { LaunchScreen } from "@/components/layout/launch-screen";
 import { siteConfig } from "@/config/site";
+import { appleStartupImages } from "@/config/splash";
 import { serverOrigin } from "@/lib/origin";
 import "./globals.css";
 
@@ -23,7 +25,7 @@ export const metadata: Metadata = {
   twitter: { card: "summary", title: `${siteConfig.name} — ${siteConfig.tagline}`, description: siteConfig.description },
   applicationName: siteConfig.name,
   // Added to the Home Screen on iPhone / iPad: opens full screen like an app
-  appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "black" },
+  appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "black", startupImage: appleStartupImages },
   icons: { apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
 };
@@ -46,6 +48,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground" suppressHydrationWarning>
+        <LaunchScreen />
         {children}
       </body>
     </html>
