@@ -12,6 +12,7 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { UserProfile } from "@/types";
 import { NotificationsMenu } from "./notifications-menu";
 import type { PendingInvite, SwitcherWorkspace } from "./workspace-switcher";
+import { DeclineInvite, NewWorkspace } from "./workspace-actions";
 
 type AppMobileHeaderProps = {
   workspace: SwitcherWorkspace;
@@ -93,6 +94,8 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
                 {invites.map((invite) => (
                   <li key={invite.id} className="flex items-center justify-between gap-2 px-3 py-2">
                     <span className="truncate text-xs text-muted">Invite: {invite.workspaceName}</span>
+                    <span className="flex shrink-0 items-center gap-1">
+                    <DeclineInvite inviteId={invite.id} workspaceName={invite.workspaceName} disabled={joining !== null} onError={setJoinError} />
                     <button
                       type="button"
                       disabled={joining !== null}
@@ -108,8 +111,12 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
                     >
                       {joining === invite.id ? "Joining…" : "Join"}
                     </button>
+                    </span>
                   </li>
                 ))}
+                <li>
+                  <NewWorkspace className="px-3" />
+                </li>
               </ul>
               {joinError && (
                 <p role="alert" className="px-3 pb-2 text-xs text-danger">

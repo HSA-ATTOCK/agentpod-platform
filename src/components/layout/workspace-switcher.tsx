@@ -6,6 +6,7 @@ import type { WorkspaceRole } from "@/lib/data/context";
 import { switchWorkspace } from "@/lib/data/workspace-cookie";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
+import { DeclineInvite, NewWorkspace } from "./workspace-actions";
 
 export type SwitcherWorkspace = { id: string; name: string; role: WorkspaceRole; logoUrl?: string | null };
 export type PendingInvite = { id: string; workspaceName: string; role: WorkspaceRole };
@@ -16,7 +17,7 @@ type Props = {
   invites: PendingInvite[];
 };
 
-/** Shows the current workspace; lets people switch workspace and accept invites. */
+/** Shows the current workspace; lets people switch workspace, create one, and accept or decline invites. */
 export function WorkspaceSwitcher({ current, workspaces, invites }: Props) {
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +98,7 @@ export function WorkspaceSwitcher({ current, workspaces, invites }: Props) {
               </li>
             ))}
           </ul>
+          <NewWorkspace />
           {invites.length > 0 && (
             <>
               <p className="mt-1 border-t border-border px-2.5 pb-1.5 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-subtle">
@@ -109,14 +111,17 @@ export function WorkspaceSwitcher({ current, workspaces, invites }: Props) {
                       <Mail aria-hidden="true" className="size-3.5 shrink-0" />
                       <span className="truncate">{invite.workspaceName}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void accept(invite)}
-                      disabled={accepting !== null}
-                      className="shrink-0 rounded-md bg-accent px-2 py-1 text-[11px] font-semibold text-accent-foreground disabled:opacity-50"
-                    >
-                      {accepting === invite.id ? "Joining…" : "Join"}
-                    </button>
+                    <span className="flex shrink-0 items-center gap-1">
+                      <DeclineInvite inviteId={invite.id} workspaceName={invite.workspaceName} disabled={accepting !== null} onError={setError} />
+                      <button
+                        type="button"
+                        onClick={() => void accept(invite)}
+                        disabled={accepting !== null}
+                        className="min-h-9 shrink-0 rounded-md bg-accent px-3 text-[11px] font-semibold text-accent-foreground disabled:opacity-50"
+                      >
+                        {accepting === invite.id ? "Joining…" : "Join"}
+                      </button>
+                    </span>
                   </li>
                 ))}
               </ul>

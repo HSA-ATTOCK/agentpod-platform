@@ -1333,6 +1333,8 @@ export type Database = {
         Returns: { id: number; document_id: string; chunk_position: number; content: string; similarity: number }[]
       }
       accept_invite: { Args: { invite_id: string }; Returns: string }
+      create_workspace: { Args: { workspace_name: string }; Returns: string }
+      decline_invite: { Args: { invite_id: string }; Returns: undefined }
       my_account_has_password: { Args: Record<PropertyKey, never>; Returns: boolean }
       ensure_workspace: { Args: Record<PropertyKey, never>; Returns: string }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
