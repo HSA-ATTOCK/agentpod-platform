@@ -1,11 +1,11 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { routes } from "@/config/routes";
-import { updatePassword, type AuthResult } from "@/lib/auth/client";
+import { needsTwoFactor, updatePassword, type AuthResult } from "@/lib/auth/client";
 import { meetsPasswordRules } from "@/lib/validation";
 import { PasswordChecklist } from "./password-checklist";
 
@@ -18,6 +18,18 @@ export function ResetPasswordForm() {
   const [errors, setErrors] = useState<Errors>({});
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<AuthResult | null>(null);
+
+  // With two-step verification on, the reset link alone isn't enough to change the password:
+  // ask for the authenticator code first, then come straight back here
+  useEffect(() => {
+    let cancelled = false;
+    void needsTwoFactor().then((needed) => {
+      if (needed && !cancelled) window.location.replace(`${routes.twoFactor}?next=${encodeURIComponent(routes.resetPassword)}`);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function validate(): Errors {
     const next: Errors = {};

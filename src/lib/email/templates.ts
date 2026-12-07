@@ -156,6 +156,23 @@ export function spendAlertEmail(input: { to: string; workspaceName: string; perc
   };
 }
 
+/** A password-reset link sent by a platform administrator (the link signs the person in once). */
+export function adminPasswordResetEmail(input: { to: string; url: string }): Email {
+  return {
+    to: input.to,
+    subject: "Reset your Baba password",
+    html: layout({
+      heading: "Reset your password",
+      paragraphs: [
+        "A Baba administrator sent you this link so you can choose a new password.",
+        "The link works once and expires in an hour. If you didn't ask for this, you can ignore this email: your password stays the same.",
+      ],
+      button: { label: "Choose a new password", url: input.url },
+    }),
+    text: `A Baba administrator sent you this link so you can choose a new password:\n\n${input.url}\n\nThe link works once and expires in an hour. If you didn't ask for this, ignore this email: your password stays the same.`,
+  };
+}
+
 /** A notification Baba sends to the person it's working for (notify_me tool). */
 export function babaNoticeEmail(input: { to: string; title: string; message: string; url: string }): Email {
   return {

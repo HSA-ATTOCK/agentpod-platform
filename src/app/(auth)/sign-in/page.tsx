@@ -8,7 +8,7 @@ import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import { SignInForm } from "@/components/auth/sign-in-form";
 import { routes } from "@/config/routes";
 
-export const metadata: Metadata = { title: "Sign in" };
+export const metadata: Metadata = { title: "Sign in", robots: { index: true, follow: true }, alternates: { canonical: "/sign-in" } };
 
 export default function SignInPage() {
   return (

@@ -3,8 +3,8 @@ import { notFound } from "next/navigation";
 import { routes } from "@/config/routes";
 import { babaConfig, getClaude } from "@/lib/baba/server";
 import { getAppContext, type AppContext } from "@/lib/data/context";
-import { sendEmail } from "@/lib/email/mailer";
-import { accountDecisionEmail } from "@/lib/email/templates";
+import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
+import { accountDecisionEmail, adminPasswordResetEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { ExternalModel } from "@/lib/ai/gateway";
@@ -97,10 +97,19 @@ export async function setPlatformAdmin(ctx: AdminContext, userId: string, isAdmi
 export async function sendPasswordReset(ctx: AdminContext, userId: string) {
   const { data: profile } = await ctx.db.from("profiles").select("email").eq("id", userId).maybeSingle();
   if (!profile) throw new AdminError("Account not found.");
-  const { error } = await ctx.db.auth.resetPasswordForEmail(profile.email, {
-    redirectTo: `${serverOrigin()}${routes.authCallback}?next=${routes.resetPassword}`,
-  });
-  if (error) throw new AdminError(error.message);
+  if (!isEmailConfigured()) throw new AdminError("Email sending isn't set up on the server (GMAIL_USER / GMAIL_APP_PASSWORD).");
+  // The secret-key client can't start the normal browser flow (its link would land without a code),
+  // so make a one-time link here that /auth/callback checks itself, and email it from Baba.
+  const { data, error } = await ctx.db.auth.admin.generateLink({ type: "recovery", email: profile.email });
+  const tokenHash = data?.properties?.hashed_token;
+  if (error || !tokenHash) throw new AdminError(error?.message ?? "Couldn't make a reset link.");
+  const url = new URL(routes.authCallback, serverOrigin());
+  url.searchParams.set("token_hash", tokenHash);
+  url.searchParams.set("type", "recovery");
+  url.searchParams.set("next", routes.resetPassword);
+  if (!(await sendEmail(adminPasswordResetEmail({ to: profile.email, url: url.toString() })))) {
+    throw new AdminError("Couldn't send the email. Please try again.");
+  }
   await audit({ ...actor(ctx), action: "account.password_reset_sent", targetType: "user", targetId: userId });
 }
 
@@ -122,8 +131,7 @@ export async function deleteAccount(ctx: AdminContext, userId: string) {
       .order("created_at", { ascending: true });
     if (membersError) throw new AdminError(membersError.message);
     if (!others?.length) {
-      const { error: deleteError } = await ctx.db.from("workspaces").delete().eq("id", workspace_id);
-      if (deleteError) throw new AdminError(deleteError.message);
+      // Deleted only once the account itself is gone (below), so a failed delete loses nothing
       removed.push(workspace_id);
       continue;
     }
@@ -143,7 +151,16 @@ export async function deleteAccount(ctx: AdminContext, userId: string) {
   }
   const { error } = await ctx.db.auth.admin.deleteUser(userId);
   if (error) throw new AdminError(error.message);
-  await audit({ ...actor(ctx), action: "account.deleted", targetType: "user", targetId: userId, details: { email: profile?.email, handedOver, removedWorkspaces: removed } });
+  // Their own workspaces nobody else uses go with them (the database removes everything inside)
+  const leftOver: string[] = [];
+  for (const workspaceId of removed) {
+    const { error: deleteError } = await ctx.db.from("workspaces").delete().eq("id", workspaceId);
+    if (deleteError) {
+      console.error("[admin] couldn't remove workspace", workspaceId, deleteError.message);
+      leftOver.push(workspaceId);
+    }
+  }
+  await audit({ ...actor(ctx), action: "account.deleted", targetType: "user", targetId: userId, details: { email: profile?.email, handedOver, removedWorkspaces: removed.filter((w) => !leftOver.includes(w)), workspacesNotRemoved: leftOver } });
 }
 
 // ---------------------------------------------------------------------------

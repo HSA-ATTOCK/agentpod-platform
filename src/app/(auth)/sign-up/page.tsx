@@ -7,7 +7,7 @@ import { Suspense } from "react";
 import { SignUpForm } from "@/components/auth/sign-up-form";
 import { routes } from "@/config/routes";
 
-export const metadata: Metadata = { title: "Sign up" };
+export const metadata: Metadata = { title: "Sign up", robots: { index: true, follow: true }, alternates: { canonical: "/sign-up" } };
 
 const highlights = [
   "Agents for sales, support, operations, marketing and research",

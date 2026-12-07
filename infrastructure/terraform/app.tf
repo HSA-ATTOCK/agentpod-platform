@@ -164,6 +164,9 @@ resource "aws_ecs_task_definition" "app" {
       { name = "NEXT_PUBLIC_SITE_URL", value = local.app_url },
       { name = "BABA_ALLOW_PUBLIC", value = "true" },
       { name = "AWS_REGION", value = var.region },
+      # Proxies in front of the app that add to X-Forwarded-For (CloudFront + load balancer, or just
+      # the load balancer with a domain): the app reads the visitor's real address from that position
+      { name = "TRUSTED_PROXY_HOPS", value = local.has_domain ? "1" : "2" },
     ], local.sites_env)
     secrets = [for k in local.secret_keys : { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }]
     logConfiguration = {

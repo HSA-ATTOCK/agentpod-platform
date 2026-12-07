@@ -1,17 +1,19 @@
 import type { MetadataRoute } from "next";
-import { headers } from "next/headers";
+import { routes } from "@/config/routes";
+import { serverOrigin } from "@/lib/origin";
 
 /** Let search engines index the public pages only. */
-export default async function robots(): Promise<MetadataRoute.Robots> {
-  const h = await headers();
-  const host = h.get("x-forwarded-host")?.split(",")[0].trim() ?? h.get("host");
-  const proto = h.get("x-forwarded-proto")?.split(",")[0].trim() ?? "https";
-  const site = (process.env.NEXT_PUBLIC_SITE_URL ?? `${proto}://${host}`).replace(/\/$/, "");
+export default function robots(): MetadataRoute.Robots {
+  // The configured public address (NEXT_PUBLIC_SITE_URL), never a header a visitor could send
+  const site = serverOrigin();
+  const app = [routes.ask, routes.dashboard, routes.agents, routes.workflows, routes.projects, routes.integrations, routes.activity,
+    routes.settings, routes.profile, routes.memory, routes.sites, routes.usage, routes.approvals, routes.pending, routes.admin,
+    routes.twoFactor, routes.resetPassword];
   return {
     rules: {
       userAgent: "*",
       allow: ["/", "/terms", "/privacy", "/sign-in", "/sign-up"],
-      disallow: ["/api/", "/auth/", "/ask", "/dashboard", "/agents", "/workflows", "/projects", "/integrations", "/activity", "/settings", "/profile"],
+      disallow: ["/api/", "/auth/", ...app],
     },
     sitemap: `${site}/sitemap.xml`,
   };

@@ -122,7 +122,10 @@ export async function requireAppContext(): Promise<AppContext> {
     // Signed in but not approved (waiting, rejected, suspended): the status screen
     if (account && account.status !== "approved") redirect(routes.pending);
     if (await mfaPending(supabase)) redirect(routes.twoFactor);
-    redirect(routes.signIn);
+    // Signed in, but the workspace couldn't be loaded: the status screen explains it. (Sending a
+    // signed-in person to sign-in would loop: the proxy sends them straight back to the app.)
+    const { data: claims } = await supabase.auth.getClaims();
+    redirect(claims?.claims.sub ? routes.pending : routes.signIn);
   }
   // Maintenance mode lets only platform administrators in
   if (!context.isPlatformAdmin && (await getPlatformSettings(context.supabase))?.maintenanceMode) redirect(routes.pending);

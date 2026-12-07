@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
 import { AppMobileHeader } from "@/components/layout/app-mobile-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
@@ -9,6 +10,9 @@ import { Spinner } from "@/components/ui/spinner";
 import { requireAppContext } from "@/lib/data/context";
 import { listMyInvites } from "@/lib/data/pages";
 import { getPlatformSettings } from "@/lib/platform/account";
+
+// Signed-in pages are private: never in search results
+export const metadata: Metadata = { robots: { index: false, follow: false } };
 
 /** Shared frame for every logged-in page. Only signed-in people get past requireAppContext. */
 async function AppFrame({ children }: { children: ReactNode }) {

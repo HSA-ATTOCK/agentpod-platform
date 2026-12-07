@@ -7,6 +7,7 @@ import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import { ButtonLink } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { routes } from "@/config/routes";
+import { getAppContext, mfaPending } from "@/lib/data/context";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
 import { notifyAdminsOfRegistration } from "@/lib/platform/registrations";
 import { getSupabaseServer } from "@/lib/supabase/server";
@@ -32,16 +33,30 @@ const COPY = {
   },
 } as const;
 
+const PROBLEM = {
+  title: "We couldn't open your workspace",
+  text: "Your account is fine, but your workspace didn't load. Try again in a moment. If it keeps happening, sign out and back in, or contact us.",
+};
+
 async function Status() {
   await connection();
   const supabase = await getSupabaseServer();
   const account = await getAccount(supabase);
-  if (!account) redirect(routes.signIn);
+  if (!account) {
+    const { data: claims } = await supabase.auth.getClaims();
+    if (!claims?.claims.sub) redirect(routes.signIn);
+    // Signed in but the account record is missing: say so instead of bouncing between pages
+    return <StatusCard icon={ShieldAlert} title={PROBLEM.title} text={PROBLEM.text} email={String(claims.claims.email ?? "")} />;
+  }
 
   if (account.status === "approved") {
-    // Approved: the only reason to be here is maintenance mode
+    // Approved: maintenance mode, or the workspace couldn't be opened
     const settings = await getPlatformSettings(supabase);
-    if (!settings?.maintenanceMode || account.isAdmin) redirect(routes.ask);
+    if (!settings?.maintenanceMode || account.isAdmin) {
+      if (await getAppContext()) redirect(routes.ask);
+      if (await mfaPending(supabase)) redirect(`${routes.twoFactor}?next=${encodeURIComponent(routes.ask)}`);
+      return <StatusCard icon={ShieldAlert} title={PROBLEM.title} text={PROBLEM.text} email={account.email} />;
+    }
     return (
       <StatusCard icon={Wrench} title="Down for maintenance" text={settings.maintenanceMessage} email={account.email} />
     );

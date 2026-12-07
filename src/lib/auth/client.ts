@@ -32,6 +32,8 @@ function friendly(error: AuthError | Error): string {
       return "Too many attempts. Please wait a minute and try again.";
     case "same_password":
       return "Your new password must be different from your old one.";
+    case "insufficient_aal":
+      return "Enter the code from your authenticator app first (two-step verification), then try again.";
     case "validation_failed":
       return "Please check the details you entered.";
     default:
