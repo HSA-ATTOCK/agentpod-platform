@@ -162,7 +162,11 @@ export function MemoryView({
 
   async function upload() {
     const file = fileRef.current?.files?.[0];
-    if (!file) return;
+    // Nothing chosen yet: open the file picker instead of doing nothing
+    if (!file) {
+      fileRef.current?.click();
+      return;
+    }
     const form = new FormData();
     form.append("file", file);
     await run(

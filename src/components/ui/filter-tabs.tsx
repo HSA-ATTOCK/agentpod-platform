@@ -20,7 +20,7 @@ export function FilterTabs<T extends string>({ label, options, value, onChange }
           aria-pressed={value === option.value}
           onClick={() => onChange(option.value)}
           className={cn(
-            "h-9 shrink-0 whitespace-nowrap rounded-control border px-3 text-xs font-medium transition-colors",
+            "h-10 shrink-0 whitespace-nowrap sm:h-9 rounded-control border px-3 text-xs font-medium transition-colors",
             value === option.value
               ? "border-border-strong bg-surface-raised text-foreground"
               : "border-transparent text-muted hover:bg-surface-raised hover:text-foreground",

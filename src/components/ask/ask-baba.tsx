@@ -112,7 +112,18 @@ export function AskBaba({
   );
   const [draft, setDraft] = useState(initialPrompt ?? "");
   // Only the first message after "Run now" belongs to the workflow
-  const workflowRef = useRef(workflowId);
+  const [pendingWorkflow, setPendingWorkflow] = useState(workflowId);
+  // This page stays alive in the background after you leave it, so a new "Ask Baba to…" link or
+  // "Run now" arrives as new props, not a fresh page: start a new chat with it
+  const [linkSeen, setLinkSeen] = useState({ prompt: initialPrompt, workflow: workflowId });
+  if (linkSeen.prompt !== initialPrompt || linkSeen.workflow !== workflowId) {
+    setLinkSeen({ prompt: initialPrompt, workflow: workflowId });
+    if (initialPrompt || workflowId) {
+      setDraft(initialPrompt ?? "");
+      setPendingWorkflow(workflowId);
+      setActiveId(null);
+    }
+  }
   // Conversations with a task in progress (each keeps running in the background when you switch)
   const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(new Set());
 
@@ -140,10 +151,33 @@ export function AskBaba({
     });
   }
 
-  // Leaving the page only stops listening; the task carries on (and is caught up on return)
+  /** What each live task is following (to pick it up again after the page was hidden). */
+  const runInfoRef = useRef(new Map<string, { progressId: string; startedAt: number; sessionId?: string }>());
+  /** Tasks we stopped listening to because the page was left; nothing was finished or stopped. */
+  const detachedRef = useRef(new Map<string, { progressId: string; startedAt: number; sessionId?: string }>());
+  const runBabaRef = useRef<typeof runBaba | null>(null);
+  useEffect(() => {
+    runBabaRef.current = runBaba;
+  });
+
+  // Leaving the page (or switching to another page, which keeps this one hidden) only stops listening:
+  // the task carries on with Claude. Coming back follows it again and catches up on what happened.
   useEffect(() => {
     const runs = runsRef.current;
-    return () => runs.forEach((controller) => controller.abort());
+    const detached = detachedRef.current;
+    const runInfo = runInfoRef.current;
+    detached.forEach((info, id) => {
+      detached.delete(id);
+      void runBabaRef.current?.(id, info.sessionId, (options) => watchBaba(id, options), info.progressId, info.startedAt);
+    });
+    return () => {
+      runs.forEach((controller, id) => {
+        const info = runInfo.get(id);
+        if (info) detached.set(id, info);
+        runs.delete(id);
+        controller.abort();
+      });
+    };
   }, []);
 
   // ---- Keeping the list fresh ----
@@ -352,6 +386,10 @@ export function AskBaba({
     let serverStartedAt: number | undefined;
     const progressId = existingProgressId ?? crypto.randomUUID();
     let currentSessionId = sessionId;
+    const info = { progressId, startedAt, sessionId };
+    runInfoRef.current.set(conversationId, info);
+    /** Aborted because the page was left (not the Stop button): the task is still running elsewhere. */
+    const detachedFromPage = () => controller.signal.aborted && !stoppedRef.current.has(conversationId) && runsRef.current.get(conversationId) !== controller;
     let pausedAtCap = false;
     let gotDone = false;
     // Approvals already shown in this chat (a reconnect replays them)
@@ -365,6 +403,7 @@ export function AskBaba({
       switch (event.type) {
         case "session":
           currentSessionId = event.sessionId;
+          info.sessionId = event.sessionId;
           updateConversation(conversationId, (c) => ({ ...c, sessionId: event.sessionId }));
           break;
         case "step":
@@ -519,8 +558,13 @@ export function AskBaba({
         ]);
       }
     } finally {
-      if (pausedAtCap) pauseProgress(conversationId, progressId);
+      const leftPage = !gotDone && detachedFromPage();
+      if (leftPage) {
+        // Nothing finished: keep "Working on it" and pick the task up again when the page is back
+        outcome = null;
+      } else if (pausedAtCap) pauseProgress(conversationId, progressId);
       else finishProgress(conversationId, progressId);
+      if (runInfoRef.current.get(conversationId) === info) runInfoRef.current.delete(conversationId);
       if (outcome) {
         const finished: TaskOutcome = outcome;
         const { start, end: finishedAt } = taskTimes({ start: startedAt, end: Date.now() }, { start: serverStartedAt, end: endedAt });
@@ -537,11 +581,13 @@ export function AskBaba({
           };
         });
       }
-      setRunStarts((prev) => {
-        const next = new Map(prev);
-        next.delete(conversationId);
-        return next;
-      });
+      if (!leftPage) {
+        setRunStarts((prev) => {
+          const next = new Map(prev);
+          next.delete(conversationId);
+          return next;
+        });
+      }
       if (runsRef.current.get(conversationId) === controller) {
         runsRef.current.delete(conversationId);
         markRunning(conversationId, false);
@@ -608,8 +654,8 @@ export function AskBaba({
 
     if (text || files.length > 0) {
       const id = conversationId;
-      const workflow = workflowRef.current;
-      workflowRef.current = undefined;
+      const workflow = pendingWorkflow;
+      setPendingWorkflow(undefined);
       void runBaba(id, active?.sessionId, (options) =>
         streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files }, options),
       );
@@ -912,7 +958,7 @@ export function AskBaba({
               type="button"
               onClick={() => setTaskPanelOpen(false)}
               aria-label="Close task details"
-              className="flex size-9 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-foreground"
+              className="flex size-10 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-raised hover:text-foreground"
             >
               <X aria-hidden="true" className="size-4" />
             </button>

@@ -219,13 +219,13 @@ export function FileCard({ item }: { item: ItemOf<"file"> }) {
           <a
             href={item.file.downloadUrl}
             download={item.file.name}
-            className="inline-flex h-9 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
+            className="inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
           >
             <Download aria-hidden="true" className="size-4" />
             Download
           </a>
         ) : (
-          <button type="button" disabled className="h-9 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">
+          <button type="button" disabled className="h-10 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">
             Download
           </button>
         )}

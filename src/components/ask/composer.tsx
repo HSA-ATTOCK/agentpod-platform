@@ -163,7 +163,7 @@ export function Composer({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Attach files"
-            className="flex size-9 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+            className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             <Paperclip aria-hidden="true" className="size-5" />
           </button>
@@ -192,7 +192,7 @@ export function Composer({
               type="button"
               onClick={onStop}
               aria-label="Stop"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full border border-border-strong bg-surface text-foreground transition-colors hover:bg-surface-hover"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full border border-border-strong bg-surface text-foreground transition-colors hover:bg-surface-hover"
             >
               <Square aria-hidden="true" className="size-3.5 fill-current" />
             </button>
@@ -202,7 +202,7 @@ export function Composer({
               onClick={send}
               disabled={!canSend}
               aria-label="Send message"
-              className="flex size-9 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent text-accent-foreground transition-colors hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ArrowUp aria-hidden="true" className="size-5" />
             </button>

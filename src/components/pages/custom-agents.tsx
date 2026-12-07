@@ -287,7 +287,6 @@ export function CustomAgents({ agents, canEdit, extraModels = [] }: { agents: Cu
       <Sheet open={draft !== null} onClose={() => setDraft(null)} side="right" title={draft?.id ? `Edit ${draft.name}` : "New agent"}>
         {draft && (
           <form onSubmit={save} className="space-y-4 p-4">
-            {error && <Alert variant="error">{error}</Alert>}
             <Input id="ca-name" label="Name" placeholder="e.g. Proposal Writer" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             <Input id="ca-desc" label="What it's for (Baba reads this to decide when to use it)" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             <label className="block space-y-1.5">
@@ -340,6 +339,8 @@ export function CustomAgents({ agents, canEdit, extraModels = [] }: { agents: Cu
               </div>
               <p className="text-[11px] text-subtle">Custom agents can read but never send, change or delete anything.</p>
             </fieldset>
+            {/* Next to the buttons, so it's seen without scrolling back up the long form */}
+            {error && <Alert variant="error">{error}</Alert>}
             <div className="flex flex-wrap justify-between gap-2 border-t border-border pt-4">
               {draft.id ? (
                 <Button variant="ghost" className="text-danger" loading={busy === draft.id} onClick={() => void remove({ id: draft.id!, name: draft.name })}>

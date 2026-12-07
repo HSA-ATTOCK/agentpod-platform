@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 
 async function go(url: string, body: unknown) {
@@ -15,6 +15,14 @@ async function go(url: string, body: unknown) {
 export function BillingButton({ kind, planId, label, variant = "primary" }: { kind: "checkout" | "portal"; planId?: string; label: string; variant?: "primary" | "secondary" }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Coming back from Stripe with the Back button restores this page as it was ("Loading…"): reset it
+  useEffect(() => {
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) setBusy(false);
+    }
+    window.addEventListener("pageshow", onPageShow);
+    return () => window.removeEventListener("pageshow", onPageShow);
+  }, []);
   return (
     <div className="space-y-1">
       <Button

@@ -1,6 +1,18 @@
 # Changelog
 
 ## 2026-12-07
+- **New: Baba is an app.** Install it on Android (tap **Install** on the green bar) or iPhone/iPad (Safari → Share → **Add to Home Screen**). It opens full screen with its own icon, fits around the notch and home bar, doesn't zoom into text boxes, and shows a proper "You're offline" screen without a connection.
+- **New: phone and computer notifications.** Settings → Notifications → **Turn on notifications** (on each device), with **Send a test**. Each event has Email and Phone switches. Tapping a notification opens that chat. iPhone needs iOS 16.4+ and Baba installed on the Home Screen. **Run `supabase/migrations/20261208090000_push_subscriptions.sql` in the Supabase SQL editor, then `bash infrastructure/aws-setup.sh`** (it makes the notification keys), then deploy.
+- **New:** search on phones (magnifier in the top bar, full screen).
+- Fix: leaving Ask Baba while a task runs no longer marks it "Done"; coming back picks it up and shows the result.
+- Fix: links that open a page with a setting (a workflow's "Run now", an agent's activity, a Settings tab) work even when that page was open before.
+- Fix: the microphone switches off when you leave the page; new webhook links show in a proper box with Copy; no duplicate "Paused" badge; "Add to knowledge base" without a file opens the file picker; save errors on custom agents show next to the Save button; the plan editor starts fresh each time; billing buttons don't stay on "Loading…" after coming back from Stripe.
+- Phones: the notifications panel fits small screens and scrolls; the account menu no longer hides behind the bottom bar; long links wrap in chats; switches, the password eye and message-box buttons are easier to tap.
+- Fix (billing): a short Stripe outage can no longer end a paying workspace's plan; failed saves make Stripe send the update again. Platform default limits apply again after a subscription ends.
+- Fix: scheduled workflows, daily briefings and admin totals no longer stop at 1,000 rows.
+- Fix: invites. Sending again gives 14 more days, an expired invite doesn't block a new one, and there are limits (20 an hour, 50 open). Data export limited to 3 per 10 minutes. Website forms report save errors and cap their size.
+- Fix (sign-in): password reset with two-step verification asks for the code first; an admin's "send password reset" link now works; expired or other-device email links say why and let you send a new one; a signed-in person whose workspace can't load sees a status page instead of a redirect loop; the sign-in page only shows its own error messages.
+- Security: rate limits read the visitor's real address behind CloudFront (re-run `bash infrastructure/aws-setup.sh`); app and account pages are hidden from search engines.
 - Fix: clicking a search result (the top search bar or "Search all chats") now opens that chat, scrolls to the exact message and highlights it. Before, a result in the chat already open did nothing, and older chats sometimes didn't open. A task result goes to the message that asked for it.
 - **New:** crop your profile photo (round preview) and the workspace logo before saving: drag to move, slider or mouse wheel to zoom.
 - **New:** every email has the same Baba design, including the sign-up, password-reset, email-change and security emails Supabase sends (`npm run auth-emails -- --upload`, see the deployment guide, step C5). Emails now show a proper preview line in the inbox.

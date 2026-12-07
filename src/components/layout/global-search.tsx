@@ -3,6 +3,7 @@
 import { FileText, MessageSquare, MessageSquareText, Repeat, Search, type LucideIcon } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { Sheet } from "@/components/ui/sheet";
 import { routes } from "@/config/routes";
 import { chatHref, openChat } from "@/lib/chat/open-chat";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
@@ -88,11 +89,16 @@ async function search(workspaceId: string, text: string): Promise<Result[]> {
   ];
 }
 
-/** Searches conversations, tasks, files and workflows in this workspace. ⌘K / Ctrl+K focuses it. */
-export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
+/**
+ * Searches conversations, tasks, files and workflows in this workspace. ⌘K / Ctrl+K focuses it.
+ * "bar": the box in the top bar (large screens). "screen": full-screen search on phones (see MobileSearch).
+ */
+export function GlobalSearch({ workspaceId, variant = "bar", onDone }: { workspaceId: string; variant?: "bar" | "screen"; onDone?: () => void }) {
+  const screen = variant === "screen";
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
+  const inputId = screen ? "app-search-phone" : "app-search";
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<Result[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -133,6 +139,7 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
   const shown = query.trim().length >= 2 ? results : null;
 
   async function go(result: Result) {
+    onDone?.();
     setOpen(false);
     setQuery("");
     setResults(null);
@@ -156,15 +163,18 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <div role="search" className="relative w-full max-w-96">
-      <label htmlFor="app-search" className="sr-only">
+    <div role="search" className={cn("w-full", !screen && "relative max-w-96")}>
+      <label htmlFor={inputId} className="sr-only">
         Search conversations, tasks, files and workflows
       </label>
+      <div className="relative">
       <Search aria-hidden="true" className="absolute left-3.5 top-1/2 size-4 -translate-y-1/2 text-subtle" />
       <input
         ref={inputRef}
-        id="app-search"
+        id={inputId}
         type="search"
+        autoFocus={screen}
+        enterKeyHint="search"
         autoComplete="off"
         role="combobox"
         aria-expanded={open && shown !== null}
@@ -176,7 +186,7 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
           setOpen(true);
         }}
         onFocus={() => setOpen(true)}
-        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onBlur={() => !screen && setTimeout(() => setOpen(false), 150)}
         onKeyDown={(e) => {
           if (!shown?.length) return;
           if (e.key === "ArrowDown") {
@@ -190,20 +200,25 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
             void go(shown[highlight]);
           } else if (e.key === "Escape") {
             setOpen(false);
+            if (screen) onDone?.();
           }
         }}
         placeholder="Search chats, tasks, files…"
-        className="h-10 w-full rounded-control border border-border bg-surface pl-9 pr-14 text-sm text-foreground placeholder:text-subtle transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+        className="h-11 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm lg:h-10 lg:pr-14 text-foreground placeholder:text-subtle transition-colors focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
       />
-      <kbd className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded border border-border bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-subtle">
+      <kbd className="absolute right-2.5 max-lg:hidden top-1/2 -translate-y-1/2 rounded border border-border bg-surface-raised px-1.5 py-0.5 font-mono text-[10px] text-subtle">
         ⌘K
       </kbd>
+      </div>
 
-      {open && shown !== null && (
+      {(open || screen) && shown !== null && (
         <ul
           id={listId}
           role="listbox"
-          className="absolute left-0 right-0 top-12 z-50 max-h-96 overflow-y-auto rounded-card border border-border bg-surface p-1.5 shadow-2xl"
+          className={cn(
+            "overflow-y-auto rounded-card border border-border bg-surface p-1.5",
+            screen ? "mt-3" : "absolute left-0 right-0 top-12 z-50 max-h-96 shadow-2xl",
+          )}
         >
           {shown.length === 0 ? (
             <li className="px-3 py-6 text-center text-sm text-subtle">No results for &ldquo;{query.trim()}&rdquo;</li>
@@ -222,7 +237,7 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
                   }}
                   onMouseEnter={() => setHighlight(i)}
                   className={cn(
-                    "flex cursor-pointer items-center gap-3 rounded-control px-3 py-2.5 text-sm",
+                    "flex min-h-11 cursor-pointer items-center gap-3 rounded-control px-3 py-2.5 text-sm",
                     i === highlight ? "bg-surface-raised text-foreground" : "text-muted",
                   )}
                 >
@@ -236,5 +251,27 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
         </ul>
       )}
     </div>
+  );
+}
+
+/** Phones and tablets: a search button in the top bar that opens search full screen. */
+export function MobileSearch({ workspaceId }: { workspaceId: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-label="Search"
+        className="flex size-11 items-center justify-center rounded-control text-muted transition-colors hover:text-foreground"
+      >
+        <Search aria-hidden="true" className="size-5" />
+      </button>
+      <Sheet open={open} onClose={() => setOpen(false)} side="full" title="Search">
+        <div className="p-4">
+          <GlobalSearch workspaceId={workspaceId} variant="screen" onDone={() => setOpen(false)} />
+        </div>
+      </Sheet>
+    </>
   );
 }

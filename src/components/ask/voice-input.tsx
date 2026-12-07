@@ -1,7 +1,7 @@
 "use client";
 
 import { Mic, MicOff } from "lucide-react";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 /** The browser's speech recognition (Chrome, Edge, Safari). Audio is handled by the browser, not sent to Baba. */
@@ -11,6 +11,7 @@ type Recognition = {
   interimResults: boolean;
   start: () => void;
   stop: () => void;
+  abort?: () => void;
   onresult: ((event: { resultIndex: number; results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
   onend: (() => void) | null;
   onerror: ((event: { error: string }) => void) | null;
@@ -32,6 +33,26 @@ export function VoiceInput({ value, onChange }: { value: string; onChange: (valu
   const [error, setError] = useState<string | null>(null);
   const recognition = useRef<Recognition | null>(null);
   const base = useRef("");
+
+  // The microphone goes off when you leave the page, switch app or lock the phone
+  useEffect(() => {
+    function off() {
+      const r = recognition.current;
+      if (!r) return;
+      r.onresult = null;
+      if (r.abort) r.abort();
+      else r.stop();
+      recognition.current = null;
+    }
+    function onVisibility() {
+      if (document.visibilityState === "hidden") off();
+    }
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisibility);
+      off();
+    };
+  }, []);
 
   if (!supported) return null;
 
@@ -73,7 +94,7 @@ export function VoiceInput({ value, onChange }: { value: string; onChange: (valu
       aria-label={listening ? "Stop dictating" : "Dictate a message"}
       title={error ?? (listening ? "Listening… click to stop" : "Dictate")}
       className={cn(
-        "flex size-9 shrink-0 items-center justify-center rounded-lg transition-colors",
+        "flex size-10 shrink-0 items-center justify-center rounded-lg transition-colors",
         listening ? "animate-pulse bg-danger/15 text-danger" : "text-muted hover:bg-surface-hover hover:text-foreground",
       )}
     >

@@ -126,6 +126,12 @@ export function SettingsView({
   const isOwner = myRole === "owner";
 
   const [tab, setTab] = useState<TabId>(() => (tabs.some((t) => t.id === initialTab) ? (initialTab as TabId) : "workspace"));
+  // The page stays alive in the background: a new ?tab= link arrives as a new prop
+  const [tabLink, setTabLink] = useState(initialTab);
+  if (tabLink !== initialTab) {
+    setTabLink(initialTab);
+    if (tabs.some((t) => t.id === initialTab)) setTab(initialTab as TabId);
+  }
   const [busy, setBusy] = useState<string | null>(null);
 
   // Workspace

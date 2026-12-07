@@ -321,11 +321,9 @@ const EMPTY_PLAN: PlanRow = {
   sort: 10,
 };
 
-export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
-  const { run, busy, error, toast } = useAdminAction();
-  const [open, setOpen] = useState(false);
-  const p = plan ?? EMPTY_PLAN;
-  const [f, setF] = useState({
+/** The editor's fields for a plan (strings, as typed in the form). */
+function planForm(p: PlanRow | typeof EMPTY_PLAN) {
+  return {
     key: p.key,
     name: p.name,
     description: p.description,
@@ -342,7 +340,13 @@ export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
     isPublic: p.is_public,
     active: p.active,
     sort: String(p.sort),
-  });
+  };
+}
+
+export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
+  const { run, busy, error, toast } = useAdminAction();
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState(() => planForm(plan ?? EMPTY_PLAN));
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   async function save(e: FormEvent) {
@@ -377,7 +381,15 @@ export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
   return (
     <>
       {toast}
-      <Button size="sm" variant={plan ? "secondary" : "primary"} onClick={() => setOpen(true)}>
+      <Button
+        size="sm"
+        variant={plan ? "secondary" : "primary"}
+        onClick={() => {
+          // Start from the plan as it is now (not half-finished edits, or the last plan you created)
+          setF(planForm(plan ?? EMPTY_PLAN));
+          setOpen(true);
+        }}
+      >
         {label}
       </Button>
       <Sheet open={open} onClose={() => setOpen(false)} side="right" title={plan ? `Edit ${plan.name}` : "New plan"}>

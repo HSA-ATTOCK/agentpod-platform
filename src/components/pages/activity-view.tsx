@@ -90,6 +90,13 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
   const [agent, setAgent] = useState(initialAgent && activeAgentNames.includes(initialAgent) ? initialAgent : "all");
   const [range, setRange] = useState<Range>("month");
   const [page, setPage] = useState(1);
+  // The page stays alive in the background: a new ?agent= link arrives as a new prop
+  const [agentLink, setAgentLink] = useState(initialAgent);
+  if (agentLink !== initialAgent) {
+    setAgentLink(initialAgent);
+    setAgent(initialAgent && activeAgentNames.includes(initialAgent) ? initialAgent : "all");
+    setPage(1);
+  }
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const selected = tasks.find((t) => t.id === selectedId) ?? null;
 

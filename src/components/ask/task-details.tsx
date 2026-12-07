@@ -100,7 +100,7 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
                       href={file.downloadUrl}
                       download={file.name}
                       aria-label={`Download ${file.name}`}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-lg sm:size-8 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
                     >
                       <Download aria-hidden="true" className="size-4" />
                     </a>
@@ -109,7 +109,7 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
                       type="button"
                       disabled
                       aria-label={`Download ${file.name} (sample file)`}
-                      className="flex size-8 shrink-0 items-center justify-center rounded-lg text-subtle disabled:cursor-not-allowed disabled:opacity-50"
+                      className="flex size-10 shrink-0 items-center justify-center rounded-lg sm:size-8 text-subtle disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Download aria-hidden="true" className="size-4" />
                     </button>

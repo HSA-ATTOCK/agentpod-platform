@@ -63,7 +63,7 @@ export function PasswordInput({
           aria-label={visible ? "Hide password" : "Show password"}
           aria-pressed={visible}
           aria-controls={id}
-          className="absolute right-1 top-1/2 flex size-8 -translate-y-1/2 items-center justify-center rounded-md text-subtle transition-colors hover:text-foreground"
+          className="absolute right-0 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-md text-subtle transition-colors hover:text-foreground"
         >
           {visible ? (
             <EyeOff aria-hidden="true" className="size-4" />

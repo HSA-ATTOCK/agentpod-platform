@@ -6,12 +6,14 @@ import { cn } from "@/lib/utils";
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable="true"]';
 
-type SheetSide = "left" | "right" | "wide-right" | "bottom-on-phone" | "center";
+type SheetSide = "left" | "right" | "wide-right" | "bottom-on-phone" | "center" | "full";
 
 const sideClasses: Record<SheetSide, string> = {
   left: "inset-y-0 left-0 w-full sm:w-80 border-r pb-[env(safe-area-inset-bottom)]",
   right: "inset-y-0 right-0 w-full sm:w-96 border-l pb-[env(safe-area-inset-bottom)]",
   "wide-right": "inset-y-0 right-0 w-full sm:w-[480px] border-l pb-[env(safe-area-inset-bottom)]",
+  // The whole screen (phones: search)
+  full: "inset-0 pb-[env(safe-area-inset-bottom)]",
   // A centred dialog
   center:
     "left-1/2 top-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-card border",
@@ -45,7 +47,8 @@ export function Sheet({ open, onClose, side, title, children, footer }: SheetPro
   useEffect(() => {
     if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
-    panelRef.current?.focus();
+    // Something inside already took focus (e.g. a search box with autoFocus): leave it there
+    if (!panelRef.current?.contains(document.activeElement)) panelRef.current?.focus();
 
     // The page behind doesn't scroll while the panel is open
     const overflow = document.body.style.overflow;

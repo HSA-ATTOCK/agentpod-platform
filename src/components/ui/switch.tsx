@@ -21,7 +21,8 @@ export function Switch({ checked, onChange, label, disabled }: SwitchProps) {
       disabled={disabled}
       onClick={() => onChange?.(!checked)}
       className={cn(
-        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors disabled:cursor-not-allowed",
+        // The invisible ::before makes the tap area 44px tall without changing the look
+        "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full border transition-colors before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] disabled:cursor-not-allowed",
         checked ? "border-accent bg-accent" : "border-border-strong bg-surface-raised",
         disabled && "opacity-70",
       )}

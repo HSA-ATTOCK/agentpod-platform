@@ -10,6 +10,7 @@ import { routes } from "@/config/routes";
 import { switchWorkspace } from "@/lib/data/workspace-cookie";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { UserProfile } from "@/types";
+import { MobileSearch } from "./global-search";
 import { NotificationsMenu } from "./notifications-menu";
 import type { PendingInvite, SwitcherWorkspace } from "./workspace-switcher";
 import { DeclineInvite, NewWorkspace } from "./workspace-actions";
@@ -54,6 +55,7 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
       <Logo size="sm" href={routes.dashboard} />
 
       <div className="flex items-center gap-1">
+        <MobileSearch workspaceId={workspace.id} />
         <NotificationsMenu workspaceId={workspace.id} />
 
         <div ref={containerRef} className="relative">

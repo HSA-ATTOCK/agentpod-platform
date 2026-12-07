@@ -114,6 +114,9 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const [errors, setErrors] = useState<{ name?: string; instruction?: string; cap?: string }>({});
   const [saving, setSaving] = useState(false);
+  /** A new webhook link, shown once (only a fingerprint of it is stored). */
+  const [webhookLink, setWebhookLink] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const { toast, showToast } = useToast();
   const supabase = getSupabaseBrowser();
@@ -217,7 +220,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
     }
     if (data.url) {
       // Shown once: only a hash is stored
-      window.prompt("Copy this webhook link now — it won't be shown again. POST JSON or text to it to run the workflow (the workflow must be On):", data.url);
+      setWebhookLink(data.url);
     } else {
       showToast("Webhook link removed.");
     }
@@ -308,12 +311,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
                       <p className="mt-0.5 truncate text-xs text-muted">{wf.steps.length ? `${wf.steps.length} steps · ` : ""}{wf.instruction}</p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-4 text-xs text-muted">
-                      {scheduleLabel(wf)}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}
-                    {wf.frequency !== "manual" && (
-                      <span className="text-subtle">
-                        · next <NextRun wf={wf} timeZone={timeZone} />
-                      </span>
-                    )}
+                      {scheduleLabel(wf)}{!wf.enabled && wf.frequency !== "manual" && <span className="ml-1.5 rounded bg-warning-soft px-1.5 py-0.5 text-[11px] font-medium text-warning">Paused</span>}
                       {wf.frequency !== "manual" && <span className="block text-[11px] text-subtle">{shortZone(timeZone)} time</span>}
                     </td>
                     <td className="whitespace-nowrap px-4 py-4 text-xs text-foreground">
@@ -373,6 +371,54 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
       )}
 
       <RunHistory workflow={historyFor} onClose={() => setHistoryFor(null)} />
+      <Sheet
+        open={webhookLink !== null}
+        onClose={() => {
+          setWebhookLink(null);
+          setCopied(false);
+        }}
+        side="center"
+        title="Webhook link"
+        footer={
+          <Button
+            onClick={() => {
+              setWebhookLink(null);
+              setCopied(false);
+            }}
+          >
+            Done
+          </Button>
+        }
+      >
+        <div className="space-y-3 p-4 text-sm">
+          <Alert variant="warning">Copy this link now. For your security it won&apos;t be shown again.</Alert>
+          <div className="flex gap-2">
+            <input
+              readOnly
+              aria-label="Webhook link"
+              value={webhookLink ?? ""}
+              onFocus={(e) => e.currentTarget.select()}
+              className="min-w-0 flex-1 rounded-control border border-border bg-surface-raised px-3 py-2 font-mono text-xs text-foreground"
+            />
+            <Button
+              variant="secondary"
+              onClick={async () => {
+                try {
+                  await navigator.clipboard.writeText(webhookLink ?? "");
+                  setCopied(true);
+                } catch {
+                  showToast("Couldn't copy. Select the link and copy it yourself.");
+                }
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+          <p className="text-xs text-muted">
+            Send a POST request with JSON or text to this link to run the workflow. The workflow must be On.
+          </p>
+        </div>
+      </Sheet>
 
       <Sheet open={draft !== null} onClose={() => setDraft(null)} side="center" title={draft?.id ? "Edit workflow" : "New workflow"}>
         {draft && (
