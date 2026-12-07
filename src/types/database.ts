@@ -256,6 +256,12 @@ export type Database = {
         Update: { user_id?: string; workspace_id?: string; enabled?: boolean; send_hour?: number; last_sent_on?: string | null; updated_at?: string }
         Relationships: []
       }
+      weekly_digests: {
+        Row: { user_id: string; workspace_id: string; enabled: boolean; last_sent_on: string | null; updated_at: string }
+        Insert: { user_id: string; workspace_id: string; enabled?: boolean; last_sent_on?: string | null; updated_at?: string }
+        Update: { user_id?: string; workspace_id?: string; enabled?: boolean; last_sent_on?: string | null; updated_at?: string }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           prefs: Json
@@ -296,6 +302,7 @@ export type Database = {
           language: string
           phone: string | null
           timezone: string
+          quiet_hours: Json | null
           updated_at: string
         }
         Insert: {
@@ -308,6 +315,7 @@ export type Database = {
           language?: string
           phone?: string | null
           timezone?: string
+          quiet_hours?: Json | null
           updated_at?: string
         }
         Update: {
@@ -320,6 +328,7 @@ export type Database = {
           language?: string
           phone?: string | null
           timezone?: string
+          quiet_hours?: Json | null
           updated_at?: string
         }
         Relationships: []
@@ -1366,6 +1375,7 @@ export type Database = {
         Returns: { id: number; document_id: string; chunk_position: number; content: string; similarity: number }[]
       }
       accept_invite: { Args: { invite_id: string }; Returns: string }
+      rate_limit_hit: { Args: { p_key: string; p_max: number; p_window_seconds: number }; Returns: number }
       create_workspace: { Args: { workspace_name: string }; Returns: string }
       decline_invite: { Args: { invite_id: string }; Returns: undefined }
       my_account_has_password: { Args: Record<PropertyKey, never>; Returns: boolean }

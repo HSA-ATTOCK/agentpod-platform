@@ -151,6 +151,14 @@ Baba can be installed on phones and computers like an app (its own icon, full sc
 
 **Turn on notifications** (on each device): Settings → Notifications → **Turn on notifications** → Allow. **Send a test** checks it works. The Email and Phone switches next to each event choose where each kind of notice goes.
 
+### C7. Passkeys, insights and automatic checks
+
+1. Run these in the Supabase SQL editor, in order: `supabase/migrations/20261208110000_rate_limits.sql` (shared rate limits), `20261208120000_notification_extras.sql` (quiet hours, weekly digest), `20261208140000_insights.sql` (Admin → Insights and Errors).
+2. **Passkeys**: Supabase → Authentication → **Passkeys** → turn on. Display name `Baba`. Relying Party ID: your app's domain without `https://` (today `d2boik4dr2ej1o.cloudfront.net`; use your own domain once you have one, because **changing it later stops every existing passkey working**). Origins: `https://` + that domain.
+3. `bash infrastructure/aws-setup.sh` (locks the server to CloudFront and adds the new settings), then deploy. The CloudFront change takes a few minutes.
+4. Optional: `SENTRY_DSN=` in `.env.local` (from sentry.io → project → Client Keys) to also send errors to Sentry; re-run aws-setup.sh.
+5. Optional: GitHub → repository → Settings → Secrets and variables → Actions → add `E2E_EMAIL` and `E2E_PASSWORD` for a test account (`e2e-…@baba.test`, approved, two-step verification off) to also run the signed-in browser tests.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).

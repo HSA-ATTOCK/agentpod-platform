@@ -99,6 +99,12 @@ export default function PrivacyPage() {
           We only use cookies needed to keep you signed in and remember your current workspace. We don&apos;t use
           advertising or tracking cookies.
         </p>
+        <p>
+          To improve Baba we count which app pages are opened and whether you use a phone or the installed app. This is
+          stored in our own database for 180 days, holds no messages or other content, isn&apos;t shared with anyone, and
+          isn&apos;t recorded when your browser asks sites not to track you (Global Privacy Control or Do Not Track). If an
+          error happens, details needed to fix it (the page, your account id and browser) are kept with it.
+        </p>
       </section>
 
       <section>

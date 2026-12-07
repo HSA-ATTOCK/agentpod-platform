@@ -8,7 +8,7 @@ import { taskEmail, type TaskEmailKind } from "@/lib/email/templates";
 import { memoryForPrompt } from "@/lib/knowledge/knowledge";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
 import { checkSpendAlerts } from "@/lib/platform/spend-alerts";
-import { rateLimited, tooManyRequests } from "@/lib/rate-limit";
+import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { getSupabaseServer } from "@/lib/supabase/server";
 import type { Json } from "@/types/database";
@@ -55,7 +55,7 @@ export async function babaGate({ write }: { write: boolean }): Promise<Gate> {
   }
   // Per person: at most 20 Baba requests a minute and 300 an hour (stops runaway loops and abuse)
   if (write) {
-    const wait = rateLimited(`baba:min:${ctx.user.id}`, 20, 60_000) ?? rateLimited(`baba:hour:${ctx.user.id}`, 300, 3_600_000);
+    const wait = (await rateLimitedShared(`baba:min:${ctx.user.id}`, 20, 60_000)) ?? (await rateLimitedShared(`baba:hour:${ctx.user.id}`, 300, 3_600_000));
     if (wait) return { ok: false, response: tooManyRequests(wait) };
   }
   const settings = await getPlatformSettings(ctx.supabase);
@@ -122,7 +122,15 @@ const PUSH_COPY: Record<TaskEmailKind, string> = {
  * Tells the person who started the task, by email and on their phone / computer, as far as their
  * notification choices allow (Settings → Notifications).
  */
-async function notify(ctx: AppContext, kind: TaskEmailKind, request: string, url: string, conversationId: string, detail?: string) {
+async function notify(
+  ctx: AppContext,
+  kind: TaskEmailKind,
+  request: string,
+  url: string,
+  conversationId: string,
+  detail?: string,
+  approval?: { toolUseId: string },
+) {
   const { data } = await ctx.supabase
     .from("notification_preferences")
     .select("prefs")
@@ -130,6 +138,8 @@ async function notify(ctx: AppContext, kind: TaskEmailKind, request: string, url
     .eq("workspace_id", ctx.workspace.id)
     .maybeSingle();
   const prefs = (data?.prefs ?? {}) as NotificationPrefs;
+  // Approvals: the app icon shows how many chats are waiting for this person's OK (this one included)
+  const badge = kind === "approval_needed" && pushEnabled(prefs, kind) ? await chatsWaiting(ctx, conversationId) : undefined;
   await Promise.all([
     emailEnabled(prefs, kind) ? sendEmail(taskEmail({ to: ctx.user.email, kind, request, url, detail })) : null,
     pushEnabled(prefs, kind)
@@ -138,9 +148,29 @@ async function notify(ctx: AppContext, kind: TaskEmailKind, request: string, url
           body: detail ?? (kind === "task_finished" ? "Tap to see the result." : "Tap to open the chat."),
           url: `${routes.ask}?c=${conversationId}`,
           tag: `chat-${conversationId}`,
+          ...(kind === "approval_needed"
+            ? {
+                urgent: true,
+                badge,
+                // Viewers can't approve, so their notification has no buttons
+                approval: approval && ctx.workspace.role !== "viewer" ? { conversationId, toolUseId: approval.toolUseId } : undefined,
+              }
+            : {}),
         })
       : null,
   ]);
+}
+
+/** How many chats in this workspace are waiting for an OK, counting `current`. */
+async function chatsWaiting(ctx: AppContext, current: string) {
+  const db = isAdminConfigured() ? getSupabaseAdmin() : ctx.supabase;
+  const [tools, tasks] = await Promise.all([
+    db.from("tool_approvals").select("conversation_id").eq("workspace_id", ctx.workspace.id).eq("status", "pending").limit(200),
+    db.from("tasks").select("conversation_id").eq("workspace_id", ctx.workspace.id).eq("status", "needs_approval").limit(200),
+  ]);
+  const ids = new Set<string>([current]);
+  for (const row of [...(tools.data ?? []), ...(tasks.data ?? [])]) if (row.conversation_id) ids.add(row.conversation_id);
+  return ids.size;
 }
 
 const EMAIL_FOR: Partial<Record<"succeeded" | "failed" | "paused" | "needs_approval", TaskEmailKind>> = {
@@ -215,7 +245,9 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
         void (async () => {
           const id = await currentTaskId();
           const { data } = id ? await supabase.from("tasks").select("request").eq("id", id).maybeSingle() : { data: null };
-          await notify(ctx, "approval_needed", data?.request ?? conversation.id, chatUrl, conversation.id, `Baba wants to use: ${event.toolName}`);
+          await notify(ctx, "approval_needed", data?.request ?? conversation.id, chatUrl, conversation.id, `Baba wants to use: ${event.toolName}`, {
+            toolUseId: event.toolUseId,
+          });
         })().catch((error) => console.error("[baba/track] approval email", error));
       }
     },

@@ -1,0 +1,96 @@
+import { Bug } from "lucide-react";
+import type { Metadata } from "next";
+import { AdminPage } from "@/components/admin/admin-page";
+import { ErrorActions } from "@/components/admin/error-actions";
+import { LinkTabs } from "@/components/admin/link-tabs";
+import { Alert } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { EmptyState } from "@/components/ui/empty-state";
+import { LocalTime } from "@/components/ui/local-time";
+import { routes } from "@/config/routes";
+import { listErrors, type ErrorFilter } from "@/lib/insights/admin";
+import { requirePlatformAdmin } from "@/lib/platform/admin";
+
+export const metadata: Metadata = { title: "Errors" };
+
+const SOURCE: Record<string, string> = { server: "Server", browser: "Browser", "baba-task": "Baba task" };
+const FILTERS: { value: ErrorFilter; label: string }[] = [
+  { value: "open", label: "Open" },
+  { value: "resolved", label: "Resolved" },
+  { value: "all", label: "All" },
+];
+
+async function Content({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  const [ctx, params] = await Promise.all([requirePlatformAdmin(), searchParams]);
+  const filter: ErrorFilter = FILTERS.some((f) => f.value === params.show) ? (params.show as ErrorFilter) : "open";
+  const { rows, missing } = await listErrors(ctx, filter);
+
+  return (
+    <div className="space-y-4">
+      <LinkTabs label="Show" value={filter} options={FILTERS.map((f) => ({ ...f, href: `${routes.admin}/errors?show=${f.value}` }))} />
+      {missing ? (
+        <Alert variant="warning">
+          The Errors page needs its database table: run supabase/migrations/20261208140000_insights.sql in the Supabase SQL editor. Error
+          emails work without it.
+        </Alert>
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={Bug}
+          title={filter === "open" ? "No open errors" : "Nothing here"}
+          description="Errors from the server, people's browsers and failed Baba tasks show up here, grouped by kind. Recording starts once the app runs in production."
+        />
+      ) : (
+        <ul className="space-y-3">
+          {rows.map((row) => (
+            <li key={row.fingerprint} className="rounded-card border border-border bg-surface p-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Badge tone={row.source === "browser" ? "info" : row.source === "baba-task" ? "warning" : "danger"}>{SOURCE[row.source] ?? row.source}</Badge>
+                    <Badge tone="neutral">{row.count === 1 ? "Once" : `${row.count} times`}</Badge>
+                    {row.resolved_at && <Badge tone="success">Resolved</Badge>}
+                  </div>
+                  <p className="wrap-anywhere text-sm font-medium text-foreground">{row.message}</p>
+                  <p className="text-xs text-muted">
+                    {row.location && <span className="wrap-anywhere font-mono">{row.location} · </span>}
+                    Last <LocalTime iso={row.last_seen} format="relative" /> · first <LocalTime iso={row.first_seen} />
+                  </p>
+                </div>
+                <ErrorActions fingerprint={row.fingerprint} resolved={Boolean(row.resolved_at)} />
+              </div>
+              <details className="mt-3">
+                <summary className="cursor-pointer text-xs font-medium text-accent">Latest details</summary>
+                <dl className="mt-2 grid gap-x-4 gap-y-1.5 text-xs sm:grid-cols-[10rem_minmax(0,1fr)]">
+                  {Object.entries(row.last_details ?? {})
+                    .filter(([key]) => key !== "Stack")
+                    .map(([key, value]) => (
+                      <div key={key} className="contents">
+                        <dt className="text-subtle">{key}</dt>
+                        <dd className="wrap-anywhere text-foreground">{String(value)}</dd>
+                      </div>
+                    ))}
+                </dl>
+                {row.last_details?.Stack && (
+                  <pre className="mt-2 max-h-72 overflow-auto rounded-control border border-border bg-background p-3 text-[11px] leading-relaxed text-muted">
+                    {row.last_details.Stack}
+                  </pre>
+                )}
+              </details>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export default function ErrorsPage(props: { searchParams: Promise<{ show?: string }> }) {
+  return (
+    <AdminPage
+      title="Errors"
+      description="Every error Baba reports, grouped by kind, with how often it happened. Marking one resolved hides it until it happens again."
+    >
+      <Content searchParams={props.searchParams} />
+    </AdminPage>
+  );
+}

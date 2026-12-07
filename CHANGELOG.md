@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-08
+- **New: opening screen.** Tapping the Baba app icon shows a Baba launch screen (iPhone/iPad pictures for every current device) that animates and fades into the app, instead of a black screen.
+- **New: approve from the notification.** "Needs your OK" notifications have Approve and Decline buttons (Android, computers); the app icon shows how many are waiting. Answering in the app clears the notification.
+- **New: quiet hours** (your time zone; approvals can still come through), a **weekly email digest** (Monday morning, off by default) and a list of **your devices** with notifications on.
+- **New: sign in with a passkey** (Face ID, Touch ID, fingerprint, Windows Hello). Profile → Passkeys to add one. Two-step verification still asks for the code. **Turn on Supabase → Authentication → Passkeys** (see the deployment guide, C7).
+- **New: faster opening.** Your chat list and recent messages are kept on the device and show instantly (wiped on sign-out).
+- **New: share into Baba** on Android: share photos, PDFs, documents, text or links from other apps into a new chat.
+- **New: Google Play / App Store groundwork**: `docs/APP_STORES.md`, Digital Asset Links, Bubblewrap config.
+- **New: Admin → Insights** (active people, sign-ups, task success, funnel, most-used features and pages, phone/app use) and **Admin → Errors** (grouped errors with counts, details, resolve). Optional Sentry with `SENTRY_DSN`.
+- **New: automatic checks on every push** (GitHub Actions "CI"): type check, lint, unit tests, build and 80 browser tests (pages, sign-in, app files, phone layout).
+- Security: when there's no custom domain, only CloudFront can reach the server; rate limits are shared by every server through Supabase.
+- **Run three new SQL files in the Supabase SQL editor** (in order): `20261208110000_rate_limits.sql`, `20261208120000_notification_extras.sql`, `20261208140000_insights.sql`. Then `bash infrastructure/aws-setup.sh` and deploy.
+
 ## 2026-12-07
 - **New: Baba is an app.** Install it on Android (tap **Install** on the green bar) or iPhone/iPad (Safari → Share → **Add to Home Screen**). It opens full screen with its own icon, fits around the notch and home bar, doesn't zoom into text boxes, and shows a proper "You're offline" screen without a connection.
 - **New: phone and computer notifications.** Settings → Notifications → **Turn on notifications** (on each device), with **Send a test**. Each event has Email and Phone switches. Tapping a notification opens that chat. iPhone needs iOS 16.4+ and Baba installed on the Home Screen. **Run `supabase/migrations/20261208090000_push_subscriptions.sql` in the Supabase SQL editor, then `bash infrastructure/aws-setup.sh`** (it makes the notification keys), then deploy.

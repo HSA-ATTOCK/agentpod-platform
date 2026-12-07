@@ -3,6 +3,8 @@
 import {
   Activity,
   Bot,
+  Bug,
+  ChartColumn,
   Building2,
   CreditCard,
   Gauge,
@@ -26,6 +28,8 @@ const ITEMS = [
   { label: "Agents", href: `${routes.admin}/agents`, icon: Bot },
   { label: "Plans", href: `${routes.admin}/plans`, icon: CreditCard },
   { label: "Usage & costs", href: `${routes.admin}/usage`, icon: Gauge },
+  { label: "Insights", href: `${routes.admin}/insights`, icon: ChartColumn },
+  { label: "Errors", href: `${routes.admin}/errors`, icon: Bug },
   { label: "Audit log", href: `${routes.admin}/audit`, icon: ScrollText },
   { label: "System health", href: `${routes.admin}/health`, icon: HeartPulse },
   { label: "Settings", href: `${routes.admin}/settings`, icon: Settings },

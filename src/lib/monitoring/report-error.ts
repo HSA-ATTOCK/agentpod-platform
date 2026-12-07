@@ -2,7 +2,10 @@ import "server-only";
 import { errorReportEmail } from "@/lib/email/templates";
 import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
 import { serverOrigin } from "@/lib/origin";
+import { insightsDb } from "@/lib/insights/db";
+import { isAdminConfigured } from "@/lib/supabase/admin";
 import { createThrottle, errorFingerprint, redactText, redactUrl, trimStack, type ErrorReport } from "./error-details";
+import { parseSentryDsn, sentryEnvelope } from "./sentry";
 
 /**
  * Emails the platform owner about errors anywhere in Baba: server pages and API routes, the browser,
@@ -11,11 +14,14 @@ import { createThrottle, errorFingerprint, redactText, redactUrl, trimStack, typ
  * Who gets it: ERROR_ALERT_EMAIL (one address, or several separated by commas), else GMAIL_USER.
  * When: in production (the live app). In development only with ERROR_ALERTS=on; ERROR_ALERTS=off turns it off.
  * Repeats of one error are grouped (one email per error every 30 minutes, at most 30 emails an hour).
+ * Every error (repeats included) is also counted in Admin → Errors, and sent to Sentry when
+ * SENTRY_DSN is set (each kind at most once a minute, at most 100 an hour).
  * Never throws: reporting an error must not cause another one.
  */
 
-const store = globalThis as unknown as { __babaErrorThrottle?: ReturnType<typeof createThrottle> };
+const store = globalThis as unknown as { __babaErrorThrottle?: ReturnType<typeof createThrottle>; __babaSentryThrottle?: ReturnType<typeof createThrottle> };
 const throttle = (store.__babaErrorThrottle ??= createThrottle());
+const sentryThrottle = (store.__babaSentryThrottle ??= createThrottle({ windowMs: 60_000, maxPerHour: 100 }));
 
 const SOURCE_LABEL: Record<ErrorReport["source"], string> = {
   server: "Server error",
@@ -93,7 +99,9 @@ export async function reportError(report: ErrorReport): Promise<void> {
   try {
     const message = redactText(report.message || "Unknown error").slice(0, 2000);
     const fingerprint = errorFingerprint({ ...report, message });
-    if (!errorAlertsOn() || !isEmailConfigured()) return;
+    if (!errorAlertsOn()) return;
+    await Promise.all([recordError(report, message, fingerprint), sendToSentry(report, message, fingerprint)]);
+    if (!isEmailConfigured()) return;
     const to = recipients();
     if (!to.length) return;
     const allowed = throttle.take(fingerprint);
@@ -128,6 +136,59 @@ export async function reportError(report: ErrorReport): Promise<void> {
     await sendEmail(email);
   } catch {
     // Reporting must never break anything
+  }
+}
+
+/** Adds the error to Admin → Errors (grouped by kind, with a count and the latest details). */
+async function recordError(report: ErrorReport, message: string, fingerprint: string) {
+  if (!isAdminConfigured()) return;
+  try {
+    const details: Record<string, string> = {};
+    for (const row of rowsFor({ ...report, message }, 0, 0)) details[row.label] = row.value.slice(0, 1000);
+    if (report.stack) details.Stack = redactText(trimStack(report.stack, 40) ?? "").slice(0, 8000);
+    const location = report.route ?? (report.url ? redactUrl(report.url) : undefined);
+    const { error } = await insightsDb().rpc("record_error", {
+      p_fingerprint: fingerprint,
+      p_source: report.source,
+      p_message: message,
+      p_location: location?.slice(0, 500) ?? null,
+      p_details: details,
+    });
+    // Missing function (the Insights SQL hasn't been run yet): emails still work
+    if (error && error.code !== "PGRST202" && error.code !== "42883") console.warn("[errors]", error.message);
+  } catch {
+    // Reporting must never break anything
+  }
+}
+
+/** Also sends it to Sentry when SENTRY_DSN is set. */
+async function sendToSentry(report: ErrorReport, message: string, fingerprint: string) {
+  const target = parseSentryDsn(process.env.SENTRY_DSN);
+  if (!target || !sentryThrottle.take(fingerprint)) return;
+  try {
+    const body = sentryEnvelope(target, {
+      eventId: crypto.randomUUID().replace(/-/g, ""),
+      fingerprint,
+      source: report.source,
+      message,
+      name: report.name,
+      stack: report.stack ? redactText(trimStack(report.stack, 60) ?? "") : undefined,
+      route: report.route,
+      method: report.method,
+      url: redactUrl(report.url),
+      userId: report.user?.id,
+      release: process.env.BABA_VERSION,
+      environment: process.env.NODE_ENV,
+      details: { kind: report.kind ?? "", digest: report.digest ?? "", workspace: report.workspace?.id ?? "" },
+    });
+    await fetch(target.url, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-sentry-envelope", "X-Sentry-Auth": target.auth },
+      body,
+      signal: AbortSignal.timeout(5_000),
+    });
+  } catch {
+    // Sentry being down mustn't cause more errors
   }
 }
 

@@ -1,5 +1,8 @@
 name: CI
 
+# Runs on every push and pull request: type check, lint, unit tests, a production build, then
+# browser tests (tests/e2e) against that build. Deploying stays manual (deploy.yml) and doesn't
+# wait for this, but a red CI run means: don't deploy that commit.
 on:
   push:
   pull_request:
@@ -7,10 +10,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     env:
       # Public placeholders so the build works without real credentials (no secrets needed)
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
@@ -27,3 +34,60 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+
+      # Browser tests: public pages, sign-in checks, signed-out protection, the phone app files,
+      # and no sideways scrolling on a 360px phone
+      - name: Install the test browser
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npm run e2e
+      - name: Keep screenshots of failed browser tests
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-test-results
+          path: test-results/
+          retention-days: 7
+
+  # Optional: signed in as a test account. Runs only when these are set in GitHub → Settings →
+  # Secrets and variables → Actions:
+  #   secrets:   E2E_EMAIL, E2E_PASSWORD  (a dedicated test user, e.g. e2e-ci@baba.test: approved,
+  #                                        no two-step verification; never a real person's account)
+  #   variables: NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (already set for Deploy)
+  signed-in:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    needs: check
+    env:
+      HAS_ACCOUNT: ${{ secrets.E2E_EMAIL != '' && secrets.E2E_PASSWORD != '' && vars.NEXT_PUBLIC_SUPABASE_URL != '' }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: No test account set up (skipping)
+        if: env.HAS_ACCOUNT != 'true'
+        run: echo "Add the E2E_EMAIL and E2E_PASSWORD secrets to run the signed-in browser tests."
+      - uses: actions/checkout@v4
+        if: env.HAS_ACCOUNT == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_ACCOUNT == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.HAS_ACCOUNT == 'true'
+        run: npm ci
+      - if: env.HAS_ACCOUNT == 'true'
+        run: npm run build
+      - if: env.HAS_ACCOUNT == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Signed-in browser tests
+        if: env.HAS_ACCOUNT == 'true'
+        run: npx playwright test tests/e2e/signed-in.spec.ts --project=desktop
+      - if: failure() && env.HAS_ACCOUNT == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: signed-in-test-results
+          path: test-results/
+          retention-days: 7

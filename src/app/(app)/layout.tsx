@@ -4,8 +4,10 @@ import { AppMobileHeader } from "@/components/layout/app-mobile-header";
 import { AppSidebar } from "@/components/layout/app-sidebar";
 import { AppTabBar } from "@/components/layout/app-tab-bar";
 import { AppTopbar } from "@/components/layout/app-topbar";
+import { DeviceCacheGuard } from "@/components/layout/device-cache-guard";
 import { InstallBanner } from "@/components/layout/install-banner";
 import { PwaClient } from "@/components/layout/pwa-client";
+import { UsageTracker } from "@/components/layout/usage-tracker";
 import { Spinner } from "@/components/ui/spinner";
 import { requireAppContext } from "@/lib/data/context";
 import { listMyInvites } from "@/lib/data/pages";
@@ -30,6 +32,8 @@ async function AppFrame({ children }: { children: ReactNode }) {
       <AppMobileHeader workspace={current} workspaces={workspaces} invites={invites} user={user} />
       <InstallBanner />
       <PwaClient />
+      <UsageTracker />
+      <DeviceCacheGuard userId={ctx.user.id} />
 
       <div className="flex min-h-0 flex-1 flex-col lg:pl-64">
         <AppTopbar workspaceId={workspace.id} />
