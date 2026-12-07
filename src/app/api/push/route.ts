@@ -30,7 +30,7 @@ export async function POST(request: Request) {
       body: "This is how Baba will let you know when a task finishes or needs you.",
       url: "/settings",
       tag: "baba-test",
-    });
+    }, { ignoreQuietHours: true });
     if (!result.devices) return Response.json({ error: "No device has notifications turned on yet." }, { status: 400 });
     return Response.json({ ok: true, ...result });
   }

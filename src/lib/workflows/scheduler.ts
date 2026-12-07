@@ -24,6 +24,10 @@ export function startScheduler() {
       void import("@/lib/briefing/briefing")
         .then(({ runDueBriefings }) => runDueBriefings())
         .catch((error) => console.error("[briefing] check failed:", error));
+      // Weekly digests (Monday mornings) on the same timer
+      void import("@/lib/briefing/digest")
+        .then(({ runDueDigests }) => runDueDigests())
+        .catch((error) => console.error("[digest] check failed:", error));
     }
   };
   // First check shortly after start-up (catches runs missed while the app was off)

@@ -230,6 +230,31 @@ export function briefingEmail(input: { to: string; heading: string; sections: { 
   };
 }
 
+/** The weekly digest (Monday morning): the week's tasks, spending and what's waiting. */
+export function weeklyDigestEmail(input: {
+  to: string;
+  heading: string;
+  preheader: string;
+  sections: { title: string; lines: string[] }[];
+  url: string;
+}): Email {
+  const html = input.sections.map(
+    (s) => `<strong style="color:#0a0a0a">${escape(s.title)}</strong><br>${s.lines.map((l) => `&bull; ${escape(l)}`).join("<br>")}`,
+  );
+  return {
+    to: input.to,
+    subject: input.heading.slice(0, 150),
+    html: layout({
+      heading: escape(input.heading),
+      paragraphs: html,
+      preheader: input.preheader,
+      button: { label: "See all activity", url: input.url },
+      footer: "You get this because the weekly digest is on. Turn it off in Baba → Settings → Notifications.",
+    }),
+    text: `${input.heading}\n\n${input.sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join("\n")}`).join("\n\n")}\n\nSee all activity: ${input.url}\n\nTurn this off in Settings → Notifications.`,
+  };
+}
+
 /** An error report for the platform owner: what failed, where, for whom, and the stack trace. */
 export function errorReportEmail(input: {
   to: string;

@@ -48,3 +48,23 @@ export function formatTime(tz: string, at: number | string) {
 export function formatDay(tz: string, at = new Date()) {
   return new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "long", day: "numeric", month: "long" }).format(at);
 }
+
+/** Day of the week in a time zone: 0 = Sunday … 6 = Saturday. */
+export function localWeekday(tz: string, at = new Date()) {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone: tz, weekday: "short" }).format(at);
+  return ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(name);
+}
+
+/** The hour (local) the weekly digest goes out on Monday. */
+export const DIGEST_HOUR = 8;
+
+/**
+ * The weekly digest is due on Monday from DIGEST_HOUR (local time) until it's sent that day.
+ * Returns that Monday's date (the "week" it's for), or null when not due.
+ */
+export function digestDueWeek(tz: string, lastSentOn: string | null, at = new Date()) {
+  if (localWeekday(tz, at) !== 1) return null;
+  const { date, hour } = localNow(tz, at);
+  if (hour < DIGEST_HOUR || lastSentOn === date) return null;
+  return date;
+}

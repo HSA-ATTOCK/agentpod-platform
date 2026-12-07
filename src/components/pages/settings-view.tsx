@@ -26,6 +26,8 @@ import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
 import { emailEnabled, notificationEvents, pushEnabled, type NotificationPrefs } from "@/config/notifications";
 import { PushSettings } from "@/components/settings/push-settings";
+import { QuietDigestSettings } from "@/components/settings/quiet-digest-settings";
+import type { QuietHours } from "@/lib/push/quiet-hours";
 import type { InviteRecord, MemberRecord, ModelInfo, WorkspaceSettings } from "@/types/app-data";
 import type { Json } from "@/types/database";
 
@@ -100,6 +102,10 @@ type SettingsViewProps = {
   initialTab?: string;
   /** Limits from the workspace's plan; the lower of these and the workspace's own settings applies. */
   planLimits?: { monthlyLimitUsd: number | null; taskCapUsd: number | null };
+  /** No phone notifications during these hours (the person's own setting, all workspaces). */
+  quietHours: QuietHours;
+  /** This person's weekly digest email for this workspace. */
+  weeklyDigest: boolean;
 };
 
 export function SettingsView({
@@ -118,6 +124,8 @@ export function SettingsView({
   myTimeZone,
   initialTab,
   planLimits,
+  quietHours,
+  weeklyDigest,
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -162,6 +170,8 @@ export function SettingsView({
 
   // Daily briefing
   const [brief, setBrief] = useState(briefing);
+  // The profile's time zone (quiet hours can switch it to this device's)
+  const [zoneNow, setZoneNow] = useState(myTimeZone);
 
   async function briefingRequest(body: Record<string, unknown>, key: string) {
     setBusy(key);
@@ -706,6 +716,13 @@ export function SettingsView({
               <div className="flex justify-end">
                 <Button onClick={saveNotifications} loading={busy === "notifications"} loadingText="Saving…">Save notifications</Button>
               </div>
+              <QuietDigestSettings
+                quietHours={quietHours}
+                weeklyDigest={weeklyDigest}
+                timeZone={zoneNow}
+                canGetDigest={myRole !== "viewer"}
+                onTimeZoneSaved={setZoneNow}
+              />
             </Section>
           )}
 
@@ -730,7 +747,7 @@ export function SettingsView({
                       label="Send me a daily briefing"
                     />
                   </div>
-                  <Field id="briefing-hour" label="Time" hint={`Your time zone: ${myTimeZone} (change it on your Profile page).`}>
+                  <Field id="briefing-hour" label="Time" hint={`Your time zone: ${zoneNow} (change it on your Profile page).`}>
                     <select
                       id="briefing-hour"
                       value={brief.hour}

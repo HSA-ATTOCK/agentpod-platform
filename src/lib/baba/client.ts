@@ -83,6 +83,19 @@ export async function confirmBabaTool(conversationId: string, toolUseId: string,
     body: JSON.stringify({ conversationId, toolUseId, allow }),
   });
   if (!response.ok) throw new Error(await readError(response));
+  void clearChatNotifications(conversationId);
+}
+
+/** Answered in the app: remove that chat's notification from the phone / computer (and the icon count). */
+async function clearChatNotifications(conversationId: string) {
+  try {
+    if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+    const registration = await navigator.serviceWorker.getRegistration();
+    const open = (await registration?.getNotifications({ tag: `chat-${conversationId}` })) ?? [];
+    open.forEach((n) => n.close());
+  } catch {
+    // Nothing to tidy up in this browser
+  }
 }
 
 export function fileDownloadUrl(fileId: string, conversationId: string) {
