@@ -16,6 +16,51 @@ if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ERROR_ALERT
     window.addEventListener("unhandledrejection", (event) => {
       sendBrowserError(event.reason, "Unhandled promise (a failed request or async step nobody caught)");
     });
+    // Failed answers from the servers that a page caught and showed as a message (e.g. Supabase's
+    // "Error sending confirmation email" on sign-up), which never become a crash or a log line.
+    // Reported: Supabase answering 5xx, or 429 for sign-in and email limits; Baba's own API answering 5xx
+    // with a handled message (a 5xx without one was thrown on the server, which has emailed it already).
+    // Never the request body (it can hold passwords).
+    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
+    const originalFetch = window.fetch.bind(window);
+    window.fetch = async (input, init) => {
+      const response = await originalFetch(input, init);
+      try {
+        const raw = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+        const url = new URL(raw, window.location.href);
+        const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+        const fromSupabase = Boolean(supabaseUrl && url.href.startsWith(supabaseUrl));
+        const ownApi = url.origin === window.location.origin && url.pathname.startsWith("/api/") && url.pathname !== "/api/errors" && url.pathname !== "/api/admin/test-error";
+        const status = response.status;
+        const worthReporting =
+          (fromSupabase && (status >= 500 || (status === 429 && url.pathname.startsWith("/auth/")))) ||
+          (ownApi && status >= 500 && (response.headers.get("content-type") ?? "").includes("json"));
+        if (worthReporting) {
+          void response
+            .clone()
+            .text()
+            .then((body) => {
+              let detail = body.slice(0, 500);
+              try {
+                const json = JSON.parse(body) as { msg?: string; message?: string; error?: string; error_description?: string; code?: string | number; error_code?: string };
+                detail = [json.msg ?? json.message ?? json.error_description ?? json.error, json.error_code ?? json.code].filter(Boolean).join(" · ") || detail;
+              } catch {
+                // not JSON: keep the text
+              }
+              const service = fromSupabase ? (url.pathname.startsWith("/auth/") ? "Supabase sign-in service" : "Supabase") : "Baba API";
+              sendBrowserError(`${service} failed: ${status} ${detail || response.statusText}`.trim(), "A request failed and the page showed a message", {
+                Request: `${method} ${url.pathname}`,
+                "HTTP status": status,
+                Service: service,
+              });
+            })
+            .catch(() => {});
+        }
+      } catch {
+        // never affect the request
+      }
+      return response;
+    };
     // Errors the pages catch and log (e.g. "couldn't save the chat")
     const original = console.error.bind(console);
     console.error = (...args: unknown[]) => {

@@ -2,6 +2,7 @@
 
 ## 2026-12-07
 - Error emails: any error in Baba is emailed to you with the details: server errors (pages, API routes, server actions), errors in people's browsers (crashes, failed promises, "Something went wrong" screens), errors the app catches and logs, and Baba tasks that fail. Each email says what happened, where (page or API and the full address), who was signed in and their workspace, the browser and device, the time, the app version and the stack trace (Baba's own lines only). Repeats are grouped: one email per error every 30 minutes (the next one says how many times it happened), at most 30 an hour. Passwords, tokens and keys in addresses and messages are hidden. Goes to `ERROR_ALERT_EMAIL` (or the Gmail account Baba sends from). **Add `ERROR_ALERT_EMAIL=your@email` to `.env.local`, run `bash infrastructure/aws-setup.sh`, then deploy.** To check it works: Admin → System health → Error emails shows where reports go, with buttons that send a test server error and a test browser error (platform admins only).
+- Error emails also cover failures a page handles itself and shows as a message, such as Supabase's "Error sending confirmation email" on sign-up: Supabase answering with a server error (or a sign-in or email limit), and Baba's own API answering with a server error. Passwords and other form data are never included.
 
 ## 2026-12-06
 - Baba app review (fixes found checking the app itself):
