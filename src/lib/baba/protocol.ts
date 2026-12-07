@@ -45,6 +45,8 @@ export type BabaStreamEvent =
     }
   /** Baba asks for a database connection: show the secure form (the password never goes to Claude). */
   | { type: "db_request"; id: string; engine: "postgres" | "mysql"; reason: string }
+  /** Baba asks for a Hostinger API token: a secure box (the token never goes to Claude). */
+  | { type: "hostinger_request"; id: string; reason: string }
   /** Baba asks for a Vercel token, or for an app's settings on Vercel: a secure box (values never go to Claude). */
   | {
       type: "vercel_request";

@@ -186,6 +186,22 @@ What Baba can then do (each **deploy** and **domain** needs a person's approval)
 - `VERCEL_API_URL` (optional, normally unset) points Baba at a different Vercel API address, for tests.
 - Troubleshooting: "didn't accept the token" = expired, deleted or mistyped (connect again); "refused … team" = the token was made for another scope; a test (non-production) address asks visitors to log in to Vercel unless the project's Deployment Protection is turned off in Vercel.
 
+### C10. Hostinger (setting a domain's DNS for a Vercel site)
+
+Nothing to set up on the server: deploy, run `npm run baba:setup` once and start a new chat. Each workspace connects its own Hostinger account:
+
+1. In Baba, say "connect my domain to the Vercel site" (or Integrations → **Hosting → Hostinger**). A secure box appears.
+2. In **hPanel → Account → API**, create a token (a name like "Baba", an expiry you're happy with), copy it and paste it into the box, never into the chat. Baba checks it with Hostinger and stores it encrypted; the AI never sees it. Owners and admins only.
+
+What Baba can then do (every change needs a person's approval):
+
+- **`hostinger_point_to_vercel`**: adds the domain to the Vercel project (plus `www`, which redirects to it), then in Hostinger's DNS changes **only** the website records: `A @` → Vercel's address, `CNAME www` → Vercel, a `TXT _vercel` record if Vercel asks for proof, and a `CAA` line for Let's Encrypt only if an existing CAA record would block the https certificate. An `AAAA` (IPv6) record at the same name is removed, since it would still send some visitors to the old host. **Email (MX), SPF and every other record are left alone.**
+- Before changing anything it checks the change with Hostinger (`validate`) and notes the newest DNS **snapshot**. If a step fails half-way, it restores that snapshot automatically. To undo later: "undo the DNS change" (Baba uses `hostinger_restore_dns` with the snapshot number it reported).
+- It only edits DNS that Hostinger actually runs: the domain must use Hostinger's nameservers (`…dns-parking.com`). Otherwise it changes nothing and lists the records to add where the DNS is (it never switches nameservers).
+- `hostinger_dns_update` makes other changes (e.g. records an email provider asks for); `hostinger_check_dns` shows whether a change has reached the world.
+- `HOSTINGER_API_URL` (optional, normally unset) points Baba at a different Hostinger API address, for tests.
+- Troubleshooting: "didn't accept the API token" = expired, deleted or mistyped; DNS changes usually show within minutes to an hour (up to 48 hours where old values were cached), then Vercel issues the https certificate by itself.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).

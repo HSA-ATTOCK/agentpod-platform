@@ -253,11 +253,12 @@ export function createVercelApi(token: string, teamId: string | null, options: O
       });
     },
 
-    addDomain(project: string, domain: string) {
-      return call<{ name: string; apexName: string; verified: boolean; verification?: { type: string; domain: string; value: string; reason: string }[] }>(
+    /** redirectTo: send visitors of this domain on to another one (e.g. www → the main domain), with a permanent redirect. */
+    addDomain(project: string, domain: string, redirectTo?: string) {
+      return call<{ name: string; apexName: string; verified: boolean; redirect?: string | null; verification?: { type: string; domain: string; value: string; reason: string }[] }>(
         "POST",
         `/v10/projects/${encodeURIComponent(project)}/domains`,
-        { body: { name: domain } },
+        { body: redirectTo ? { name: domain, redirect: redirectTo, redirectStatusCode: 308 } : { name: domain } },
       );
     },
 
@@ -495,24 +496,42 @@ export function cleanDomain(raw: string) {
   return domain;
 }
 
-type DomainInfo = { apexName: string; verified: boolean; verification?: { type: string; domain: string; value: string }[] };
+export type DomainInfo = { apexName: string; verified: boolean; verification?: { type: string; domain: string; value: string }[] };
+export type DnsRecord = { type: "A" | "CNAME" | "TXT"; name: string; value: string; why: "site" | "verify" };
 
-/** DNS records to add at the domain's registrar, from Vercel's own recommendation for this domain. */
-export async function dnsAdvice(api: VercelApi, domain: string, info: DomainInfo) {
+/** Vercel's long-standing addresses, used only if it doesn't give this domain its own recommendation. */
+export const VERCEL_FALLBACK = { ipv4: "76.76.21.21", cname: "cname.vercel-dns.com" };
+
+/** The record name inside the zone: "@" for the domain itself, "www" for www.example.com. */
+export function recordName(domain: string, apexName: string) {
+  return domain === apexName ? "@" : domain.endsWith(`.${apexName}`) ? domain.slice(0, -(apexName.length + 1)) : domain;
+}
+
+/** The DNS records this domain needs for Vercel, from Vercel's own recommendation for it. */
+export async function vercelDnsRecords(api: VercelApi, domain: string, info: DomainInfo) {
   const config = await api.domainConfig(domain).catch(() => null);
   const apexName = info.apexName || domain;
-  const apex = domain === apexName;
   const ipv4 = [...(config?.recommendedIPv4 ?? [])].sort((a, b) => a.rank - b.rank)[0]?.value ?? [];
   const cname = [...(config?.recommendedCNAME ?? [])].sort((a, b) => a.rank - b.rank)[0]?.value;
-  const name = (d: string) => (d === apexName ? "@" : d.endsWith(`.${apexName}`) ? d.slice(0, -(apexName.length + 1)) : d);
-  const records: string[] = [];
-  if (apex) {
-    records.push(ipv4.length ? ipv4.map((ip) => `- Type A, name @, value ${ip}`).join("\n") : "- An A record for @: Vercel shows the exact value in the project's Domains settings.");
+  const records: DnsRecord[] = [];
+  if (domain === apexName) {
+    for (const ip of ipv4.length ? ipv4 : [VERCEL_FALLBACK.ipv4]) records.push({ type: "A", name: "@", value: ip, why: "site" });
   } else {
-    records.push(cname ? `- Type CNAME, name ${name(domain)}, value ${cname.replace(/\.$/, "")}` : `- A CNAME record for ${name(domain)}: Vercel shows the exact value in the project's Domains settings.`);
+    records.push({ type: "CNAME", name: recordName(domain, apexName), value: (cname ?? VERCEL_FALLBACK.cname).replace(/\.$/, ""), why: "site" });
   }
-  if (!info.verified) for (const v of info.verification ?? []) records.push(`- Type ${v.type}, name ${name(v.domain)}, value ${v.value} (proves the domain is theirs)`);
-  return { misconfigured: config?.misconfigured ?? true, records: records.join("\n") };
+  if (!info.verified) {
+    for (const v of info.verification ?? []) {
+      if (v.type === "TXT" || v.type === "A" || v.type === "CNAME") records.push({ type: v.type, name: recordName(v.domain, apexName), value: v.value, why: "verify" });
+    }
+  }
+  return { apexName, records, misconfigured: config?.misconfigured ?? true };
+}
+
+/** DNS records to add at the domain's registrar, as plain steps. */
+export async function dnsAdvice(api: VercelApi, domain: string, info: DomainInfo) {
+  const { records, misconfigured } = await vercelDnsRecords(api, domain, info);
+  const lines = records.map((r) => `- Type ${r.type}, name ${r.name}, value ${r.value}${r.why === "verify" ? " (proves the domain is theirs)" : ""}`);
+  return { misconfigured, records: lines.join("\n") };
 }
 
 export async function domainAddedText(api: VercelApi, project: string, domain: string, info: DomainInfo) {

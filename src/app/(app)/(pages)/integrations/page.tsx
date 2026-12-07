@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NativeIntegrations, type NativeService } from "@/components/integrations/native-integrations";
+import { HostingerIntegration } from "@/components/integrations/hostinger-integration";
 import { VercelIntegration } from "@/components/integrations/vercel-integration";
 import { IntegrationsView, type ApiKeyRow, type GoogleAccountRow } from "@/components/pages/integrations-view";
 import { listOAuthAccounts, oauthAppId, oauthRedirectUri, PROVIDERS, type OAuthProvider } from "@/lib/integrations/oauth-apps";
@@ -8,6 +9,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { googleClientFor, isGoogleConfigured, workspaceGoogleAppId } from "@/lib/integrations/google/oauth";
 import { serverOrigin } from "@/lib/origin";
+import { hostingerSummary } from "@/lib/integrations/hostinger";
 import { vercelSummary } from "@/lib/integrations/vercel";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -105,7 +107,9 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
       flash={{ connected: one(params.connected), account: one(params.account), error: one(params.error) }}
     />
     <NativeIntegrations services={native} canManage={canManage(ctx.workspace.role)} available={admin} />
-    <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+    <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
+      <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+    </VercelIntegration>
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { CircleCheck, ExternalLink, Triangle } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { selectClasses } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
-import { chooseVercelTeam, connectVercel, disconnectVercel, VERCEL_TOKENS_URL, type VercelTeamOption } from "./vercel-client";
+import { chooseVercelTeam, connectVercel, disconnectVercel, VERCEL_TOKENS_URL, type VercelTeamOption } from "./hosting-client";
 
 export type VercelSummary = {
   username: string;
@@ -22,7 +22,7 @@ export type VercelSummary = {
 } | null;
 
 /** Vercel on the Integrations page: connect with a token, choose the team, see recent deploys. */
-export function VercelIntegration({ connection, canManage, available }: { connection: VercelSummary; canManage: boolean; available: boolean }) {
+export function VercelIntegration({ connection, canManage, available, children }: { connection: VercelSummary; canManage: boolean; available: boolean; children?: ReactNode }) {
   const router = useRouter();
   const { toast, showToast } = useToast();
   const [token, setToken] = useState("");
@@ -88,8 +88,9 @@ export function VercelIntegration({ connection, canManage, available }: { connec
         <h2 id="vercel-heading" className="text-base font-semibold text-foreground">
           Hosting
         </h2>
-        <p className="text-sm text-muted">Put the websites and apps Baba builds on your own Vercel account. Or just ask Baba &ldquo;put my website on Vercel&rdquo;.</p>
+        <p className="text-sm text-muted">Put the websites and apps Baba builds on your own Vercel account, and let Baba set your domain&rsquo;s DNS at Hostinger. Or just ask Baba &ldquo;put my website on Vercel with my domain&rdquo;.</p>
       </div>
+      <div className="grid gap-3 lg:grid-cols-2">
       <Card className="flex flex-col gap-3 p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-3">
@@ -187,6 +188,8 @@ export function VercelIntegration({ connection, canManage, available }: { connec
         {!available && <p className="text-xs text-muted">Connected tools aren&rsquo;t set up on this server yet (SUPABASE_SECRET_KEY is missing).</p>}
         {available && !canManage && !connection && <p className="text-xs text-muted">Only owners and admins can connect Vercel.</p>}
       </Card>
+      {children}
+      </div>
     </section>
   );
 }

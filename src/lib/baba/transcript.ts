@@ -112,6 +112,11 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
         case "db_request":
           items.push({ id: `db_request-${event.id}`, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" });
           break;
+        case "hostinger_request":
+          if (!items.some((i) => i.id === `hostinger_request-${event.id}`)) {
+            items.push({ id: `hostinger_request-${event.id}`, type: "hostinger_request", reason: event.reason, status: "pending" });
+          }
+          break;
         case "vercel_request":
           if (!items.some((i) => i.id === `vercel_request-${event.id}`)) {
             items.push({ id: `vercel_request-${event.id}`, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" });

@@ -22,6 +22,15 @@ import { audit } from "@/lib/platform/account";
 import { NATIVE_LABELS, NATIVE_NEEDS_APPROVAL, NATIVE_TOOL_NAMES, nativeApprovalSummary, runNativeTool } from "@/lib/integrations/native-tools";
 import { isOAuthProvider, oauthClientFor, PROVIDERS } from "@/lib/integrations/oauth-apps";
 import {
+  HOSTINGER_CARD_TOOLS,
+  HOSTINGER_LABELS,
+  HOSTINGER_NEEDS_APPROVAL,
+  HOSTINGER_TOOL_NAMES,
+  hostingerApprovalSummary,
+  hostingerSummary,
+  runHostingerTool,
+} from "@/lib/integrations/hostinger";
+import {
   runVercelTool,
   vercelApprovalSummary,
   vercelSummary,
@@ -67,7 +76,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -83,7 +92,7 @@ function label(name: string, input: Input) {
     case "run_custom_agent":
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
-      return VERCEL_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -93,6 +102,7 @@ function summary(name: string, input: Input) {
   if (WORKSPACE_TOOL_NAMES.has(name)) return workspaceApprovalSummary(name, input);
   if (NATIVE_TOOL_NAMES.has(name)) return nativeApprovalSummary(name, input);
   if (VERCEL_TOOL_NAMES.has(name)) return vercelApprovalSummary(name, input);
+  if (HOSTINGER_TOOL_NAMES.has(name)) return hostingerApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
 }
 
@@ -125,6 +135,7 @@ async function runTool(name: string, input: Input, scope: { workspaceId: string;
 
 async function runToolInner(name: string, input: Input, scope: { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext }) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
+  if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
@@ -188,7 +199,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     const stepLabel = label(event.name, input);
     const stepId = `custom-${event.id}`;
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -331,6 +342,27 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         sessionId,
         event.id,
         "A secure 'Connect Vercel' box is now shown in the chat. It links to vercel.com/account/tokens, where the user creates a token (Create Token, any name, the right scope, an expiry they're happy with) and pastes it into the box, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "hostinger_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect Hostinger. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await hostingerSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(sessionId, event.id, "Hostinger is already connected. Carry on (hostinger_status lists the domains). Only if the token stopped working, call hostinger_connect with reconnect: true.", false);
+        return "handled";
+      }
+      emit({ type: "hostinger_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect Hostinger' box is now shown in the chat. It explains how to make an API token in hPanel (Account → API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });

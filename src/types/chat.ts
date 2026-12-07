@@ -143,6 +143,8 @@ export type ChatItem =
     }
   /** A secure form for connecting a database (read-only; the password goes to the server only). */
   | { id: string; type: "db_request"; engine: "postgres" | "mysql"; reason: string; status: "pending" | "saved"; name?: string }
+  /** A secure box for a Hostinger API token. */
+  | { id: string; type: "hostinger_request"; reason: string; status: "pending" | "saved"; domains?: string[] }
   /** A secure box for a Vercel token (mode "connect") or an app's settings on Vercel (mode "env"). */
   | {
       id: string;

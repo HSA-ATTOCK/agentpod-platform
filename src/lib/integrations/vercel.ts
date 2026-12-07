@@ -55,7 +55,7 @@ export type VercelConnection = { id: string; config: VercelConfig; token: string
 
 /** Overridable in tests and for a self-hosted API proxy. */
 const apiBase = () => process.env.VERCEL_API_URL || undefined;
-const apiFor = (conn: { token: string; config: { teamId: string | null } }): VercelApi => createVercelApi(conn.token, conn.config.teamId, { baseUrl: apiBase() });
+export const apiFor = (conn: { token: string; config: { teamId: string | null } }): VercelApi => createVercelApi(conn.token, conn.config.teamId, { baseUrl: apiBase() });
 
 export async function vercelConnection(workspaceId: string): Promise<VercelConnection | null> {
   const db = getSupabaseAdmin();

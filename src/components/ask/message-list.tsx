@@ -19,6 +19,7 @@ import {
   UserMessage,
 } from "./chat-items";
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
+import { HostingerRequestCard } from "./hostinger-card";
 import { VercelRequestCard } from "./vercel-card";
 import { MarkdownReply } from "./markdown-reply";
 import { MessageActions } from "./message-actions";
@@ -57,7 +58,7 @@ type Handlers = Pick<
 // Item types that get Copy / Retry / Helpful buttons underneath
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
 // Item types that ask the person to act (approve, connect, continue...): shown read-only to viewers
-const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "vercel_request", "oauth_app_request"]);
+const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "vercel_request", "hostinger_request", "oauth_app_request"]);
 // Item types that sit under the previous Baba message without their own avatar
 const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
@@ -97,6 +98,8 @@ function renderItem(
       return <DatabaseRequestCard item={item} {...cardProps} />;
     case "vercel_request":
       return <VercelRequestCard item={item} {...cardProps} />;
+    case "hostinger_request":
+      return <HostingerRequestCard item={item} {...cardProps} />;
     case "oauth_app_request":
       return <OAuthAppCard item={item} {...cardProps} />;
     case "budget_paused":

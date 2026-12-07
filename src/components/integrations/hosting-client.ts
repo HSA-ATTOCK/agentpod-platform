@@ -1,6 +1,6 @@
 "use client";
 
-/** Browser calls for the Vercel connection (the token goes to Baba's server only, never to the AI). */
+/** Browser calls for the Vercel and Hostinger connections (the token goes to Baba's server only, never to the AI). */
 
 export type VercelTeamOption = { id: string; slug: string; name: string };
 export type VercelConnected = { username: string; teamId: string | null; teamName: string | null; teams: VercelTeamOption[] };
@@ -23,3 +23,8 @@ export const saveVercelSettings = (project: string, vars: { key: string; value: 
   call<{ project: string; keys: string[] }>("POST", "/api/integrations/vercel/env", { project, vars });
 
 export const VERCEL_TOKENS_URL = "https://vercel.com/account/tokens";
+
+// ---- Hostinger (same secure-box pattern) ----
+export const connectHostinger = (token: string) => call<{ domains: string[] }>("POST", "/api/integrations/hostinger", { token });
+export const disconnectHostinger = () => call<{ ok: true }>("DELETE", "/api/integrations/hostinger");
+export const HOSTINGER_TOKENS_URL = "https://hpanel.hostinger.com/profile/api";

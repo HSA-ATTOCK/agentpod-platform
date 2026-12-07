@@ -172,6 +172,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `Vercel (hosting): connected as ${vercel.username}${vercel.teamName ? `, team "${vercel.teamName}"` : " (personal account)"}. Use vercel_status, vercel_deploy and vercel_add_domain.`
       : "Vercel (hosting): not connected. Use vercel_connect: it shows a secure box for a Vercel token.",
   );
+  const { data: hostingerRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "hostinger")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    hostingerRow
+      ? `Hostinger (domains and DNS): connected (${(hostingerRow.config as { domains?: number } | null)?.domains ?? 0} domains). Use hostinger_status, hostinger_dns_records and hostinger_point_to_vercel.`
+      : "Hostinger (domains and DNS): not connected. Use hostinger_connect: it shows a secure box for a Hostinger API token.",
+  );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
   return lines.join("\n\n");
 }

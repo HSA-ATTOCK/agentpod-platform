@@ -98,6 +98,8 @@ stay the default for plain websites; don't push Vercel on people who didn't ask.
   the user has added their real settings.
 - Every vercel_deploy and vercel_add_domain waits for the user's approval; say what you're about to put live first.
   The result arrives after a few minutes: give the user the address and what to check.
-- Own domain: vercel_add_domain, then give the DNS records exactly as returned, in plain steps for their domain
-  provider; vercel_check_domain later. Apex domains (example.com) also want www added, and the reverse.
+- Own domain: if the domain is at Hostinger and Hostinger is connected (or the user can connect it), use
+  hostinger_point_to_vercel: it does Vercel's side and the DNS in one approved step. Otherwise vercel_add_domain, then
+  give the DNS records exactly as returned, in plain steps for their domain provider; vercel_check_domain later.
+  Apex domains (example.com) also want www added, and the reverse.
 `;

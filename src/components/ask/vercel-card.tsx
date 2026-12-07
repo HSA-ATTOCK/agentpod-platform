@@ -6,7 +6,7 @@ import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input, selectClasses } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
-import { chooseVercelTeam, connectVercel, saveVercelSettings, VERCEL_TOKENS_URL, type VercelConnected } from "@/components/integrations/vercel-client";
+import { chooseVercelTeam, connectVercel, saveVercelSettings, VERCEL_TOKENS_URL, type VercelConnected } from "@/components/integrations/hosting-client";
 import type { ChatItem } from "@/types/chat";
 
 type VercelItem = Extract<ChatItem, { type: "vercel_request" }>;
