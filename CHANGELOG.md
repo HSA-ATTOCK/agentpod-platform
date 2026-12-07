@@ -1,6 +1,22 @@
 # Changelog
 
 ## 2026-12-07
+- **New:** create more workspaces ("New workspace" in the workspace menu, also on phones; you become the owner) and decline invites you don't want.
+- **New:** Approvals page (in the menu): everything Baba is waiting for a yes on, across all chats, oldest first, with a button to review each one in its chat.
+- **New:** Workflow run history: "Run history" in a workflow's ⋮ menu lists every run with its result, how long it took, what it cost, any error and a link to the chat.
+- **New:** search all chats: the search box in Ask Baba now looks through every chat's title and messages (not only the 50 most recent), with a snippet of where the words appear.
+- **New:** edit a memory entry in place (Memory → pencil). Deleting a memory or a document now asks first.
+- **New:** Activity → "Download spreadsheet": every task matching the page's filters (not just the page on screen) as a CSV for Excel or Google Sheets. Spreadsheets of website messages are now safe to open (a visitor's text can't run as a formula).
+- **New:** notifications are marked as read: the bell shows how many are unread, opening one marks it read, and "Mark all as read" clears them. Messages stay read on every device.
+- **New:** Settings → Change log (owners and admins): who changed what in the workspace, such as settings, team and roles, invites, workflows, memory, documents, connected apps and websites, with the old and new values (secrets are never shown).
+- Fix: changing your password with two-step verification on now asks for the code from your authenticator app (before, it could fail or sign you half out).
+- Fix: when a Baba administrator deletes an account that owns a workspace with other people in it, the longest-standing admin (or member) becomes the owner and is told, instead of the workspace being left without an owner.
+- Fix: the data export (Profile → Download my data) now includes everything in large workspaces; before, lists stopped at 1,000 rows.
+- Fix: Ask Baba fits the screen when a notice banner shows (before, the message box could be pushed off the bottom).
+- Fix: keyboard focus stays inside pop-up panels while they're open, and the page behind doesn't scroll; ⋮ menus are never cut off by the edge of a table or the screen, open upwards near the bottom, work with arrow keys, and don't show for people who can't do anything in them.
+- Phones: small buttons are bigger and easier to tap (message actions, removing an attachment, Connect, small buttons everywhere).
+- **Run the new SQL `supabase/migrations/20261207100000_workspaces_invites_change_log.sql` in the Supabase SQL editor** (needed for new workspaces, declining invites and the change log).
+
 - Error emails: any error in Baba is emailed to you with the details: server errors (pages, API routes, server actions), errors in people's browsers (crashes, failed promises, "Something went wrong" screens), errors the app catches and logs, and Baba tasks that fail. Each email says what happened, where (page or API and the full address), who was signed in and their workspace, the browser and device, the time, the app version and the stack trace (Baba's own lines only). Repeats are grouped: one email per error every 30 minutes (the next one says how many times it happened), at most 30 an hour. Passwords, tokens and keys in addresses and messages are hidden. Goes to `ERROR_ALERT_EMAIL` (or the Gmail account Baba sends from). **Add `ERROR_ALERT_EMAIL=your@email` to `.env.local`, run `bash infrastructure/aws-setup.sh`, then deploy.** To check it works: Admin → System health → Error emails shows where reports go, with buttons that send a test server error and a test browser error (platform admins only).
 - Error emails also cover failures a page handles itself and shows as a message, such as Supabase's "Error sending confirmation email" on sign-up: Supabase answering with a server error (or a sign-in or email limit), and Baba's own API answering with a server error. Passwords and other form data are never included.
 

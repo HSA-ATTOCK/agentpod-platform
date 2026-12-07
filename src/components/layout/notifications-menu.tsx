@@ -8,7 +8,17 @@ import { routes } from "@/config/routes";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type Note = { id: string; title: string; text: string; at: string; href: string; tone: "success" | "danger" | "warning" };
+type Note = {
+  id: string;
+  title: string;
+  text: string;
+  at: string;
+  href: string;
+  tone: "success" | "danger" | "warning";
+  /** A message in the inbox (notifications table): read state is saved on the account. Tasks use the last-seen time in this browser. */
+  inbox: boolean;
+  readAt: string | null;
+};
 
 const SEEN_KEY = "baba:notifications-seen";
 
@@ -61,6 +71,8 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
         at: t.finished_at ?? t.started_at,
         href: t.conversation_id ? `${routes.ask}?c=${t.conversation_id}` : routes.activity,
         tone: t.status === "succeeded" ? "success" : t.status === "failed" ? "danger" : "warning",
+        inbox: false,
+        readAt: null,
       }));
       const inboxNotes: Note[] = (inbox ?? []).map((n) => ({
         id: n.id,
@@ -69,6 +81,8 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
         at: n.created_at,
         href: n.link ?? routes.dashboard,
         tone: n.kind === "success" ? "success" : n.kind === "danger" ? "danger" : "warning",
+        inbox: true,
+        readAt: n.read_at,
       }));
       setNotes([...inboxNotes, ...taskNotes].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 10));
     });
@@ -100,21 +114,30 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
     };
   }, [open]);
 
-  const unread = (notes ?? []).filter((n) => n.at > seen).length;
+  const isRead = (n: Note) => (n.inbox ? n.readAt !== null : n.at <= seen);
+  const unread = (notes ?? []).filter((n) => !isRead(n)).length;
 
   function toggle() {
     const next = !open;
     setOpen(next);
     if (next) setRefresh((n) => n + 1);
-    if (next && notes?.length) {
-      const latest = notes[0].at;
+  }
+
+  /** Marks these as read: inbox messages on the account (every device), tasks in this browser. */
+  async function markRead(list: Note[]) {
+    const now = new Date().toISOString();
+    const inboxIds = list.filter((n) => n.inbox && !n.readAt).map((n) => n.id);
+    const latestTask = list.filter((n) => !n.inbox).reduce((max, n) => (n.at > max ? n.at : max), seen);
+    setNotes((current) => current?.map((n) => (inboxIds.includes(n.id) ? { ...n, readAt: now } : n)) ?? current);
+    if (latestTask > seen) {
       try {
-        localStorage.setItem(SEEN_KEY, latest);
+        localStorage.setItem(SEEN_KEY, latestTask);
       } catch {
         // private mode: the dot just won't remember
       }
-      setSeen(latest);
+      setSeen(latestTask);
     }
+    if (inboxIds.length) await getSupabaseBrowser().from("notifications").update({ read_at: now }).in("id", inboxIds);
   }
 
   return (
@@ -123,15 +146,26 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        aria-label={unread ? `Notifications (${unread} new)` : "Notifications"}
+        aria-label={unread ? `Notifications (${unread} unread)` : "Notifications"}
         className="relative flex size-10 items-center justify-center rounded-control border border-border bg-surface text-muted transition-colors hover:bg-surface-raised hover:text-foreground"
       >
         <Bell aria-hidden="true" className="size-4" />
-        {unread > 0 && <span aria-hidden="true" className="absolute right-2 top-2 size-2 rounded-full bg-accent" />}
+        {unread > 0 && (
+          <span aria-hidden="true" className="absolute -right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-accent px-1 text-[10px] font-bold text-accent-foreground">
+            {unread > 9 ? "9+" : unread}
+          </span>
+        )}
       </button>
       {open && (
         <div className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-card border border-border bg-surface p-1.5 shadow-2xl">
-          <p className="px-3 py-2 text-xs font-semibold text-foreground">Notifications</p>
+          <div className="flex items-center justify-between gap-2 px-3 py-1">
+            <p className="text-xs font-semibold text-foreground">Notifications{unread > 0 ? ` · ${unread} unread` : ""}</p>
+            {unread > 0 && (
+              <button type="button" onClick={() => void markRead(notes ?? [])} className="min-h-9 text-xs font-medium text-accent hover:underline">
+                Mark all as read
+              </button>
+            )}
+          </div>
           {!notes ? (
             <p className="px-3 py-6 text-center text-sm text-subtle">Loading…</p>
           ) : notes.length === 0 ? (
@@ -140,7 +174,14 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
             <ul>
               {notes.map((note) => (
                 <li key={note.id}>
-                  <Link href={note.href} onClick={() => setOpen(false)} className="flex gap-3 rounded-control px-3 py-2.5 hover:bg-surface-raised">
+                  <Link
+                    href={note.href}
+                    onClick={() => {
+                      void markRead([note]);
+                      setOpen(false);
+                    }}
+                    className={cn("flex gap-3 rounded-control px-3 py-2.5 hover:bg-surface-raised", isRead(note) && "opacity-70")}
+                  >
                     <span
                       aria-hidden="true"
                       className={cn(
@@ -149,7 +190,10 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
                       )}
                     />
                     <span className="min-w-0">
-                      <span className="block text-xs font-medium text-foreground">{note.title}</span>
+                      <span className={cn("block text-xs text-foreground", isRead(note) ? "font-normal" : "font-semibold")}>
+                        {note.title}
+                        {!isRead(note) && <span className="sr-only"> (unread)</span>}
+                      </span>
                       <span className="block truncate text-xs text-muted">{note.text}</span>
                       <LocalTime iso={note.at} format="relative" className="block text-[11px] text-subtle" />
                     </span>

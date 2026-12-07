@@ -12,6 +12,7 @@ import {
   Sparkles,
   User,
   type LucideIcon,
+  ShieldCheck,
 } from "lucide-react";
 import { routes, type AppRoute } from "./routes";
 
@@ -36,6 +37,7 @@ export const appNavigation: NavItem[] = [
   { label: "Memory", href: routes.memory, icon: Brain },
   { label: "Integrations", shortLabel: "Apps", href: routes.integrations, icon: PlugZap },
   { label: "Activity", href: routes.activity, icon: Activity, inTabBar: true },
+  { label: "Approvals", href: routes.approvals, icon: ShieldCheck },
   { label: "Usage & billing", shortLabel: "Usage", href: routes.usage, icon: Gauge },
 ];
 

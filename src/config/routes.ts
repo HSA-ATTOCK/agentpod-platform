@@ -40,6 +40,7 @@ export const routes = {
   memory: "/memory",
   sites: "/sites",
   usage: "/usage",
+  approvals: "/approvals",
   pending: "/pending",
 
   // Platform administration (master administrators only)

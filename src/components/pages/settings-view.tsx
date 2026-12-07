@@ -1,6 +1,7 @@
 "use client";
 
-import { Bell, Building2, Copy, CreditCard, Cpu, KeyRound, Lock, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { Bell, Building2, Copy, CreditCard, Cpu, History, KeyRound, Lock, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { ChangeLog } from "@/components/settings/change-log";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -27,7 +28,7 @@ import { emailEnabled, notificationEvents, type NotificationPrefs } from "@/conf
 import type { InviteRecord, MemberRecord, ModelInfo, WorkspaceSettings } from "@/types/app-data";
 import type { Json } from "@/types/database";
 
-type TabId = "workspace" | "team" | "ai" | "notifications" | "security" | "billing";
+type TabId = "workspace" | "team" | "ai" | "notifications" | "security" | "billing" | "changes";
 
 const tabs: { id: TabId; label: string; icon: typeof Building2 }[] = [
   { id: "workspace", label: "Workspace", icon: Building2 },
@@ -36,6 +37,7 @@ const tabs: { id: TabId; label: string; icon: typeof Building2 }[] = [
   { id: "notifications", label: "Notifications", icon: Bell },
   { id: "security", label: "Security", icon: ShieldCheck },
   { id: "billing", label: "Usage & billing", icon: CreditCard },
+  { id: "changes", label: "Change log", icon: History },
 ];
 
 const ROLE_LABEL: Record<WorkspaceRole, string> = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer" };
@@ -357,7 +359,7 @@ export function SettingsView({
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div role="tablist" aria-label="Settings sections" aria-orientation="vertical" className="-mx-1 flex gap-1 overflow-x-auto px-1 pb-1 lg:col-span-3 lg:mx-0 lg:flex-col lg:self-start lg:rounded-card lg:border lg:border-border lg:bg-surface lg:p-2">
-          {tabs.map((t) => (
+          {tabs.filter((t) => t.id !== "changes" || canManage).map((t) => (
             <button
               key={t.id}
               type="button"
@@ -775,6 +777,12 @@ export function SettingsView({
                 <p className="text-xs text-subtle">Only the owner can delete this workspace.</p>
               )}
             </>
+          )}
+
+          {tab === "changes" && canManage && (
+            <Section title="Change log" description="Who changed what in this workspace: settings, team, invites, workflows, memory, documents, connected apps and websites. Only owners and admins see this.">
+              <ChangeLog workspaceId={settings.id} members={members} />
+            </Section>
           )}
 
           {tab === "billing" && (
