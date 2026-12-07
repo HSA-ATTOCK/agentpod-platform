@@ -30,6 +30,7 @@
     "mammoth": "^1.13.0",
     "mysql2": "^3.24.6",
     "next": "16.4.6",
+    "node-html-parser": "^7.1.0",
     "nodemailer": "^10.6.1",
     "pg": "^8.23.1",
     "react": "19.3.0",
@@ -37,6 +38,7 @@
     "react-markdown": "^10.1.0",
     "remark-gfm": "^4.0.1",
     "server-only": "^0.0.1",
+    "undici": "^7.30.5",
     "unpdf": "^1.9.1",
     "web-push": "^3.6.7"
   },

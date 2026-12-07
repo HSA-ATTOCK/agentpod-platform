@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-08
+- **New: Baba can read existing websites.** Give Baba a website address (e.g. "redesign wmet.co.uk") and it reads the site itself: every page's text, the logo, photos and linked documents (PDF timetables, forms), plus contact details, and hands them to the designer and website builder, who reuse the real logo and photos. It runs on Baba's server (the agents' sandbox stays offline for safety), only reads public addresses, respects the site's robots.txt, and reads up to 60 pages (120 if asked). **Run `npm run baba:setup` once** so Baba learns the new tool.
 - **New: opening screen.** Tapping the Baba app icon shows a Baba launch screen (iPhone/iPad pictures for every current device) that animates and fades into the app, instead of a black screen.
 - **New: approve from the notification.** "Needs your OK" notifications have Approve and Decline buttons (Android, computers); the app icon shows how many are waiting. Answering in the app clears the notification.
 - **New: quiet hours** (your time zone; approvals can still come through), a **weekly email digest** (Monday morning, off by default) and a list of **your devices** with notifications on.

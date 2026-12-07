@@ -59,6 +59,15 @@ export const workspaceTools = [
     },
     ["zip_file_name"],
   ),
+  tool(
+    "website_import",
+    "Read an existing public website the user gave you (e.g. to redesign, rebuild, audit or learn about their business): its pages as Markdown, its logo, photos and linked documents (PDF timetables, forms). Runs on Baba's server, which can reach the internet (your sandbox can't), and puts everything in one zip in /mnt/session/uploads/site-import/ with a README listing pages, logo candidates, pictures, documents and contact details. Use it whenever the user names a website to work from, before saying you can't access it. Follows the site's own links and sitemap, respects robots.txt.",
+    {
+      url: { type: "string", description: "The site's address, e.g. https://example.co.uk/ (the home page or any page of the site)." },
+      max_pages: { type: "integer", description: "Most pages to read (default 60, max 120)." },
+    },
+    ["url"],
+  ),
   tool("site_list", "List this workspace's websites with their preview links and versions."),
   tool(
     "site_publish_production",
