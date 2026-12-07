@@ -3,6 +3,7 @@
 import { ArrowDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { itemToPlainText } from "@/lib/chat-meta";
+import { cn } from "@/lib/utils";
 import type { ChatItem } from "@/types/chat";
 import { ApprovalCard } from "./approval-card";
 import { BabaRow } from "./baba-avatar";
@@ -42,6 +43,9 @@ type MessageListProps = {
   runStartedAt?: number;
   /** False for viewers: they see the chat but can't approve, retry, continue or connect. */
   canWrite?: boolean;
+  /** Scroll to this message and highlight it (a search result); focusKey changes to do it again. */
+  focusItemId?: string;
+  focusKey?: number;
 };
 
 type Handlers = Pick<
@@ -116,6 +120,8 @@ export function MessageList({
   onEdit,
   runStartedAt,
   canWrite = true,
+  focusItemId,
+  focusKey,
 }: MessageListProps) {
   const lastUserId = [...items].reverse().find((i) => i.type === "user")?.id;
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -137,6 +143,32 @@ export function MessageList({
     if (nearBottomRef.current) scrollToBottom();
   }, [items.length, working]);
 
+  // Go to a message a search result points to, once it has loaded, and highlight it for a moment
+  const [highlighted, setHighlighted] = useState<string | null>(null);
+  const focusDone = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    if (!focusItemId || focusKey === undefined || focusDone.current === focusKey) return;
+    const container = scrollRef.current;
+    const target = container?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(focusItemId)}"]`);
+    if (!container || !target) return; // not loaded yet: tried again when the messages arrive
+    // On the next frame, after "start at the latest message" has run, so that doesn't undo it.
+    // Marked done only once it has happened (an effect can be cleaned up and run again first).
+    const frame = requestAnimationFrame(() => {
+      focusDone.current = focusKey;
+      nearBottomRef.current = false; // don't jump back down to the latest message
+      const offset = target.getBoundingClientRect().top - container.getBoundingClientRect().top;
+      container.scrollTo({ top: container.scrollTop + offset - container.clientHeight / 4, behavior: "auto" });
+      setHighlighted(focusItemId);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [focusItemId, focusKey, items.length]);
+  // The highlight fades after a moment
+  useEffect(() => {
+    if (!highlighted) return;
+    const timer = setTimeout(() => setHighlighted(null), 2500);
+    return () => clearTimeout(timer);
+  }, [highlighted, focusKey]);
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
@@ -157,14 +189,23 @@ export function MessageList({
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-5">
           {items.map((item, index) => {
+            const mark = (node: ReactNode) => (
+              <div
+                key={item.id}
+                data-item-id={item.id}
+                className={cn("scroll-mt-4 rounded-2xl transition-shadow duration-500", highlighted === item.id && "bg-accent/5 ring-2 ring-accent/70 ring-offset-4 ring-offset-background")}
+              >
+                {node}
+              </div>
+            );
             if (item.type === "user") {
               const editable = canWrite && onEdit && !working && item.id === lastUserId && item.text;
-              return <UserMessage key={item.id} item={item} onEdit={editable ? () => onEdit(item.text) : undefined} />;
+              return mark(<UserMessage item={item} onEdit={editable ? () => onEdit(item.text) : undefined} />);
             }
             const previous = items[index - 1];
             const showAvatar = !NO_AVATAR.has(item.type) || previous?.type === "user";
-            return (
-              <BabaRow key={item.id} showAvatar={showAvatar} className={item.type === "task_time" ? "-mt-3" : "group"}>
+            return mark(
+              <BabaRow showAvatar={showAvatar} className={item.type === "task_time" ? "-mt-3" : "group"}>
                 {!canWrite && NEEDS_ACTION.has(item.type) ? (
                   <div>
                     <div inert className="opacity-70">

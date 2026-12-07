@@ -20,11 +20,14 @@ import {
   createConversation,
   deleteConversation,
   listRecentConversations,
+  loadConversation,
   loadConversationItems,
   renameConversation,
   saveConversationItems,
 } from "@/lib/data/chat-store";
 import { taskOutcome } from "@/lib/baba/transcript";
+import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
+import { useToast } from "@/components/ui/toast";
 import { taskTimes } from "@/lib/task-time";
 import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
 import { ChatHeader } from "./chat-header";
@@ -103,6 +106,7 @@ export function AskBaba({
 }: AskBabaProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
+  const { toast, showToast } = useToast();
   const [activeId, setActiveId] = useState<string | null>(
     initialActiveId && initialConversations.some((c) => c.id === initialActiveId) ? initialActiveId : null,
   );
@@ -663,10 +667,14 @@ export function AskBaba({
 
   // ---- Navigation between conversations ----
 
-  function loadIfNeeded(id: string) {
-    const conversation = conversations.find((c) => c.id === id);
-    if (conversation && !conversation.loaded) {
+  const loadingIds = useRef(new Set<string>());
+  function loadIfNeeded(id: string, known?: Conversation) {
+    // The latest list (this can be called from an older render, e.g. a search result's event)
+    const conversation = conversationsRef.current.find((c) => c.id === id) ?? known;
+    if (conversation && !conversation.loaded && !loadingIds.current.has(id)) {
+      loadingIds.current.add(id);
       loadConversationItems(id)
+        .finally(() => loadingIds.current.delete(id))
         .then((items) => {
           rememberSaved(items);
           updateConversation(id, (c) => ({ ...c, items: [...items, ...c.items], loaded: true }));
@@ -702,44 +710,66 @@ export function AskBaba({
   }
 
   /** Keeps ?c= in the address bar in step with the open chat (no page reload). */
-  function showChatInAddress(id: string | null) {
+  function showChatInAddress(id: string | null, itemId?: string) {
+    handledLink.current = id ? `${id}|${itemId ?? ""}` : null;
     const url = new URL(window.location.href);
-    if ((url.searchParams.get("c") ?? null) === id) return;
+    if ((url.searchParams.get("c") ?? null) === id && (url.searchParams.get("m") ?? undefined) === itemId) return;
     if (id) url.searchParams.set("c", id);
     else url.searchParams.delete("c");
+    if (itemId) url.searchParams.set("m", itemId);
+    else url.searchParams.delete("m");
     window.history.replaceState(null, "", url);
   }
 
-  // A ?c= link opened this conversation: fetch its messages once
-  const initialLoad = useRef(activeId);
+  // Opening a chat from a link or a search result (?c=chat&m=message): switch to it without stopping
+  // anything running, load it from the database when this tab doesn't have it yet, and scroll to the
+  // message. Search results for the chat that's already open use the event (the address may not change).
+  const [focus, setFocus] = useState<{ itemId: string; n: number } | null>(null);
+  const handledLink = useRef<string | null>(null);
+  const conversationsRef = useRef(conversations);
   useEffect(() => {
-    if (initialLoad.current) loadIfNeeded(initialLoad.current);
-    initialLoad.current = null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- run once on mount
-  }, []);
+    conversationsRef.current = conversations;
+  });
 
-  // A new ?c= link while Ask Baba is already open (search, the bell, a link elsewhere): switch to it,
-  // without stopping anything running. Its row comes from the page's fresh list when this tab lacked it.
-  // Read from the address bar (not the page prop), which also follows the chat picked here, so a
-  // later link back to an earlier chat is still a change.
-  const urlId = useSearchParams().get("c") ?? undefined;
-  const [linkedId, setLinkedId] = useState(urlId);
-  if (urlId !== linkedId) {
-    setLinkedId(urlId);
-    const row = urlId ? initialConversations.find((c) => c.id === urlId) : undefined;
-    if (row) {
-      setConversations((list) => (list.some((c) => c.id === row.id) ? list : [row, ...list]));
-      setActiveId(row.id);
-      setConversationsSheetOpen(false);
+  async function openChatAt(id: string, itemId?: string) {
+    handledLink.current = `${id}|${itemId ?? ""}`;
+    let row = conversationsRef.current.find((c) => c.id === id) ?? initialConversations.find((c) => c.id === id);
+    if (!row) row = (await loadConversation(id).catch(() => null)) ?? undefined;
+    if (!row) {
+      showToast("That chat couldn't be found. It may have been deleted.");
+      return;
     }
+    const found = row;
+    setConversations((list) => (list.some((c) => c.id === id) ? list : [found, ...list]));
+    setActiveId(id);
+    setConversationsSheetOpen(false);
+    loadIfNeeded(id, found);
+    showChatInAddress(id, itemId);
+    if (itemId) setFocus((f) => ({ itemId, n: (f?.n ?? 0) + 1 }));
   }
-  const loadedLink = useRef(initialActiveId); // the first link is loaded by the effect above
+
+  const searchParams = useSearchParams();
+  const urlId = searchParams.get("c") ?? undefined;
+  const urlItem = searchParams.get("m") ?? undefined;
   useEffect(() => {
-    if (!linkedId || linkedId === loadedLink.current) return;
-    loadedLink.current = linkedId;
-    loadIfNeeded(linkedId);
+    if (!urlId || handledLink.current === `${urlId}|${urlItem ?? ""}`) return;
+    void openChatAt(urlId, urlItem);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the link changes
-  }, [linkedId]);
+  }, [urlId, urlItem]);
+
+  const openChatRef = useRef(openChatAt);
+  useEffect(() => {
+    openChatRef.current = openChatAt;
+  });
+  useEffect(() => {
+    function onOpen(event: Event) {
+      event.preventDefault(); // tells the sender this page handled it
+      const { conversationId, itemId } = (event as CustomEvent<OpenChatDetail>).detail;
+      void openChatRef.current(conversationId, itemId);
+    }
+    window.addEventListener(OPEN_CHAT_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_CHAT_EVENT, onOpen);
+  }, []);
 
   function startNewChat() {
     setActiveId(null);
@@ -843,6 +873,8 @@ export function AskBaba({
           <>
             <MessageList
               key={active.id}
+              focusItemId={focus?.itemId}
+              focusKey={focus?.n}
               items={active.items}
               working={working}
               runStartedAt={working ? runStarts.get(active.id) : undefined}
@@ -890,6 +922,8 @@ export function AskBaba({
           </div>
         </aside>
       )}
+
+      {toast}
 
       {/* Small-screen sheets */}
       <Sheet open={conversationsSheetOpen} onClose={() => setConversationsSheetOpen(false)} side="left" title="Conversations">

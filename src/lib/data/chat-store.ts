@@ -58,16 +58,38 @@ export async function deleteConversation(conversationId: string) {
   if (error || !data?.length) throw new Error("Couldn't delete the conversation.");
 }
 
+const CONVERSATION_COLUMNS = "id, title, updated_at, claude_session_id, cost_cents, cap_cents, paused, created_by";
+
 /** The workspace's most recent conversations (same as the server's first load). */
 export async function listRecentConversations(workspaceId: string, limit = 50): Promise<Conversation[]> {
   const { data, error } = await getSupabaseBrowser()
     .from("conversations")
-    .select("id, title, updated_at, claude_session_id, cost_cents, cap_cents, paused, created_by")
+    .select(CONVERSATION_COLUMNS)
     .eq("workspace_id", workspaceId)
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  return data.map((row) => ({
+  return data.map(toConversation);
+}
+
+/** One conversation (without its messages), e.g. an older one a search result points to. Null when it's gone. */
+export async function loadConversation(id: string): Promise<Conversation | null> {
+  const { data, error } = await getSupabaseBrowser().from("conversations").select(CONVERSATION_COLUMNS).eq("id", id).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data ? toConversation(data) : null;
+}
+
+function toConversation(row: {
+  id: string;
+  title: string;
+  updated_at: string;
+  claude_session_id: string | null;
+  cost_cents: number;
+  cap_cents: number | null;
+  paused: boolean;
+  created_by: string | null;
+}): Conversation {
+  return {
     id: row.id,
     title: row.title,
     updatedAt: row.updated_at,
@@ -78,5 +100,5 @@ export async function listRecentConversations(workspaceId: string, limit = 50): 
     tools: [],
     items: [],
     loaded: false,
-  }));
+  };
 }

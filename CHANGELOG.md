@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-07
+- Fix: clicking a search result (the top search bar or "Search all chats") now opens that chat, scrolls to the exact message and highlights it. Before, a result in the chat already open did nothing, and older chats sometimes didn't open. A task result goes to the message that asked for it.
 - **New:** crop your profile photo (round preview) and the workspace logo before saving: drag to move, slider or mouse wheel to zoom.
 - **New:** every email has the same Baba design, including the sign-up, password-reset, email-change and security emails Supabase sends (`npm run auth-emails -- --upload`, see the deployment guide, step C5). Emails now show a proper preview line in the inbox.
 - Fix: after visiting Ask Baba, other pages (Dashboard and the rest) were cut off at the bottom and wouldn't scroll until you refreshed. Next.js keeps pages you've left loaded in the background, and the hidden Ask Baba page kept its "fit the screen" rule on.

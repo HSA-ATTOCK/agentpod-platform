@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { LocalTime } from "@/components/ui/local-time";
-import { routes } from "@/config/routes";
+import { openChat } from "@/lib/chat/open-chat";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "@/types/chat";
@@ -35,7 +35,7 @@ type ConversationListProps = {
   workspaceId?: string;
 };
 
-type SearchHit = { id: string; title: string; updatedAt: string; snippet?: string };
+type SearchHit = { id: string; title: string; updatedAt: string; snippet?: string; itemId?: string };
 
 /** A short piece of the text around the first match. */
 function snippetAround(text: string, query: string) {
@@ -53,7 +53,7 @@ async function searchAll(workspaceId: string, query: string): Promise<SearchHit[
     supabase.from("conversations").select("id, title, updated_at").eq("workspace_id", workspaceId).ilike("title", pattern).order("updated_at", { ascending: false }).limit(30),
     supabase
       .from("conversation_items")
-      .select("conversation_id, data->>text, conversations!inner(title, updated_at)")
+      .select("conversation_id, client_id, data->>text, conversations!inner(title, updated_at)")
       .eq("workspace_id", workspaceId)
       .in("type", ["user", "markdown", "text"])
       .ilike("data->>text", pattern)
@@ -63,7 +63,7 @@ async function searchAll(workspaceId: string, query: string): Promise<SearchHit[
   if (byTitle.error && byText.error) throw new Error("search failed");
   const hits = new Map<string, SearchHit>();
   for (const c of byTitle.data ?? []) hits.set(c.id, { id: c.id, title: c.title, updatedAt: c.updated_at });
-  for (const row of (byText.data ?? []) as unknown as { conversation_id: string; text: string | null; conversations: { title: string; updated_at: string } }[]) {
+  for (const row of (byText.data ?? []) as unknown as { conversation_id: string; client_id: string; text: string | null; conversations: { title: string; updated_at: string } }[]) {
     const existing = hits.get(row.conversation_id);
     if (existing?.snippet) continue;
     hits.set(row.conversation_id, {
@@ -71,6 +71,7 @@ async function searchAll(workspaceId: string, query: string): Promise<SearchHit[
       title: existing?.title ?? row.conversations.title,
       updatedAt: existing?.updatedAt ?? row.conversations.updated_at,
       snippet: row.text ? snippetAround(row.text, query) : undefined,
+      itemId: row.client_id,
     });
   }
   return [...hits.values()].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, 40);
@@ -100,10 +101,10 @@ export function ConversationList({ conversations, activeId, onSelect, onNewChat,
   const searching = Boolean(workspaceId) && trimmed.length >= 2;
   const current = searching && results?.query === trimmed ? results : null;
 
-  function open(id: string) {
-    if (conversations.some((c) => c.id === id)) onSelect(id);
-    // Older conversations aren't in the list yet: open them through the address
-    else router.push(`${routes.ask}?c=${id}`);
+  /** A search result: open the chat (loading it if it's older than the list) at the matching message. */
+  function open(id: string, itemId?: string) {
+    if (!itemId && conversations.some((c) => c.id === id)) onSelect(id);
+    else openChat(router.push, id, itemId);
   }
 
   const filtered = conversations
@@ -150,7 +151,7 @@ export function ConversationList({ conversations, activeId, onSelect, onNewChat,
               <li key={hit.id}>
                 <button
                   type="button"
-                  onClick={() => open(hit.id)}
+                  onClick={() => open(hit.id, hit.itemId)}
                   aria-current={hit.id === activeId ? "page" : undefined}
                   className={cn(
                     "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",

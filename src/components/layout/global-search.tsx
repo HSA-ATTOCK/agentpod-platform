@@ -4,10 +4,18 @@ import { FileText, MessageSquare, MessageSquareText, Repeat, Search, type Lucide
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { routes } from "@/config/routes";
+import { chatHref, openChat } from "@/lib/chat/open-chat";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 
-type Result = { id: string; kind: "Conversation" | "Message" | "Task" | "File" | "Workflow"; label: string; href: string };
+type Result = {
+  id: string;
+  kind: "Conversation" | "Message" | "Task" | "File" | "Workflow";
+  label: string;
+  href: string;
+  /** Results inside a chat open it (and scroll to the message) instead of following href. */
+  chat?: { conversationId: string; itemId?: string; request?: string };
+};
 
 const icons: Record<Result["kind"], LucideIcon> = {
   Conversation: MessageSquare,
@@ -41,7 +49,7 @@ async function search(workspaceId: string, text: string): Promise<Result[]> {
     // Words inside chat messages (yours and Baba's replies)
     supabase
       .from("conversation_items")
-      .select("id, conversation_id, data")
+      .select("id, client_id, conversation_id, data")
       .eq("workspace_id", workspaceId)
       .in("type", ["user", "markdown", "text"])
       .ilike("data->>text", pattern)
@@ -50,14 +58,21 @@ async function search(workspaceId: string, text: string): Promise<Result[]> {
   ]);
   const seenConversations = new Set((conversations.data ?? []).map((c) => c.id));
   return [
-    ...(conversations.data ?? []).map((c) => ({ id: `c-${c.id}`, kind: "Conversation" as const, label: c.title, href: `${routes.ask}?c=${c.id}` })),
+    ...(conversations.data ?? []).map((c) => ({
+      id: `c-${c.id}`,
+      kind: "Conversation" as const,
+      label: c.title,
+      href: chatHref(c.id),
+      chat: { conversationId: c.id },
+    })),
     ...(tasks.data ?? [])
       .filter((t) => !t.conversation_id || !seenConversations.has(t.conversation_id))
       .map((t) => ({
         id: `t-${t.id}`,
         kind: "Task" as const,
         label: t.request,
-        href: t.conversation_id ? `${routes.ask}?c=${t.conversation_id}` : routes.activity,
+        href: t.conversation_id ? chatHref(t.conversation_id) : routes.activity,
+        chat: t.conversation_id ? { conversationId: t.conversation_id, request: t.request } : undefined,
       })),
     ...(messages.data ?? [])
       .filter((m) => !seenConversations.has(m.conversation_id))
@@ -65,7 +80,8 @@ async function search(workspaceId: string, text: string): Promise<Result[]> {
         id: `m-${m.id}`,
         kind: "Message" as const,
         label: snippet(String((m.data as { text?: string } | null)?.text ?? ""), text),
-        href: `${routes.ask}?c=${m.conversation_id}`,
+        href: chatHref(m.conversation_id, m.client_id),
+        chat: { conversationId: m.conversation_id, itemId: m.client_id },
       })),
     ...(files.data ?? []).map((f) => ({ id: `f-${f.id}`, kind: "File" as const, label: f.name, href: routes.projects })),
     ...(workflows.data ?? []).map((w) => ({ id: `w-${w.id}`, kind: "Workflow" as const, label: w.name, href: routes.workflows })),
@@ -116,12 +132,27 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
 
   const shown = query.trim().length >= 2 ? results : null;
 
-  function go(result: Result) {
+  async function go(result: Result) {
     setOpen(false);
     setQuery("");
     setResults(null);
     inputRef.current?.blur();
-    router.push(result.href);
+    if (!result.chat) return router.push(result.href);
+    let { itemId } = result.chat;
+    const { conversationId, request } = result.chat;
+    // A task: go to the message that asked for it
+    if (!itemId && request) {
+      const { data } = await getSupabaseBrowser()
+        .from("conversation_items")
+        .select("client_id")
+        .eq("conversation_id", conversationId)
+        .eq("type", "user")
+        .eq("data->>text", request)
+        .order("position", { ascending: false })
+        .limit(1);
+      itemId = data?.[0]?.client_id;
+    }
+    openChat(router.push, conversationId, itemId);
   }
 
   return (
@@ -156,7 +187,7 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
             setHighlight((h) => (h - 1 + shown.length) % shown.length);
           } else if (e.key === "Enter") {
             e.preventDefault();
-            go(shown[highlight]);
+            void go(shown[highlight]);
           } else if (e.key === "Escape") {
             setOpen(false);
           }
@@ -187,7 +218,7 @@ export function GlobalSearch({ workspaceId }: { workspaceId: string }) {
                   aria-selected={i === highlight}
                   onMouseDown={(e) => {
                     e.preventDefault();
-                    go(result);
+                    void go(result);
                   }}
                   onMouseEnter={() => setHighlight(i)}
                   className={cn(
