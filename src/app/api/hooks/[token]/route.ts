@@ -1,5 +1,5 @@
 import { after } from "next/server";
-import { bodyTooLarge } from "@/lib/rate-limit";
+import { bodyTooLarge, rateLimited } from "@/lib/rate-limit";
 import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
 
 /**
@@ -10,18 +10,14 @@ import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
 const MAX_BODY = 20_000;
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = 30;
-const hits = new Map<string, number[]>();
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  // Simple per-link rate limit (per server instance)
-  const now = Date.now();
-  const recent = (hits.get(token) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= MAX_PER_WINDOW) return Response.json({ error: "Too many runs from this webhook. Try again later." }, { status: 429 });
-  // Count it straight away, before any await, so parallel requests can't all slip through
-  recent.push(now);
-  hits.set(token, recent);
-  if (hits.size > 5000) for (const [k, v] of hits) if (!v.some((t) => now - t < WINDOW_MS)) hits.delete(k);
+  // Per-link rate limit (per server instance; counted before any await, so parallel requests can't all slip through)
+  if (token.length > 200) return Response.json({ error: "Unknown or disabled webhook." }, { status: 404 });
+  if (rateLimited(`hook:${token}`, MAX_PER_WINDOW, WINDOW_MS)) {
+    return Response.json({ error: "Too many runs from this webhook. Try again later." }, { status: 429 });
+  }
   if (bodyTooLarge(request, MAX_BODY)) return Response.json({ error: "Body too large (max 20 KB)." }, { status: 413 });
 
   const raw = await request.text().catch(() => "");

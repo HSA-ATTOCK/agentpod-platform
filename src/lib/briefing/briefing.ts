@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "@/lib/data/all-rows";
 import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
 import { briefingEmail } from "@/lib/email/templates";
@@ -258,10 +259,24 @@ export async function sendBriefing(userId: string, workspaceId: string) {
 export async function runDueBriefings() {
   if (!isAdminConfigured()) return { sent: 0 };
   const db = getSupabaseAdmin();
-  const { data: rows } = await db.from("daily_briefings").select("user_id, workspace_id, send_hour, last_sent_on").eq("enabled", true).limit(2000);
-  if (!rows?.length) return { sent: 0 };
-  const { data: profiles } = await db.from("profiles").select("id, timezone").in("id", [...new Set(rows.map((r) => r.user_id))]);
-  const zones = new Map((profiles ?? []).map((p) => [p.id, safeTimeZone(p.timezone)]));
+  // Every switched-on briefing (one request returns at most 1,000 rows)
+  const rows = await allRows((from, to) =>
+    db
+      .from("daily_briefings")
+      .select("user_id, workspace_id, send_hour, last_sent_on")
+      .eq("enabled", true)
+      .order("user_id")
+      .order("workspace_id")
+      .range(from, to),
+  );
+  if (!rows.length) return { sent: 0 };
+  // Time zones, a few hundred people per request (long id lists don't fit in one address)
+  const ids = [...new Set(rows.map((r) => r.user_id))];
+  const zones = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: profiles } = await db.from("profiles").select("id, timezone").in("id", ids.slice(i, i + 200));
+    for (const p of profiles ?? []) zones.set(p.id, safeTimeZone(p.timezone));
+  }
   let sent = 0;
   for (const row of rows) {
     const local = localNow(zones.get(row.user_id) ?? "UTC");

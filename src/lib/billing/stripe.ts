@@ -14,7 +14,16 @@ export function isStripeConfigured() {
   return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
 }
 
-export class BillingError extends Error {}
+export class BillingError extends Error {
+  constructor(
+    message: string,
+    /** Stripe's HTTP status and error code, when the error came from Stripe. */
+    readonly status?: number,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 
 /** Encodes nested params the way Stripe expects (a[b]=c, items[0][price]=…). */
 export function formEncode(params: Record<string, unknown>, prefix = ""): string[] {
@@ -43,8 +52,8 @@ async function stripe<T>(method: "GET" | "POST", path: string, params: Record<st
     },
     body: method === "POST" ? body : undefined,
   });
-  const data = (await res.json()) as T & { error?: { message?: string } };
-  if (!res.ok) throw new BillingError(data.error?.message ?? `Stripe error (${res.status}).`);
+  const data = (await res.json().catch(() => ({}))) as T & { error?: { message?: string; code?: string } };
+  if (!res.ok) throw new BillingError(data.error?.message ?? `Stripe error (${res.status}).`, res.status, data.error?.code);
   return data;
 }
 
@@ -62,7 +71,9 @@ async function customerFor(workspaceId: string, workspaceName: string, email: st
     { name: workspaceName, email, metadata: { workspace_id: workspaceId } },
     `customer-${workspaceId}`,
   );
-  await db.from("workspace_billing").upsert({ workspace_id: workspaceId, stripe_customer_id: customer.id, updated_at: new Date().toISOString() });
+  const { error } = await db.from("workspace_billing").upsert({ workspace_id: workspaceId, stripe_customer_id: customer.id, updated_at: new Date().toISOString() });
+  // Without this record the next checkout would make a second Stripe customer
+  if (error) throw new BillingError("Couldn't start the payment. Please try again.");
   return customer.id;
 }
 
@@ -168,7 +179,7 @@ async function applySubscription(sub: Subscription, deleted = false) {
   const active = !deleted && ["active", "trialing", "past_due"].includes(sub.status);
   const periodEnd = sub.current_period_end ?? sub.items.data[0]?.current_period_end;
 
-  await db.from("workspace_billing").upsert({
+  const { error: billingError } = await db.from("workspace_billing").upsert({
     workspace_id: workspaceId,
     stripe_customer_id: sub.customer,
     stripe_subscription_id: sub.id,
@@ -178,11 +189,14 @@ async function applySubscription(sub: Subscription, deleted = false) {
     cancel_at_period_end: sub.cancel_at_period_end,
     updated_at: new Date().toISOString(),
   });
+  // Throwing leaves the event unrecorded, so Stripe sends it again
+  if (billingError) throw new Error(`Couldn't save the subscription: ${billingError.message}`);
   // The plan sets the workspace's limits (the admin's overrides stay as they are)
-  await db.from("workspace_limits").upsert(
+  const { error: limitsError } = await db.from("workspace_limits").upsert(
     { workspace_id: workspaceId, plan_id: active ? (plan?.id ?? null) : null, updated_at: new Date().toISOString() },
     { onConflict: "workspace_id" },
   );
+  if (limitsError) throw new Error(`Couldn't update the workspace's limits: ${limitsError.message}`);
   await audit({ actorEmail: "stripe", workspaceId, action: active ? "billing.subscription_active" : "billing.subscription_ended", targetType: "workspace", targetId: workspaceId, details: { status: sub.status, plan: plan?.name ?? null } });
 }
 
@@ -207,8 +221,12 @@ export async function handleStripeEvent(event: { id: string; type: string; data:
     try {
       return { sub: await stripe<Subscription>("GET", `/subscriptions/${id}`), deleted: false };
     } catch (error) {
-      // A deleted subscription can't be fetched any more: use the event's copy, marked as ended
-      if (error instanceof BillingError) return { sub: object as unknown as Subscription, deleted: true };
+      // A deleted subscription can't be fetched any more: use the event's copy, marked as ended.
+      // Anything else (Stripe down, bad key, rate limit) is rethrown so Stripe retries the event,
+      // instead of wrongly ending a paying workspace's plan.
+      if (error instanceof BillingError && (error.status === 404 || error.code === "resource_missing")) {
+        return { sub: object as unknown as Subscription, deleted: true };
+      }
       throw error;
     }
   };

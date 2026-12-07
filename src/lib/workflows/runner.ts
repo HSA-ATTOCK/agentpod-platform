@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "@/lib/data/all-rows";
 import {
   conversationCapCents,
   monthlyLimitReached,
@@ -59,19 +60,27 @@ export async function runDueWorkflows(nowMs = Date.now()) {
   if (!schedulerReady()) return result();
 
   const admin = getSupabaseAdmin();
-  const { data, error } = await admin
-    .from("workflows")
-    .select(
-      "id, workspace_id, created_by, name, instruction, steps, frequency, day_of_week, time_of_day, cap_usd, last_run_slot, created_at, workspaces (id, name, slug, timezone, task_cap_usd, monthly_limit_usd, logo_url)",
-    )
-    .eq("enabled", true)
-    .neq("frequency", "manual");
-  if (error) {
-    console.error("[workflows] couldn't load workflows:", error.message);
+  // Every scheduled workflow, a page at a time (one request returns at most 1,000)
+  let data: DueWorkflow[];
+  try {
+    data = await allRows<DueWorkflow>(
+      (from, to) =>
+        admin
+          .from("workflows")
+          .select(
+            "id, workspace_id, created_by, name, instruction, steps, frequency, day_of_week, time_of_day, cap_usd, last_run_slot, created_at, workspaces (id, name, slug, timezone, task_cap_usd, monthly_limit_usd, logo_url)",
+          )
+          .eq("enabled", true)
+          .neq("frequency", "manual")
+          .order("id")
+          .range(from, to) as unknown as PromiseLike<{ data: DueWorkflow[] | null; error: unknown }>,
+    );
+  } catch (error) {
+    console.error("[workflows] couldn't load workflows:", error instanceof Error ? error.message : error);
     return result();
   }
 
-  for (const wf of data as DueWorkflow[]) {
+  for (const wf of data) {
     summary.checked++;
     if (!wf.workspaces) continue;
     const slot = lastSlot(

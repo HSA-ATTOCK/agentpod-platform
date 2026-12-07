@@ -1,6 +1,7 @@
 import { getAppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { allRows } from "@/lib/data/all-rows";
+import { rateLimited, tooManyRequests } from "@/lib/rate-limit";
 
 /**
  * GET /api/account/export — downloads your data as JSON (PRD §18.3, GDPR-style export):
@@ -10,6 +11,9 @@ import { allRows } from "@/lib/data/all-rows";
 export async function GET() {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  // A full export reads everything in the workspace: a few per person is plenty
+  const wait = rateLimited(`export:${ctx.user.id}`, 3, 10 * 60_000);
+  if (wait) return tooManyRequests(wait);
   const ws = ctx.workspace.id;
   const db = ctx.supabase;
   // Every row, not just the first 1,000 (Supabase's limit per request): lists are read a page at a time

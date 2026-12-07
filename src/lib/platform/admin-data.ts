@@ -1,4 +1,5 @@
 import "server-only";
+import { allRows } from "@/lib/data/all-rows";
 import { isEmailConfigured } from "@/lib/email/mailer";
 import { isGoogleConfigured } from "@/lib/integrations/google/oauth";
 import type { AccountStatus } from "./account";
@@ -7,6 +8,23 @@ import type { AdminContext } from "./admin";
 /** Read-only queries for the admin dashboard. All take an AdminContext (secret-key client). */
 
 const DAY = 86_400_000;
+
+/** Reads every row (Supabase returns at most 1,000 per request, which made busy totals come out too low). */
+function every<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>) {
+  return allRows(page).then((data) => ({ data }));
+}
+
+/** Every sign-in account (the auth API returns them a page at a time). */
+async function allAuthUsers(ctx: AdminContext) {
+  const users = [];
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await ctx.db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) break;
+    users.push(...data.users);
+    if (data.users.length < 1000) break;
+  }
+  return users;
+}
 
 export type AdminUser = {
   id: string;
@@ -26,17 +44,18 @@ export type AdminUser = {
 
 /** Every account with status, workspaces and 30-day usage. */
 export async function listAdminUsers(ctx: AdminContext, status?: AccountStatus): Promise<AdminUser[]> {
-  let accountsQuery = ctx.db.from("platform_accounts").select("user_id, status, is_admin, status_reason, created_at, reviewed_at").order("created_at", { ascending: false }).limit(1000);
-  if (status) accountsQuery = accountsQuery.eq("status", status);
   const since = new Date(Date.now() - 30 * DAY).toISOString();
   const [{ data: accounts }, { data: profiles }, { data: members }, { data: tasks }, authUsers] = await Promise.all([
-    accountsQuery,
-    ctx.db.from("profiles").select("id, email, full_name").limit(5000),
-    ctx.db.from("workspace_members").select("user_id, role, workspaces (id, name)").limit(10000),
-    ctx.db.from("tasks").select("created_by, cost_cents").gte("started_at", since).limit(20000),
-    ctx.db.auth.admin.listUsers({ perPage: 1000 }),
+    every((from, to) => {
+      const q = ctx.db.from("platform_accounts").select("user_id, status, is_admin, status_reason, created_at, reviewed_at");
+      return (status ? q.eq("status", status) : q).order("created_at", { ascending: false }).order("user_id").range(from, to);
+    }),
+    every((from, to) => ctx.db.from("profiles").select("id, email, full_name").order("id").range(from, to)),
+    every((from, to) => ctx.db.from("workspace_members").select("user_id, role, workspaces (id, name)").order("workspace_id").order("user_id").range(from, to)),
+    every((from, to) => ctx.db.from("tasks").select("created_by, cost_cents").gte("started_at", since).order("id").range(from, to)),
+    allAuthUsers(ctx),
   ]);
-  const auth = new Map((authUsers.data?.users ?? []).map((u) => [u.id, u]));
+  const auth = new Map(authUsers.map((u) => [u.id, u]));
   const profileOf = new Map((profiles ?? []).map((p) => [p.id, p]));
   return (accounts ?? []).map((a) => {
     const p = profileOf.get(a.user_id);
@@ -81,13 +100,13 @@ export async function listAdminWorkspaces(ctx: AdminContext): Promise<AdminWorks
   monthStart.setUTCHours(0, 0, 0, 0);
   const [{ data: workspaces }, { data: members }, { data: profiles }, { data: tasks }, { data: limits }, { data: integrations }, { data: workflows }] =
     await Promise.all([
-      ctx.db.from("workspaces").select("id, name, created_at, monthly_limit_usd").order("created_at", { ascending: false }).limit(2000),
-      ctx.db.from("workspace_members").select("workspace_id, user_id, role").limit(10000),
-      ctx.db.from("profiles").select("id, email").limit(5000),
-      ctx.db.from("tasks").select("workspace_id, cost_cents").gte("started_at", monthStart.toISOString()).limit(20000),
-      ctx.db.from("workspace_limits").select("*"),
-      ctx.db.from("integrations").select("workspace_id").limit(10000),
-      ctx.db.from("workflows").select("workspace_id").limit(10000),
+      every((from, to) => ctx.db.from("workspaces").select("id, name, created_at, monthly_limit_usd").order("created_at", { ascending: false }).order("id").range(from, to)),
+      every((from, to) => ctx.db.from("workspace_members").select("workspace_id, user_id, role").order("workspace_id").order("user_id").range(from, to)),
+      every((from, to) => ctx.db.from("profiles").select("id, email").order("id").range(from, to)),
+      every((from, to) => ctx.db.from("tasks").select("workspace_id, cost_cents").gte("started_at", monthStart.toISOString()).order("id").range(from, to)),
+      every((from, to) => ctx.db.from("workspace_limits").select("*").order("workspace_id").range(from, to)),
+      every((from, to) => ctx.db.from("integrations").select("workspace_id").order("id").range(from, to)),
+      every((from, to) => ctx.db.from("workflows").select("workspace_id").order("id").range(from, to)),
     ]);
   const emailOf = new Map((profiles ?? []).map((p) => [p.id, p.email]));
   return (workspaces ?? []).map((w) => {
@@ -149,10 +168,12 @@ export async function overview(ctx: AdminContext): Promise<Overview> {
   todayStart.setUTCHours(0, 0, 0, 0);
 
   const [{ data: accounts }, { data: tasks }, { data: integrations }, { data: workflows }] = await Promise.all([
-    ctx.db.from("platform_accounts").select("status"),
-    ctx.db.from("tasks").select("status, cost_cents, started_at, agents, created_by, request, workspace_id, workflow_id").gte("started_at", since30).limit(20000),
-    ctx.db.from("integrations").select("provider"),
-    ctx.db.from("workflows").select("enabled"),
+    every((from, to) => ctx.db.from("platform_accounts").select("status").order("user_id").range(from, to)),
+    every((from, to) =>
+      ctx.db.from("tasks").select("status, cost_cents, started_at, agents, created_by, request, workspace_id, workflow_id").gte("started_at", since30).order("id").range(from, to),
+    ),
+    every((from, to) => ctx.db.from("integrations").select("provider").order("id").range(from, to)),
+    every((from, to) => ctx.db.from("workflows").select("enabled").order("id").range(from, to)),
   ]);
 
   const users = { pending_approval: 0, approved: 0, rejected: 0, suspended: 0, deactivated: 0, total: 0 };

@@ -23,35 +23,24 @@ export type PlatformLimits = {
   maxPreviews: number | null;
 };
 
-const NONE: PlatformLimits = {
-  planName: null,
-  monthlyLimitUsd: null,
-  dailyLimitUsd: null,
-  taskCapUsd: null,
-  allowedAgents: null,
-  maxWorkflows: null,
-  maxIntegrations: null,
-  maxPreviews: null,
-};
-
 const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function platformLimits(db: Db, workspaceId: string): Promise<PlatformLimits> {
   const { data: limits } = await db.from("workspace_limits").select("*").eq("workspace_id", workspaceId).maybeSingle();
-  if (!limits) {
-    // No plan or overrides yet: the platform's default limits apply (never "unlimited")
-    const { data: settings } = await db.from("platform_settings").select("default_monthly_limit_usd, default_task_cap_usd").eq("id", 1).maybeSingle();
-    return { ...NONE, monthlyLimitUsd: num(settings?.default_monthly_limit_usd), taskCapUsd: num(settings?.default_task_cap_usd) };
-  }
-  const { data: plan } = limits.plan_id
+  const { data: plan } = limits?.plan_id
     ? await db.from("subscription_plans").select("*").eq("id", limits.plan_id).maybeSingle()
     : { data: null };
+  // Without a plan (none yet, or a subscription that ended) the platform's default limits apply,
+  // field by field, so a workspace is never left "unlimited"
+  const { data: settings } = plan
+    ? { data: null }
+    : await db.from("platform_settings").select("default_monthly_limit_usd, default_task_cap_usd").eq("id", 1).maybeSingle();
   return {
     planName: plan?.name ?? null,
-    monthlyLimitUsd: num(limits.monthly_limit_usd) ?? num(plan?.monthly_limit_usd),
-    dailyLimitUsd: num(limits.daily_limit_usd) ?? num(plan?.daily_limit_usd),
-    taskCapUsd: num(plan?.task_cap_usd),
-    allowedAgents: limits.allowed_agents ?? plan?.allowed_agents ?? null,
+    monthlyLimitUsd: num(limits?.monthly_limit_usd) ?? num(plan?.monthly_limit_usd) ?? num(settings?.default_monthly_limit_usd),
+    dailyLimitUsd: num(limits?.daily_limit_usd) ?? num(plan?.daily_limit_usd),
+    taskCapUsd: num(plan?.task_cap_usd) ?? num(settings?.default_task_cap_usd),
+    allowedAgents: limits?.allowed_agents ?? plan?.allowed_agents ?? null,
     maxWorkflows: num(plan?.max_workflows),
     maxIntegrations: num(plan?.max_integrations),
     maxPreviews: num(plan?.max_previews),

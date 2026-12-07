@@ -85,13 +85,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (earlier) return done(earlier._ref || undefined);
 
   const reference = newReference();
-  await db.from("site_form_submissions").insert({
+  const { error: saveError } = await db.from("site_form_submissions").insert({
     site_id: site.id,
     workspace_id: site.workspace_id,
     form_name: formName,
     data: { ...data, _ref: reference } as unknown as Json,
     page: request.headers.get("referer")?.slice(0, 300) ?? null,
   });
+  if (saveError) {
+    console.error("[forms] couldn't save a submission:", saveError.message);
+    return thanks("Sorry, your message couldn't be sent. Please try again in a moment.", 500);
+  }
 
   // Tell the workspace's owners and admins
   // Readable: the person's details first, order items one per line, totals last
