@@ -5,8 +5,9 @@
  * In a normal browser tab it never shows.
  */
 
-// Runs before the first paint: decides whether to show the screen, and hides it once Baba has loaded
-const SCRIPT = `(function(){var d=document.documentElement;var app=false;try{app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){}if(!app)return;d.dataset.launch="show";try{if(sessionStorage.getItem("baba:launched")){d.dataset.launch="skip";return}sessionStorage.setItem("baba:launched","1")}catch(e){}var t0=Date.now();function hide(){if(d.dataset.launch==="show")d.dataset.launch="done"}function loaded(){setTimeout(hide,Math.max(0,1100-(Date.now()-t0)))}if(document.readyState==="complete")loaded();else addEventListener("load",loaded);setTimeout(hide,6000)})();`;
+// Runs before the first paint: decides whether to show the screen, and hides it once Baba has loaded.
+// While it shows (and fades), nothing underneath can take the cursor, so a tap never opens the keyboard.
+const SCRIPT = `(function(){var d=document.documentElement;var app=false;try{app=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true}catch(e){}if(!app)return;d.dataset.launch="show";try{if(sessionStorage.getItem("baba:launched")){d.dataset.launch="skip";return}sessionStorage.setItem("baba:launched","1")}catch(e){}var t0=Date.now();var busy=true;addEventListener("focusin",function(e){if(busy&&e.target&&e.target.blur)e.target.blur()},true);function hide(){if(d.dataset.launch==="show"){d.dataset.launch="done";setTimeout(function(){busy=false;var a=document.activeElement;if(a&&a!==document.body&&a.blur&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))a.blur()},500)}}function loaded(){setTimeout(hide,Math.max(0,1100-(Date.now()-t0)))}if(document.readyState==="complete")loaded();else addEventListener("load",loaded);setTimeout(hide,6000)})();`;
 
 export function LaunchScreen() {
   return (

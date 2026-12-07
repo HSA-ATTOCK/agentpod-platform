@@ -77,3 +77,33 @@ test("security headers are set", async ({ request }) => {
   expect(headers["x-frame-options"]).toBe("DENY");
   expect(headers["strict-transport-security"]).toContain("max-age=");
 });
+
+test("taps on the opening screen don't reach the sign-in boxes (no keyboard popping up)", async ({ page }) => {
+  // Pretend Baba was opened from the Home Screen, so the opening screen shows
+  await page.addInitScript(() => {
+    const real = window.matchMedia.bind(window);
+    window.matchMedia = (query: string) =>
+      query.includes("display-mode: standalone") ? ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList) : real(query);
+  });
+  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+  const email = page.locator("#email");
+  const tapEmail = async () => {
+    const box = await email.boundingBox();
+    if (box) await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const focusedId = () => page.evaluate(() => document.activeElement?.id ?? "");
+
+  // While it shows, and while it fades out: nothing gets the cursor
+  await expect(page.locator("html")).toHaveAttribute("data-launch", "show");
+  await tapEmail();
+  expect(await focusedId()).not.toBe("email");
+  await expect(page.locator("html")).toHaveAttribute("data-launch", "done", { timeout: 8000 });
+  await tapEmail();
+  expect(await focusedId()).not.toBe("email");
+
+  // Once it has gone, the sign-in boxes work normally
+  await expect(page.locator("#launch-screen")).toBeHidden();
+  await page.waitForTimeout(600);
+  await tapEmail();
+  expect(await focusedId()).toBe("email");
+});

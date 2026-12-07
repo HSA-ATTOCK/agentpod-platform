@@ -167,6 +167,10 @@ summary {
   position: fixed;
   inset: 0;
   z-index: 9999;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   display: none;
   flex-direction: column;
   align-items: center;
@@ -179,10 +183,11 @@ html[data-launch="show"] #launch-screen,
 html[data-launch="done"] #launch-screen {
   display: flex;
 }
+/* Keeps catching taps while it fades (visibility switches off only at the end), so a tap on the
+   opening screen can't land on the sign-in boxes underneath and open the keyboard */
 html[data-launch="done"] #launch-screen {
   opacity: 0;
   visibility: hidden;
-  pointer-events: none;
   transition:
     opacity 0.45s ease,
     visibility 0s linear 0.45s;
