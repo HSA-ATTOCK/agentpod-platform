@@ -7,6 +7,7 @@ import { getClaude } from "@/lib/baba/server";
 import type { AppContext } from "@/lib/data/context";
 import { privateAddress } from "@/lib/integrations/databases";
 import { rateLimitedShared } from "@/lib/rate-limit";
+import { chromiumPath, renderPage } from "./render";
 import {
   absoluteUrl,
   allowedByRobots,
@@ -41,7 +42,14 @@ const LIMITS = {
   timeMs: 150_000,
   requestMs: 20_000,
   parallel: 4,
+  /** Pages opened in the real browser when their HTML is nearly empty or the site refuses plain reads */
+  rendered: 12,
+  /** Time kept back for pictures and documents after rendering */
+  renderReserveMs: 40_000,
 };
+
+/** Opens a page in a real browser (see render.ts); null when unavailable or it failed. */
+export type Renderer = (url: string, deadline: number) => Promise<Got | null>;
 
 /** Connects only to public addresses: checked for every connection, after DNS. */
 const publicOnly = new Agent({
@@ -170,6 +178,7 @@ export async function collectWebsite(
   startRaw: string,
   maxPagesIn: number | undefined,
   fetcher: (url: string, maxBytes: number, deadline: number) => Promise<Got> = get,
+  render: Renderer | null = null,
 ): Promise<Collected> {
   const input = { url: startRaw, maxPages: maxPagesIn };
   let start: URL;
@@ -181,14 +190,44 @@ export async function collectWebsite(
   const maxPages = Math.min(Math.max(Math.trunc(input.maxPages ?? LIMITS.pages), 1), LIMITS.maxPages);
   const deadline = Date.now() + LIMITS.timeMs;
   const notes: string[] = [];
+  const renderDeadline = deadline - LIMITS.renderReserveMs;
+  const renderedUrls = new Set<string>();
+  let renderAttempts = 0;
+  /** Try the real browser (within the cap and time budget); only returns a usable page. */
+  const tryRender = async (url: string) => {
+    if (!render || renderAttempts >= LIMITS.rendered || Date.now() >= renderDeadline) return null;
+    renderAttempts++;
+    try {
+      const got = await render(url, renderDeadline);
+      return got && got.status < 400 ? got : null;
+    } catch {
+      return null;
+    }
+  };
+  // Sites behind bot protection often refuse plain reads but let a real browser in
+  const refused = (status: number) => status === 403 || status === 429 || status === 503;
 
   // The home page first (also tells us the real address after redirects)
-  let home: Got;
+  let home: Got | null = null;
+  let homeError = "no answer";
   try {
     home = await fetcher(start.toString(), LIMITS.pageBytes, deadline);
   } catch (error) {
-    return { ok: false, text: `Couldn't open ${start.toString()}: ${error instanceof Error ? error.message : "no answer"}. Check the address, or ask the user to upload the content.` };
+    homeError = error instanceof Error ? error.message : homeError;
+    // Address problems (private, bad port…) are final; network failures can be retried in the browser
+    if (/private|not allowed|only http|port|credentials/i.test(homeError)) {
+      return { ok: false, text: `Couldn't open ${start.toString()}: ${homeError}.` };
+    }
   }
+  if (!home || refused(home.status)) {
+    const viaBrowser = await tryRender(start.toString());
+    if (viaBrowser) {
+      home = viaBrowser;
+      renderedUrls.add(viaBrowser.url);
+      notes.push("The site refused a plain read, so it was opened in a real browser instead.");
+    }
+  }
+  if (!home) return { ok: false, text: `Couldn't open ${start.toString()}: ${homeError}. Check the address, or ask the user to upload the content.` };
   if (home.status >= 400) return { ok: false, text: `${start.toString()} answered with error ${home.status}. The site may be down or blocking automated visits; ask the user to upload the content instead.` };
   const origin = new URL(home.url).origin;
   const host = new URL(home.url).hostname.replace(/^www\./, "");
@@ -236,27 +275,46 @@ export async function collectWebsite(
     queued.add(url);
     queue.push(url);
   };
-  const addPage = (got: Got) => {
-    const page = extractPage(text(got.body), got.url);
+  const addPage = async (got: Got) => {
+    let page = extractPage(text(got.body), got.url);
+    // Nearly empty HTML: the page is built by JavaScript, so read it in the real browser
+    if (page.scriptHeavy && !renderedUrls.has(got.url)) {
+      const viaBrowser = await tryRender(got.url);
+      if (viaBrowser) {
+        const again = extractPage(text(viaBrowser.body), viaBrowser.url);
+        if (again.markdown.length > page.markdown.length) {
+          page = { ...again, url: got.url, scriptHeavy: again.markdown.length < 400 };
+          renderedUrls.add(got.url);
+        }
+      }
+    }
+    if (pages.length >= maxPages || pages.some((p) => p.url === page.url)) return;
     pages.push({ ...page, slug: slugFor(got.url, slugs) });
     for (const link of page.links) enqueue(link);
   };
   queued.add(home.url);
-  if (home.type.includes("html")) addPage(home);
+  if (home.type.includes("html")) await addPage(home);
   for (const url of fromSitemaps) enqueue(absoluteUrl(url, origin));
   let blocked = 0;
   while (queue.length && pages.length < maxPages && Date.now() < deadline) {
     const batch = queue.splice(0, Math.min(LIMITS.parallel, maxPages - pages.length));
     await pool(batch, LIMITS.parallel, async (url) => {
       try {
-        const got = await fetcher(url, LIMITS.pageBytes, deadline);
+        let got = await fetcher(url, LIMITS.pageBytes, deadline);
+        if (refused(got.status)) {
+          const viaBrowser = await tryRender(url);
+          if (viaBrowser) {
+            got = viaBrowser;
+            renderedUrls.add(viaBrowser.url);
+          }
+        }
         if (got.status >= 400) {
-          if (got.status === 403 || got.status === 429) blocked++;
+          if (refused(got.status)) blocked++;
           return;
         }
         if (!got.type.includes("html")) return;
         if (got.url !== url && queued.has(got.url) && pages.some((p) => p.url === got.url)) return;
-        addPage(got);
+        await addPage(got);
       } catch {
         // Skip pages that time out or are too big
       }
@@ -264,7 +322,9 @@ export async function collectWebsite(
   }
   if (queue.length && pages.length >= maxPages) notes.push(`Stopped at ${maxPages} pages; ${queue.length} more links weren't read (run again with a higher max_pages if needed).`);
   if (Date.now() >= deadline) notes.push("Stopped at the time limit; some pages or files may be missing.");
-  if (blocked) notes.push(`${blocked} pages refused automated reading (403/429).`);
+  if (blocked) notes.push(`${blocked} pages refused automated reading (403/429/503).`);
+  if (renderedUrls.size) notes.push(`${renderedUrls.size} page(s) were opened in a real browser because they build their content with JavaScript or refused a plain read.`);
+  else if (!render && pages.some((p) => p.scriptHeavy)) notes.push("No browser is installed on this server, so JavaScript-built pages were read from their raw HTML only.");
   if (disallows.length) notes.push(`robots.txt asks crawlers to skip: ${disallows.slice(0, 8).join(", ")} (respected).`);
   const scriptHeavy = pages.filter((p) => p.scriptHeavy);
   if (scriptHeavy.length) {
@@ -404,7 +464,7 @@ export async function importWebsite(
 ): Promise<ImportResult> {
   const wait = await rateLimitedShared(`site-import:${ctx.workspace.id}`, 10, 60 * 60_000);
   if (wait) return { text: `Too many website imports in the last hour. Try again in ${Math.ceil(wait / 60)} minutes.`, isError: true };
-  const collected = await collectWebsite(input.url, input.maxPages);
+  const collected = await collectWebsite(input.url, input.maxPages, get, chromiumPath() ? renderPage : null);
   if (!collected.ok) return { text: collected.text, isError: true };
   const { origin, host, files, summary, counts } = collected;
 

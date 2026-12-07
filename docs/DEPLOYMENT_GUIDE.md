@@ -159,6 +159,15 @@ Baba can be installed on phones and computers like an app (its own icon, full sc
 4. Optional: `SENTRY_DSN=` in `.env.local` (from sentry.io → project → Client Keys) to also send errors to Sentry; re-run aws-setup.sh.
 5. Optional: GitHub → repository → Settings → Secrets and variables → Actions → add `E2E_EMAIL` and `E2E_PASSWORD` for a test account (`e2e-…@baba.test`, approved, two-step verification off) to also run the signed-in browser tests.
 
+### C8. Website import (reading existing websites)
+
+Nothing to set up: deploy and run `npm run baba:setup` once. How it works, for when something looks wrong:
+
+- Baba's server reads the site (the agents' sandbox stays offline). Normal pages are downloaded directly. Pages that build their content with JavaScript, or sites that refuse automated visitors (403/429/503), are opened in a hidden Chromium browser that the Docker image installs (`apk add chromium`). Up to 12 pages per import use the browser, one at a time for the whole server; pictures, video and fonts aren't loaded in it, and every request it makes is checked so it can't reach private addresses.
+- Limits per import: 60 pages (120 if asked), 160 pictures, 20 documents, 180 MB, 2½ minutes; 10 imports an hour per workspace. The import's `README.md` lists anything skipped and why.
+- Running Baba outside Docker: install Chromium and set `CHROMIUM_PATH` (for example `/usr/bin/chromium`) to enable the browser; without it, JavaScript-built pages are read from their raw HTML and the README says so.
+- Some sites block every automated visitor even in a browser (strong bot protection or a login). Baba then says so and asks for the content to be uploaded instead.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).

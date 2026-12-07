@@ -36,6 +36,8 @@ ENV NODE_ENV=production \
     HOSTNAME=0.0.0.0
 # Runs as a non-root user with only the built files
 RUN addgroup -S baba && adduser -S baba -G baba
+# A headless browser for reading websites that build their pages with JavaScript (website import)
+RUN apk add --no-cache chromium nss freetype harfbuzz ttf-freefont ca-certificates
 COPY --from=build --chown=baba:baba /app/.next/standalone ./
 COPY --from=build --chown=baba:baba /app/.next/static ./.next/static
 COPY --from=build --chown=baba:baba /app/public ./public

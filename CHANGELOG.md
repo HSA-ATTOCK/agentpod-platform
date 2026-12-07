@@ -1,6 +1,8 @@
 # Changelog
 
 ## 2026-12-08
+- **Website import reads modern websites too.** Sites that build their pages with JavaScript (Wix, Squarespace, React apps) or that turn away automated visitors are now opened in a real (hidden) browser on Baba's server, so their text and menus come through. Up to 12 pages per import use the browser; the rest are read directly. The server image now includes Chromium (it grows by about 200 MB); just deploy as usual.
+- **Longer messages.** Chat messages can be up to 100,000 characters (was 20,000), so a full project brief can be pasted straight in.
 - **New: Baba can read existing websites.** Give Baba a website address (e.g. "redesign wmet.co.uk") and it reads the site itself: every page's text, the logo, photos and linked documents (PDF timetables, forms), plus contact details, and hands them to the designer and website builder, who reuse the real logo and photos. It runs on Baba's server (the agents' sandbox stays offline for safety), only reads public addresses, respects the site's robots.txt, and reads up to 60 pages (120 if asked). **Run `npm run baba:setup` once** so Baba learns the new tool.
 - **New: opening screen.** Tapping the Baba app icon shows a Baba launch screen (iPhone/iPad pictures for every current device) that animates and fades into the app, instead of a black screen.
 - **New: approve from the notification.** "Needs your OK" notifications have Approve and Decline buttons (Android, computers); the app icon shows how many are waiting. Answering in the app clears the notification.

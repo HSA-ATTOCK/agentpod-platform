@@ -114,3 +114,52 @@ test("page reading helpers", () => {
   const page = extractPage('<img srcset="/s.jpg 300w, /big.jpg 1200w" alt="Big"><img data-src="/lazy.jpg">', "https://a.com/");
   assert.deepEqual(page.images.map((i) => i.url), ["https://a.com/big.jpg", "https://a.com/lazy.jpg"]);
 });
+
+test("opens JavaScript-built pages in the real browser and follows the links it finds", async () => {
+  const scripts = "<script src='/a.js'></script>".repeat(8);
+  const shell = (title: string) => enc(`<html><head><title>${title}</title>${scripts}</head><body><div id="root"></div></body></html>`);
+  const built = (body: string) => enc(`<html><head><title>Spa</title></head><body><main>${body}</main></body></html>`);
+  const spa: Record<string, Uint8Array> = {
+    "https://spa.example.org/": shell("Spa"),
+    "https://spa.example.org/services": shell("Services"),
+  };
+  const browserView: Record<string, Uint8Array> = {
+    "https://spa.example.org/": built(`<h1>Bright Dental</h1><p>${"Friendly family dentist in Leeds. ".repeat(20)}</p><a href="/services">Services</a>`),
+    "https://spa.example.org/services": built(`<h1>Services</h1><p>${"Check-ups, hygiene and whitening. ".repeat(20)}</p>`),
+  };
+  const fetcher = async (url: string): Promise<Got> =>
+    spa[url] ? { url, status: 200, type: "text/html", body: spa[url] } : { url, status: 404, type: "text/html", body: enc("") };
+  const rendered: string[] = [];
+  const render = async (url: string): Promise<Got | null> => {
+    rendered.push(url);
+    return browserView[url] ? { url, status: 200, type: "text/html", body: browserView[url] } : null;
+  };
+
+  const result = await collectWebsite("spa.example.org", undefined, fetcher, render);
+  assert.ok(result.ok);
+  if (!result.ok) return;
+  assert.deepEqual(rendered.sort(), ["https://spa.example.org/", "https://spa.example.org/services"]);
+  assert.equal(result.counts.pages, 2, "the Services link only exists after JavaScript runs");
+  const files = unzipSync(zipSync(result.files));
+  assert.match(strFromU8(files["spa.example.org/pages/home.md"]), /Friendly family dentist in Leeds/);
+  assert.match(strFromU8(files["spa.example.org/README.md"]), /2 page\(s\) were opened in a real browser/);
+
+  // Without a browser it still works, and says what's missing
+  const plain = await collectWebsite("spa.example.org", undefined, fetcher, null);
+  assert.ok(plain.ok);
+  if (plain.ok) assert.match(plain.summary, /No browser is installed on this server/);
+});
+
+test("uses the real browser when a site refuses plain reads", async () => {
+  const fetcher = async (url: string): Promise<Got> => ({ url, status: 403, type: "text/html", body: enc("Access denied") });
+  const render = async (url: string): Promise<Got | null> =>
+    url === "https://guarded.example.org/" ? { url, status: 200, type: "text/html", body: enc(`<html><head><title>Guarded</title></head><body><h1>Guarded Ltd</h1><p>We make doors.</p></body></html>`) } : null;
+  const result = await collectWebsite("guarded.example.org", undefined, fetcher, render);
+  assert.ok(result.ok);
+  if (result.ok) {
+    assert.equal(result.counts.pages, 1);
+    assert.match(result.summary, /refused a plain read, so it was opened in a real browser/);
+  }
+  const without = await collectWebsite("guarded.example.org", undefined, fetcher, null);
+  assert.equal(without.ok, false);
+});

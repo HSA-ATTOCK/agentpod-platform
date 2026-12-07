@@ -16,6 +16,8 @@ import { streamTurn } from "@/lib/baba/stream-turn";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
+
+const MAX_MESSAGE_CHARS = 100_000;
 import { appOrigin } from "@/lib/email/mailer";
 import { sessionTitle } from "@/lib/baba/session-title";
 
@@ -59,7 +61,13 @@ export async function POST(request: Request) {
     (typeof body.text === "string" ? body.text.trim() : "") ||
     (attachments.length > 0 ? "Please look at the attached file(s) and tell me what's in them." : "");
   if (!text) return Response.json({ error: "Message is empty." }, { status: 400 });
-  if (text.length > 20_000) return Response.json({ error: "Message is too long." }, { status: 413 });
+  // Detailed project briefs can be long (a full website spec is ~25,000 characters)
+  if (text.length > MAX_MESSAGE_CHARS) {
+    return Response.json(
+      { error: `That message is too long (${text.length.toLocaleString("en-GB")} characters; the limit is ${MAX_MESSAGE_CHARS.toLocaleString("en-GB")}). Attach it as a .txt or .docx file instead.` },
+      { status: 413 },
+    );
+  }
 
   const conversation = await loadConversation(ctx, body.conversationId);
   if (!conversation) return notFound();
