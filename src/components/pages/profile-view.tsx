@@ -206,6 +206,7 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
             <div className="mt-2">
               <ImageUpload
                 bucket="avatars"
+                crop="circle"
                 folder={profile.id}
                 hasImage={Boolean(profile.avatarUrl)}
                 label="Upload profile photo"

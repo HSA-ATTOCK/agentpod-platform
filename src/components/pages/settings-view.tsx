@@ -399,6 +399,7 @@ export function SettingsView({
                     {canManage && (
                       <ImageUpload
                         bucket="logos"
+                        crop="square"
                         folder={settings.id}
                         hasImage={Boolean(settings.logoUrl)}
                         label="Upload workspace logo"

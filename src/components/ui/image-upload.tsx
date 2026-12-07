@@ -2,9 +2,12 @@
 
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ImageCropper } from "@/components/ui/image-cropper";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 
 const MAX_BYTES = 2 * 1024 * 1024;
+// A picture that's cropped first is shrunk to 512 × 512 before upload, so a bigger photo is fine
+const MAX_BYTES_TO_CROP = 20 * 1024 * 1024;
 const TYPES = ["image/png", "image/jpeg", "image/webp"];
 
 type ImageUploadProps = {
@@ -18,14 +21,31 @@ type ImageUploadProps = {
   onError: (message: string) => void;
   label: string;
   disabled?: boolean;
+  /** Let the person crop the picture to a square first; "circle" shows a round preview (profile photos). */
+  crop?: "circle" | "square";
 };
 
-/** "Upload / Remove" buttons for a small public image (PNG, JPG or WebP up to 2 MB). */
-export function ImageUpload({ bucket, folder, hasImage, onChange, onError, label, disabled }: ImageUploadProps) {
+/** "Upload / Remove" buttons for a small public image (PNG, JPG or WebP), with an optional crop step. */
+export function ImageUpload({ bucket, folder, hasImage, onChange, onError, label, disabled, crop }: ImageUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [toCrop, setToCrop] = useState<string | null>(null);
 
-  async function upload(file: File) {
+  function closeCropper() {
+    if (toCrop) URL.revokeObjectURL(toCrop);
+    setToCrop(null);
+  }
+
+  function choose(file: File) {
+    if (!TYPES.includes(file.type)) return onError("Choose a PNG, JPG or WebP image.");
+    if (crop) {
+      if (file.size > MAX_BYTES_TO_CROP) return onError("That image is over 20 MB. Choose a smaller one.");
+      return setToCrop(URL.createObjectURL(file));
+    }
+    void upload(file);
+  }
+
+  async function upload(file: Blob) {
     if (!TYPES.includes(file.type)) return onError("Choose a PNG, JPG or WebP image.");
     if (file.size > MAX_BYTES) return onError("That image is over 2 MB. Choose a smaller one.");
     setBusy(true);
@@ -67,7 +87,7 @@ export function ImageUpload({ bucket, folder, hasImage, onChange, onError, label
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = "";
-          if (file) void upload(file);
+          if (file) choose(file);
         }}
       />
       <Button size="sm" variant="secondary" disabled={disabled} loading={busy} loadingText="Uploading…" onClick={() => inputRef.current?.click()}>
@@ -78,7 +98,20 @@ export function ImageUpload({ bucket, folder, hasImage, onChange, onError, label
           Remove
         </Button>
       )}
-      <span className="text-xs text-subtle">PNG, JPG or WebP, up to 2 MB</span>
+      <span className="text-xs text-subtle">{crop ? "PNG, JPG or WebP. You can crop it next." : "PNG, JPG or WebP, up to 2 MB"}</span>
+      {crop && (
+        <ImageCropper
+          key={toCrop ?? "closed"}
+          src={toCrop}
+          shape={crop}
+          title={crop === "circle" ? "Crop your photo" : "Crop the picture"}
+          onCancel={closeCropper}
+          onDone={(blob) => {
+            closeCropper();
+            void upload(blob);
+          }}
+        />
+      )}
     </div>
   );
 }
