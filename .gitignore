@@ -60,3 +60,7 @@ terraform.tfvars
 /test-results/
 /playwright-report/
 /blob-report/
+
+# Local files
+/updatefromrepo.md
+*.terraform.lock.hcl
