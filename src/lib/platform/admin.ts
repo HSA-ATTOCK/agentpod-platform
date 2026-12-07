@@ -107,15 +107,43 @@ export async function sendPasswordReset(ctx: AdminContext, userId: string) {
 export async function deleteAccount(ctx: AdminContext, userId: string) {
   if (userId === ctx.user.id) throw new AdminError("You can't delete your own account here.");
   const { data: profile } = await ctx.db.from("profiles").select("email").eq("id", userId).maybeSingle();
-  // Workspaces this person owns alone go with them (the database cascades their data)
+  // Workspaces this person owns: if they're the only member, the workspace goes with them (the
+  // database cascades its data). If others are in it, the longest-standing admin (or, without one,
+  // the longest-standing member) becomes the owner, so no workspace is left without an owner.
   const { data: owned } = await ctx.db.from("workspace_members").select("workspace_id").eq("user_id", userId).eq("role", "owner");
+  const handedOver: { workspaceId: string; newOwner: string }[] = [];
+  const removed: string[] = [];
   for (const { workspace_id } of owned ?? []) {
-    const { count } = await ctx.db.from("workspace_members").select("user_id", { count: "exact", head: true }).eq("workspace_id", workspace_id);
-    if ((count ?? 0) <= 1) await ctx.db.from("workspaces").delete().eq("id", workspace_id);
+    const { data: others, error: membersError } = await ctx.db
+      .from("workspace_members")
+      .select("user_id, role, created_at")
+      .eq("workspace_id", workspace_id)
+      .neq("user_id", userId)
+      .order("created_at", { ascending: true });
+    if (membersError) throw new AdminError(membersError.message);
+    if (!others?.length) {
+      const { error: deleteError } = await ctx.db.from("workspaces").delete().eq("id", workspace_id);
+      if (deleteError) throw new AdminError(deleteError.message);
+      removed.push(workspace_id);
+      continue;
+    }
+    if (others.some((m) => m.role === "owner")) continue; // another owner is already there
+    const heir = others.find((m) => m.role === "admin") ?? others.find((m) => m.role === "member") ?? others[0];
+    const { error: promoteError } = await ctx.db.from("workspace_members").update({ role: "owner" }).eq("workspace_id", workspace_id).eq("user_id", heir.user_id);
+    if (promoteError) throw new AdminError(`Couldn't hand over a workspace before deleting: ${promoteError.message}`);
+    handedOver.push({ workspaceId: workspace_id, newOwner: heir.user_id });
+    await notifyInApp([{
+      userId: heir.user_id,
+      workspaceId: workspace_id,
+      kind: "warning",
+      title: "You're now the owner of this workspace",
+      body: "The previous owner's account was deleted by a Baba administrator, so ownership passed to you.",
+      link: routes.settings,
+    }]).catch(() => {});
   }
   const { error } = await ctx.db.auth.admin.deleteUser(userId);
   if (error) throw new AdminError(error.message);
-  await audit({ ...actor(ctx), action: "account.deleted", targetType: "user", targetId: userId, details: { email: profile?.email } });
+  await audit({ ...actor(ctx), action: "account.deleted", targetType: "user", targetId: userId, details: { email: profile?.email, handedOver, removedWorkspaces: removed } });
 }
 
 // ---------------------------------------------------------------------------

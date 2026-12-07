@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,6 +18,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
 import { formatCents } from "@/lib/format";
+import { verifyTwoFactorCode } from "@/lib/auth/client";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { isValidEmail, meetsPasswordRules } from "@/lib/validation";
 import { TIME_ZONES } from "@/config/time-zones";
@@ -54,8 +55,20 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
-  const [pw, setPw] = useState({ current: "", next: "", confirm: "" });
-  const [pwErrors, setPwErrors] = useState<{ current?: string; next?: string; confirm?: string }>({});
+  const [pw, setPw] = useState({ current: "", next: "", confirm: "", code: "" });
+  const [pwErrors, setPwErrors] = useState<{ current?: string; next?: string; confirm?: string; code?: string }>({});
+  // With two-step verification on, changing the password also needs a code from the authenticator app
+  // (checking the current password starts a fresh sign-in, which needs the second step again)
+  const [twoFactorOn, setTwoFactorOn] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.auth.mfa.listFactors().then(({ data }) => {
+      if (!cancelled) setTwoFactorOn(Boolean(data?.totp.some((f) => f.status === "verified")));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [supabase]);
   const [pwSaving, setPwSaving] = useState(false);
 
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -114,9 +127,10 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
       current: pw.current ? undefined : "Enter your current password.",
       next: meetsPasswordRules(pw.next) ? undefined : "Password must meet all the requirements.",
       confirm: pw.confirm === pw.next && pw.confirm ? undefined : "Passwords don't match.",
+      code: !twoFactorOn || /^\d{6}$/.test(pw.code.replace(/\s+/g, "")) ? undefined : "Enter the 6-digit code from your authenticator app.",
     };
     setPwErrors(next);
-    if (next.current || next.next || next.confirm) return;
+    if (next.current || next.next || next.confirm || next.code) return;
 
     setPwSaving(true);
     // Check the current password first
@@ -126,13 +140,21 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
       setPwErrors({ current: "That isn't your current password." });
       return;
     }
+    if (twoFactorOn) {
+      const verified = await verifyTwoFactorCode(pw.code);
+      if (!verified.ok) {
+        setPwSaving(false);
+        setPwErrors({ code: verified.error });
+        return;
+      }
+    }
     const { error } = await supabase.auth.updateUser({ password: pw.next });
     setPwSaving(false);
     if (error) {
       setPwErrors({ next: error.message });
       return;
     }
-    setPw({ current: "", next: "", confirm: "" });
+    setPw({ current: "", next: "", confirm: "", code: "" });
     showToast("Password updated.");
   }
 
@@ -292,6 +314,20 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
             onChange={(e) => setPw({ ...pw, confirm: e.target.value })}
             error={pwErrors.confirm}
           />
+          {twoFactorOn && (
+            <Input
+              id="pw-code"
+              label="Code from your authenticator app"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={7}
+              placeholder="123456"
+              value={pw.code}
+              onChange={(e) => setPw({ ...pw, code: e.target.value })}
+              error={pwErrors.code}
+              hint="Two-step verification is on, so a code is needed to change your password."
+            />
+          )}
           <Button type="submit" variant="secondary" loading={pwSaving} loadingText="Updating…">
             Update password
           </Button>
