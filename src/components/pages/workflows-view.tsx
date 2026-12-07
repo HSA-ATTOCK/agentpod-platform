@@ -24,6 +24,7 @@ import type { WorkflowRecord } from "@/types/app-data";
 import { WorkflowHistory, WorkflowStepsEditor } from "@/components/workflows/workflow-steps";
 import { cleanSteps, workflowPrompt, type WorkflowStep } from "@/lib/workflows/steps";
 import { RunStatusBadge } from "./run-status-badge";
+import { RunHistory } from "@/components/workflows/run-history";
 
 // Shown Monday-first; stored as 0 = Sunday … 6 = Saturday
 const DAYS = [
@@ -110,6 +111,7 @@ type WorkflowsViewProps = {
 export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canManageAll, timeZone }: WorkflowsViewProps) {
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
+  const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
   const [errors, setErrors] = useState<{ name?: string; instruction?: string; cap?: string }>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -235,6 +237,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
   function actions(wf: WorkflowRecord) {
     const list: { label: string; onSelect: () => void; danger?: boolean }[] = [];
     if (canWrite) list.push({ label: "Run now", onSelect: () => router.push(runPrompt(wf)) });
+    list.push({ label: "Run history", onSelect: () => setHistoryFor({ id: wf.id, name: wf.name }) });
     if (canChange(wf)) list.push({ label: "Edit", onSelect: () => openEdit(wf) });
     if (canChange(wf) && wf.frequency !== "manual") {
       list.push(wf.enabled ? { label: "Pause schedule", onSelect: () => void setPaused(wf, true) } : { label: "Resume schedule", onSelect: () => void setPaused(wf, false) });
@@ -368,6 +371,8 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
           </ul>
         </>
       )}
+
+      <RunHistory workflow={historyFor} onClose={() => setHistoryFor(null)} />
 
       <Sheet open={draft !== null} onClose={() => setDraft(null)} side="center" title={draft?.id ? "Edit workflow" : "New workflow"}>
         {draft && (

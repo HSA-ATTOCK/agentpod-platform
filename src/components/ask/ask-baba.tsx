@@ -799,6 +799,7 @@ export function AskBaba({
       onSelect={selectConversation}
       onNewChat={startNewChat}
       runningIds={runningIds}
+      workspaceId={workspaceId}
     />
   );
 
