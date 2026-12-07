@@ -87,12 +87,10 @@ PY
 # Phone / computer notifications need a key pair of their own. Made once here and kept in .env.local
 # (never shown); making new ones later would switch off notifications on every device.
 if [ -z "$(read_env VAPID_PUBLIC_KEY)" ] || [ -z "$(read_env VAPID_PRIVATE_KEY)" ]; then
-  if [ -d "$ROOT/node_modules/web-push" ]; then
-    (cd "$ROOT" && node -e 'const k=require("web-push").generateVAPIDKeys();process.stdout.write("\n# Phone/computer notifications (made by infrastructure/aws-setup.sh; keep them, changing them turns notifications off everywhere)\nVAPID_PUBLIC_KEY="+k.publicKey+"\nVAPID_PRIVATE_KEY="+k.privateKey+"\n")' >> "$ENV_FILE") \
-      && echo "Made the notification keys (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) and saved them in .env.local."
-  else
-    echo "Note: run 'npm install' first to turn on phone notifications (the keys are made from it)."
-  fi
+  # A P-256 key pair in the form browsers expect (same as "npx web-push generate-vapid-keys"); needs only Node
+  node -e 'const c=require("crypto").createECDH("prime256v1");c.generateKeys();const b=(x)=>x.toString("base64url");process.stdout.write("\n# Phone/computer notifications (made by infrastructure/aws-setup.sh; keep them, changing them turns notifications off everywhere)\nVAPID_PUBLIC_KEY="+b(c.getPublicKey())+"\nVAPID_PRIVATE_KEY="+b(c.getPrivateKey())+"\n")' >> "$ENV_FILE" \
+    || fail "couldn't make the notification keys (is Node installed?)"
+  echo "Made the notification keys (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) and saved them in .env.local."
 fi
 MISSING=""
 for k in $REQUIRED; do [ -n "$(read_env "$k")" ] || MISSING="$MISSING $k"; done
