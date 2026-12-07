@@ -1,10 +1,12 @@
 import { CircleCheck, CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { AdminPage } from "@/components/admin/admin-page";
+import { ErrorEmailTest } from "@/components/admin/error-email-test";
 import { AdminTable, Section, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
 import { healthChecks, listFailedTasks } from "@/lib/platform/admin-data";
+import { errorAlertsStatus } from "@/lib/monitoring/report-error";
 
 export const metadata: Metadata = { title: "System health" };
 
@@ -24,6 +26,9 @@ async function Content() {
           </div>
         ))}
       </div>
+      <Section title="Error emails" description="Every server error, browser error and failed task is emailed with the details. Send a test to check it arrives.">
+        <ErrorEmailTest status={errorAlertsStatus()} />
+      </Section>
       <Section title="Recent failed executions">
         <AdminTable head={["When", "Request", "Error"]} empty={failed.length ? undefined : "No failed tasks. 🎉"}>
           {failed.map((t) => (

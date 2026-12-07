@@ -36,6 +36,11 @@ function recipients() {
     .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
 }
 
+/** Whether error emails will go out, and to whom (shown to platform admins on System health). */
+export function errorAlertsStatus() {
+  return { on: errorAlertsOn(), emailConfigured: isEmailConfigured(), recipients: recipients(), fromSetting: Boolean(process.env.ERROR_ALERT_EMAIL) };
+}
+
 /** Plain-text error details from anything that was thrown. */
 export function describeError(error: unknown): Pick<ErrorReport, "message" | "name" | "stack" | "digest"> {
   if (error instanceof Error) {
