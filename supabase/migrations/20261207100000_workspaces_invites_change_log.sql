@@ -139,3 +139,28 @@ begin
   end loop;
 end;
 $$;
+
+-- ---------------------------------------------------------------------------
+-- 4) Invites list: leave out workspaces you're already in (matched by id, not by name,
+--    so an invite to another workspace with the same name still shows)
+-- ---------------------------------------------------------------------------
+create or replace function public.my_invites()
+returns table (id uuid, workspace_name text, role public.workspace_role, invited_at timestamptz)
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select i.id, w.name, i.role, i.created_at
+  from public.workspace_invites i
+  join public.workspaces w on w.id = i.workspace_id
+  where private.mfa_ok()
+    and i.status = 'pending' and i.expires_at > now()
+    and lower(i.email) = lower((select auth.jwt() ->> 'email'))
+    and not exists (
+      select 1 from public.workspace_members m
+      where m.workspace_id = i.workspace_id and m.user_id = (select auth.uid())
+    );
+$$;
+revoke execute on function public.my_invites() from public, anon;
+grant execute on function public.my_invites() to authenticated;

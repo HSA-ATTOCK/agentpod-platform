@@ -14,8 +14,8 @@ async function AppFrame({ children }: { children: ReactNode }) {
   const { workspace, workspaces } = ctx;
   const user = { ...ctx.user, isPlatformAdmin: ctx.isPlatformAdmin };
   const settings = await getPlatformSettings(ctx.supabase);
-  // Invites to other workspaces (not the one they're in)
-  const invites = (await listMyInvites(ctx)).filter((i) => !workspaces.some((w) => w.name === i.workspaceName));
+  // Invites to other workspaces (already leaves out the ones this user is in)
+  const invites = await listMyInvites(ctx);
   const current = { id: workspace.id, name: workspace.name, role: workspace.role, logoUrl: workspace.logoUrl };
   return (
     // A page whose <main> has data-fill (Ask Baba) gets exactly the screen's height, whatever banners show above it

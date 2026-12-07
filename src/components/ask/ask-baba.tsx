@@ -1,7 +1,7 @@
 "use client";
 
 import { X } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import {
@@ -698,6 +698,16 @@ export function AskBaba({
     setActiveId(id);
     setConversationsSheetOpen(false);
     loadIfNeeded(id);
+    showChatInAddress(id);
+  }
+
+  /** Keeps ?c= in the address bar in step with the open chat (no page reload). */
+  function showChatInAddress(id: string | null) {
+    const url = new URL(window.location.href);
+    if ((url.searchParams.get("c") ?? null) === id) return;
+    if (id) url.searchParams.set("c", id);
+    else url.searchParams.delete("c");
+    window.history.replaceState(null, "", url);
   }
 
   // A ?c= link opened this conversation: fetch its messages once
@@ -710,10 +720,13 @@ export function AskBaba({
 
   // A new ?c= link while Ask Baba is already open (search, the bell, a link elsewhere): switch to it,
   // without stopping anything running. Its row comes from the page's fresh list when this tab lacked it.
-  const [linkedId, setLinkedId] = useState(initialActiveId);
-  if (initialActiveId && initialActiveId !== linkedId) {
-    setLinkedId(initialActiveId);
-    const row = initialConversations.find((c) => c.id === initialActiveId);
+  // Read from the address bar (not the page prop), which also follows the chat picked here, so a
+  // later link back to an earlier chat is still a change.
+  const urlId = useSearchParams().get("c") ?? undefined;
+  const [linkedId, setLinkedId] = useState(urlId);
+  if (urlId !== linkedId) {
+    setLinkedId(urlId);
+    const row = urlId ? initialConversations.find((c) => c.id === urlId) : undefined;
     if (row) {
       setConversations((list) => (list.some((c) => c.id === row.id) ? list : [row, ...list]));
       setActiveId(row.id);
@@ -730,6 +743,7 @@ export function AskBaba({
 
   function startNewChat() {
     setActiveId(null);
+    showChatInAddress(null);
     setDraft("");
     setConversationsSheetOpen(false);
     // Wait for the new-chat screen to render, then focus its message box

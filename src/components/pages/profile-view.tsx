@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { PasswordChecklist } from "@/components/auth/password-checklist";
 import { Alert } from "@/components/ui/alert";
 import { Avatar } from "@/components/ui/avatar";
@@ -56,6 +56,8 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
   const [formError, setFormError] = useState<string | null>(null);
 
   const [pw, setPw] = useState({ current: "", next: "", confirm: "", code: "" });
+  // The current password already checked in this attempt (see savePassword)
+  const passwordCheckedFor = useRef<string | null>(null);
   const [pwErrors, setPwErrors] = useState<{ current?: string; next?: string; confirm?: string; code?: string }>({});
   // With two-step verification on, changing the password also needs a code from the authenticator app
   // (checking the current password starts a fresh sign-in, which needs the second step again)
@@ -133,21 +135,26 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
     if (next.current || next.next || next.confirm || next.code) return;
 
     setPwSaving(true);
-    // Check the current password first
-    const { error: checkError } = await supabase.auth.signInWithPassword({ email: profile.email, password: pw.current });
-    if (checkError) {
-      setPwSaving(false);
-      setPwErrors({ current: "That isn't your current password." });
-      return;
+    // Check the current password first. Signing in again resets two-step verification for this
+    // session, so after a wrong code the password isn't checked again: only a new code is needed.
+    if (passwordCheckedFor.current !== pw.current) {
+      const { error: checkError } = await supabase.auth.signInWithPassword({ email: profile.email, password: pw.current });
+      if (checkError) {
+        setPwSaving(false);
+        setPwErrors({ current: "That isn't your current password." });
+        return;
+      }
+      passwordCheckedFor.current = pw.current;
     }
     if (twoFactorOn) {
       const verified = await verifyTwoFactorCode(pw.code);
       if (!verified.ok) {
         setPwSaving(false);
-        setPwErrors({ code: verified.error });
+        setPwErrors({ code: `${verified.error} Enter the newest code from your app and press Save again.` });
         return;
       }
     }
+    passwordCheckedFor.current = null;
     const { error } = await supabase.auth.updateUser({ password: pw.next });
     setPwSaving(false);
     if (error) {
