@@ -2,52 +2,52 @@
   "agents": {
     "research_analyst": {
       "id": "agent_011c6KRybmpxRmuNF4tNVNDq",
-      "version": 2,
+      "version": 3,
       "name": "Research Analyst"
     },
     "writer": {
       "id": "agent_01GBgtty6hxb6U4Cvb2BC9qg",
-      "version": 2,
+      "version": 3,
       "name": "Writer"
     },
     "data_analyst": {
       "id": "agent_01EFt1mNi68jAmYrFfCh4dFM",
-      "version": 2,
+      "version": 3,
       "name": "Data Analyst"
     },
     "qa_reviewer": {
       "id": "agent_01TdQFZ7gCpT6hFzdHnzLD8F",
-      "version": 6,
+      "version": 7,
       "name": "QA Reviewer"
     },
     "website_builder": {
       "id": "agent_013DdbHeNH7xDFKgiG9nZUUm",
-      "version": 8,
+      "version": 9,
       "name": "Website Builder"
     },
     "mobile_app_builder": {
       "id": "agent_015iJ2bJUamjJLjPG5eDCQZL",
-      "version": 2,
+      "version": 3,
       "name": "Mobile App Builder"
     },
     "designer": {
       "id": "agent_015PiBLWpmcQe6MZ7tM884E2",
-      "version": 2,
+      "version": 3,
       "name": "UI/UX Designer"
     },
     "marketing_seo": {
       "id": "agent_017g2tYJcv9pwPiTaU34pEA3",
-      "version": 2,
+      "version": 3,
       "name": "Marketing & SEO"
     },
     "finance_analyst": {
       "id": "agent_011jQiDYfmUxyjKk5VqnP9hM",
-      "version": 2,
+      "version": 3,
       "name": "Finance Analyst"
     },
     "baba": {
       "id": "agent_019oDYadKY7LjS8jASKfkP8G",
-      "version": 9,
+      "version": 10,
       "name": "Baba"
     }
   },
