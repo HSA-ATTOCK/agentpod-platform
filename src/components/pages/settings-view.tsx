@@ -24,7 +24,8 @@ import { formatCents } from "@/lib/format";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
-import { emailEnabled, notificationEvents, type NotificationPrefs } from "@/config/notifications";
+import { emailEnabled, notificationEvents, pushEnabled, type NotificationPrefs } from "@/config/notifications";
+import { PushSettings } from "@/components/settings/push-settings";
 import type { InviteRecord, MemberRecord, ModelInfo, WorkspaceSettings } from "@/types/app-data";
 import type { Json } from "@/types/database";
 
@@ -148,6 +149,9 @@ export function SettingsView({
   // Notifications
   const [notify, setNotify] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(notificationEvents.map(({ key }) => [key, emailEnabled(notificationPrefs, key)])),
+  );
+  const [notifyPush, setNotifyPush] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(notificationEvents.map(({ key }) => [key, pushEnabled(notificationPrefs, key)])),
   );
 
   // Daily briefing
@@ -310,7 +314,7 @@ export function SettingsView({
           .upsert({
             user_id: myId,
             workspace_id: settings.id,
-            prefs: Object.fromEntries(Object.entries(notify).map(([key, email]) => [key, { email }])) as unknown as Json,
+            prefs: Object.fromEntries(notificationEvents.map(({ key }) => [key, { email: notify[key], push: notifyPush[key] }])) as unknown as Json,
             updated_at: new Date().toISOString(),
           }),
       "Notification choices saved.",
@@ -666,18 +670,30 @@ export function SettingsView({
           )}
 
           {tab === "notifications" && (
-            <Section title="Notifications" description="Which emails Baba sends you about tasks you start. The bell at the top always shows recent activity.">
+            <Section title="Notifications" description="How Baba tells you about tasks you start: by email, and on your phone or computer. The bell at the top always shows recent activity.">
+              <PushSettings />
               {!emailConfigured && (
                 <Alert variant="info">Email sending isn&apos;t set up on the server yet, so these are saved but no emails go out.</Alert>
               )}
               <ul className="divide-y divide-border rounded-xl border border-border">
+                <li className="flex items-center justify-end gap-4 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-subtle" aria-hidden="true">
+                  <span className="w-11 text-center">Email</span>
+                  <span className="w-11 text-center">Phone</span>
+                </li>
                 {notificationEvents.map(({ key, label, description }) => (
                   <li key={key} className="flex items-center justify-between gap-4 p-3.5">
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">{label}</p>
                       <p className="text-xs text-muted">{description}</p>
                     </div>
-                    <Switch checked={notify[key]} onChange={(on) => setNotify({ ...notify, [key]: on })} label={`Email me: ${label}`} />
+                    <div className="flex shrink-0 items-center gap-4">
+                      <Switch checked={notify[key]} onChange={(on) => setNotify({ ...notify, [key]: on })} label={`Email me: ${label}`} />
+                      <Switch
+                        checked={notifyPush[key]}
+                        onChange={(on) => setNotifyPush({ ...notifyPush, [key]: on })}
+                        label={`Notify my phone and computer: ${label}`}
+                      />
+                    </div>
                   </li>
                 ))}
               </ul>

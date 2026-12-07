@@ -40,7 +40,7 @@ export function UserMessage({ item, onEdit }: { item: ItemOf<"user">; onEdit?: (
             ))}
           </ul>
         )}
-        <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{item.text}</p>
+        <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-foreground">{item.text}</p>
       </div>
     </div>
   );
@@ -264,7 +264,7 @@ export function ErrorMessage({ item }: { item: ItemOf<"error"> }) {
 
 /** A plain text reply from Baba. */
 export function TextReply({ item }: { item: ItemOf<"text"> }) {
-  return <p className="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{item.text}</p>;
+  return <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-foreground">{item.text}</p>;
 }
 
 /** "Baba is thinking…" with three bouncing dots. */

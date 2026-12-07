@@ -9,15 +9,15 @@ const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([t
 type SheetSide = "left" | "right" | "wide-right" | "bottom-on-phone" | "center";
 
 const sideClasses: Record<SheetSide, string> = {
-  left: "inset-y-0 left-0 w-full sm:w-80 border-r",
-  right: "inset-y-0 right-0 w-full sm:w-96 border-l",
-  "wide-right": "inset-y-0 right-0 w-full sm:w-[480px] border-l",
+  left: "inset-y-0 left-0 w-full sm:w-80 border-r pb-[env(safe-area-inset-bottom)]",
+  right: "inset-y-0 right-0 w-full sm:w-96 border-l pb-[env(safe-area-inset-bottom)]",
+  "wide-right": "inset-y-0 right-0 w-full sm:w-[480px] border-l pb-[env(safe-area-inset-bottom)]",
   // A centred dialog
   center:
     "left-1/2 top-1/2 max-h-[90dvh] w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-card border",
   // Bottom sheet on phones, right-side panel from the "sm" breakpoint up
   "bottom-on-phone":
-    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border-t sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-none sm:w-96 sm:rounded-none sm:border-l sm:border-t-0",
+    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-2xl border-t pb-[env(safe-area-inset-bottom)] sm:inset-x-auto sm:inset-y-0 sm:right-0 sm:max-h-none sm:w-96 sm:rounded-none sm:border-l sm:border-t-0",
 };
 
 type SheetProps = {

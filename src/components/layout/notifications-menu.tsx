@@ -157,7 +157,7 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
         )}
       </button>
       {open && (
-        <div className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-card border border-border bg-surface p-1.5 shadow-2xl">
+        <div className="absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-1.5rem)] max-sm:fixed max-sm:inset-x-3 max-sm:top-[3.75rem] max-sm:w-auto max-sm:max-w-none flex max-h-[calc(100dvh-9rem-env(safe-area-inset-bottom))] flex-col rounded-card border border-border bg-surface p-1.5 shadow-2xl">
           <div className="flex items-center justify-between gap-2 px-3 py-1">
             <p className="text-xs font-semibold text-foreground">Notifications{unread > 0 ? ` · ${unread} unread` : ""}</p>
             {unread > 0 && (
@@ -171,7 +171,7 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
           ) : notes.length === 0 ? (
             <p className="px-3 py-6 text-center text-sm text-subtle">Nothing new in the last 7 days.</p>
           ) : (
-            <ul>
+            <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
               {notes.map((note) => (
                 <li key={note.id}>
                   <Link
@@ -202,7 +202,7 @@ export function NotificationsMenu({ workspaceId, className }: { workspaceId: str
               ))}
             </ul>
           )}
-          <Link href={routes.activity} onClick={() => setOpen(false)} className="block border-t border-border px-3 py-2.5 text-center text-xs font-medium text-accent hover:underline">
+          <Link href={routes.activity} onClick={() => setOpen(false)} className="block shrink-0 border-t border-border px-3 py-2.5 text-center text-xs font-medium text-accent hover:underline">
             View all activity
           </Link>
         </div>

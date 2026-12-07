@@ -889,7 +889,7 @@ export function AskBaba({
               onEdit={(text) => setDraft(text)}
               canWrite={canWrite}
             />
-            <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8">
+            <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8 lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <div className="mx-auto max-w-3xl">{composer("normal")}</div>
             </div>
           </>

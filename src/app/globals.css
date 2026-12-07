@@ -108,3 +108,53 @@ body {
     scroll-behavior: auto;
   }
 }
+
+/*
+ * Feel like an app on phones and tablets
+ * ---------------------------------------
+ */
+html {
+  /* No grey flash when tapping, and no text-size jumps when the phone rotates */
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body {
+  /* Pulling past the end of a page doesn't drag the whole app around (or reload it on Android) */
+  overscroll-behavior-y: none;
+  /* Landscape iPhone: keep content clear of the notch */
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+/* Buttons and links react straight away (no 300 ms wait for a double-tap) */
+a,
+button,
+[role="button"],
+label,
+summary {
+  touch-action: manipulation;
+}
+
+/* Touch screens: text boxes are 16px so iPhone doesn't zoom in when you tap one */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
+
+/* Installed app: no "select text" when long-pressing buttons and menus */
+@media (display-mode: standalone) {
+  button,
+  nav a,
+  [role="tab"],
+  [role="menuitem"] {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}
+

@@ -65,7 +65,7 @@ say "5/6 Settings file"
 ENV_FILE="$ROOT/.env.local"
 [ -f "$ENV_FILE" ] || fail "can't find .env.local in $ROOT (the app's settings file)."
 REQUIRED="SUPABASE_SECRET_KEY ANTHROPIC_API_KEY BABA_AGENT_ID BABA_ENVIRONMENT_ID INTEGRATIONS_ENCRYPTION_KEY GMAIL_USER GMAIL_APP_PASSWORD"
-OPTIONAL="BABA_PROFILE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET EMAIL_FROM_NAME CONTACT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET GEMINI_API_KEY OPENAI_API_KEY VOYAGE_API_KEY ALERT_WEBHOOK_URL ERROR_ALERT_EMAIL CRON_SECRET"
+OPTIONAL="BABA_PROFILE GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET EMAIL_FROM_NAME CONTACT_EMAIL STRIPE_SECRET_KEY STRIPE_WEBHOOK_SECRET GEMINI_API_KEY OPENAI_API_KEY VOYAGE_API_KEY ALERT_WEBHOOK_URL ERROR_ALERT_EMAIL CRON_SECRET VAPID_PUBLIC_KEY VAPID_PRIVATE_KEY VAPID_SUBJECT"
 read_env() { # prints the value of $1 from .env.local (empty if missing)
   python3 - "$ENV_FILE" "$1" <<'PY'
 import sys
@@ -84,6 +84,16 @@ for line in open(path, encoding="utf-8"):
 print(val, end="")
 PY
 }
+# Phone / computer notifications need a key pair of their own. Made once here and kept in .env.local
+# (never shown); making new ones later would switch off notifications on every device.
+if [ -z "$(read_env VAPID_PUBLIC_KEY)" ] || [ -z "$(read_env VAPID_PRIVATE_KEY)" ]; then
+  if [ -d "$ROOT/node_modules/web-push" ]; then
+    (cd "$ROOT" && node -e 'const k=require("web-push").generateVAPIDKeys();process.stdout.write("\n# Phone/computer notifications (made by infrastructure/aws-setup.sh; keep them, changing them turns notifications off everywhere)\nVAPID_PUBLIC_KEY="+k.publicKey+"\nVAPID_PRIVATE_KEY="+k.privateKey+"\n")' >> "$ENV_FILE") \
+      && echo "Made the notification keys (VAPID_PUBLIC_KEY / VAPID_PRIVATE_KEY) and saved them in .env.local."
+  else
+    echo "Note: run 'npm install' first to turn on phone notifications (the keys are made from it)."
+  fi
+fi
 MISSING=""
 for k in $REQUIRED; do [ -n "$(read_env "$k")" ] || MISSING="$MISSING $k"; done
 [ -z "$MISSING" ] || fail "these are empty or missing in .env.local:$MISSING"

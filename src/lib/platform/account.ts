@@ -3,6 +3,7 @@ import { cache } from "react";
 import type { getSupabaseServer } from "@/lib/supabase/server";
 import type { Enums, Json } from "@/types/database";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import { sendPush } from "@/lib/push/push";
 
 /**
  * Platform-level account state (PRD §3.1–3.2): every user is PENDING_APPROVAL, APPROVED,
@@ -121,7 +122,7 @@ export type NewNotification = {
   link?: string;
 };
 
-/** Adds notifications to people's bell menu. Never throws. */
+/** Adds notifications to people's bell menu, and sends them to their phones. Never throws. */
 export async function notifyInApp(notes: NewNotification[]) {
   if (notes.length === 0 || !isAdminConfigured()) return;
   const { error } = await getSupabaseAdmin()
@@ -137,6 +138,17 @@ export async function notifyInApp(notes: NewNotification[]) {
       })),
     );
   if (error) console.error("[notifications]", error.message);
+  // The same note on their phones and computers (where they turned notifications on)
+  await Promise.all(
+    notes.map((n) =>
+      sendPush([n.userId], {
+        title: n.title,
+        body: n.body,
+        url: n.link && /^\/[^/]/.test(n.link) ? n.link : undefined,
+        tag: `note-${n.title.slice(0, 40)}`,
+      }),
+    ),
+  );
 }
 
 /** The ids and emails of every platform administrator. */

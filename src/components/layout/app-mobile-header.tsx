@@ -50,7 +50,7 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface px-4 lg:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden">
       <Logo size="sm" href={routes.dashboard} />
 
       <div className="flex items-center gap-1">
@@ -72,7 +72,7 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
           {open && (
             <div
               id="mobile-user-menu"
-              className="absolute right-0 z-50 mt-1 max-h-[calc(100dvh-5rem)] w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised p-2 text-sm shadow-xl"
+              className="absolute right-0 z-50 mt-1 max-h-[calc(100dvh-8.5rem-env(safe-area-inset-bottom))] w-64 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised p-2 text-sm shadow-xl"
             >
               <div className="mb-1 border-b border-border px-3 py-2">
                 <p className="font-semibold text-foreground">{user.fullName}</p>

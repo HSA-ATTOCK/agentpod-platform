@@ -1,5 +1,6 @@
 import "server-only";
-import { emailEnabled, type NotificationPrefs } from "@/config/notifications";
+import { emailEnabled, pushEnabled, type NotificationPrefs } from "@/config/notifications";
+import { sendPush } from "@/lib/push/push";
 import { routes } from "@/config/routes";
 import { getAppContext, type AppContext } from "@/lib/data/context";
 import { sendEmail } from "@/lib/email/mailer";
@@ -109,19 +110,37 @@ const STATUS_FOR: Record<
  * Records a turn in the database as it streams: spend, which agents helped,
  * the files Baba created, and how the task ended (for the Activity and Projects pages).
  */
+/** What a phone notification says for each task event. */
+const PUSH_COPY: Record<TaskEmailKind, string> = {
+  task_finished: "Done",
+  task_failed: "Couldn't finish",
+  paused_at_cap: "Paused at your spending cap",
+  approval_needed: "Needs your OK",
+};
+
 /**
- * Emails the person who started the task, if their notification choices allow it
- * (Settings → Notifications).
+ * Tells the person who started the task, by email and on their phone / computer, as far as their
+ * notification choices allow (Settings → Notifications).
  */
-async function notify(ctx: AppContext, kind: TaskEmailKind, request: string, url: string, detail?: string) {
+async function notify(ctx: AppContext, kind: TaskEmailKind, request: string, url: string, conversationId: string, detail?: string) {
   const { data } = await ctx.supabase
     .from("notification_preferences")
     .select("prefs")
     .eq("user_id", ctx.user.id)
     .eq("workspace_id", ctx.workspace.id)
     .maybeSingle();
-  if (!emailEnabled((data?.prefs ?? {}) as NotificationPrefs, kind)) return;
-  await sendEmail(taskEmail({ to: ctx.user.email, kind, request, url, detail }));
+  const prefs = (data?.prefs ?? {}) as NotificationPrefs;
+  await Promise.all([
+    emailEnabled(prefs, kind) ? sendEmail(taskEmail({ to: ctx.user.email, kind, request, url, detail })) : null,
+    pushEnabled(prefs, kind)
+      ? sendPush([ctx.user.id], {
+          title: `${PUSH_COPY[kind]}: ${request.replace(/\s+/g, " ").slice(0, 80)}`,
+          body: detail ?? (kind === "task_finished" ? "Tap to see the result." : "Tap to open the chat."),
+          url: `${routes.ask}?c=${conversationId}`,
+          tag: `chat-${conversationId}`,
+        })
+      : null,
+  ]);
 }
 
 const EMAIL_FOR: Partial<Record<"succeeded" | "failed" | "paused" | "needs_approval", TaskEmailKind>> = {
@@ -196,7 +215,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
         void (async () => {
           const id = await currentTaskId();
           const { data } = id ? await supabase.from("tasks").select("request").eq("id", id).maybeSingle() : { data: null };
-          await notify(ctx, "approval_needed", data?.request ?? conversation.id, chatUrl, `Baba wants to use: ${event.toolName}`);
+          await notify(ctx, "approval_needed", data?.request ?? conversation.id, chatUrl, conversation.id, `Baba wants to use: ${event.toolName}`);
         })().catch((error) => console.error("[baba/track] approval email", error));
       }
     },
@@ -284,7 +303,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       // Email once per change of outcome (a reconnect replaying the same ending sends nothing)
       const kind = EMAIL_FOR[status];
       if (kind && chatUrl && previous && previous.status !== status) {
-        await notify(ctx, kind, previous.request, chatUrl, status === "failed" ? (lastError ?? undefined) : undefined).catch((error) =>
+        await notify(ctx, kind, previous.request, chatUrl, conversation.id, status === "failed" ? (lastError ?? undefined) : undefined).catch((error) =>
           console.error("[baba/track] email", error),
         );
       }

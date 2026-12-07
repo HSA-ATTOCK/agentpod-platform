@@ -44,7 +44,7 @@ const components: Components = {
 /** Renders Baba's Markdown reply safely (raw HTML in the text is not rendered). */
 export function MarkdownReply({ text }: { text: string }) {
   return (
-    <div className="min-w-0 space-y-3">
+    <div className="min-w-0 space-y-3 wrap-anywhere">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>
