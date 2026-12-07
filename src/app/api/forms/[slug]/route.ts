@@ -3,7 +3,7 @@ import { sendEmail } from "@/lib/email/mailer";
 import { formSubmissionEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { notifyInApp } from "@/lib/platform/account";
-import { bodyTooLarge, clientIp, rateLimited } from "@/lib/rate-limit";
+import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
 import { previewUrl } from "@/lib/sites/sites";
 import { formatSubmission, newReference, sameSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
@@ -29,7 +29,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (!/^[a-z0-9]{16,40}$/.test(slug) || !isAdminConfigured()) return thanks("This form isn't available.", 404);
   if (bodyTooLarge(request, 64_000)) return thanks("That message is too large.", 413);
   const ip = clientIp(request);
-  if (rateLimited(`form:${slug}:${ip}`, 5, 10 * 60_000) || rateLimited(`form:${slug}`, 200, 60 * 60_000)) {
+  if ((await rateLimitedShared(`form:${slug}:${ip}`, 5, 10 * 60_000)) || (await rateLimitedShared(`form:${slug}`, 200, 60 * 60_000))) {
     return thanks("Too many messages were sent. Please try again later.", 429);
   }
 

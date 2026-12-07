@@ -1,32 +1,9 @@
-import { clientIp } from "@/lib/rate-limit";
+import { clientIp, rateLimitedShared } from "@/lib/rate-limit";
 import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
 import { contactEmail } from "@/lib/email/templates";
 import { isValidEmail } from "@/lib/validation";
 
 const LIMITS = { name: 100, email: 254, company: 120, messageMin: 10, messageMax: 5000 };
-
-// Simple per-server rate limit: 5 messages per IP every 10 minutes.
-const WINDOW_MS = 10 * 60 * 1000;
-const MAX_PER_WINDOW = 5;
-const recent = new Map<string, number[]>();
-
-function rateLimited(ip: string, now = Date.now()) {
-  const hits = (recent.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (hits.length >= MAX_PER_WINDOW) {
-    recent.set(ip, hits);
-    return true;
-  }
-  hits.push(now);
-  recent.set(ip, hits);
-  // Keep the map from growing without end
-  if (recent.size > 5000) {
-    for (const [key, times] of recent) {
-      if (times.every((t) => now - t >= WINDOW_MS)) recent.delete(key);
-    }
-  }
-  return false;
-}
-
 
 /** One line of text: trims and collapses whitespace (no line breaks in names or email subjects). */
 const singleLine = (value: unknown) => (typeof value === "string" ? value.replace(/\s+/g, " ").trim() : "");
@@ -45,7 +22,8 @@ export async function POST(request: Request) {
   // Bots fill in every field; people never see this one. Pretend it worked.
   if (typeof body.website === "string" && body.website.trim() !== "") return Response.json({ ok: true });
 
-  if (rateLimited(clientIp(request))) {
+  // 5 messages per visitor every 10 minutes (shared by every server)
+  if (await rateLimitedShared(`contact:${clientIp(request)}`, 5, 10 * 60_000)) {
     return error("You've sent several messages in a short time. Please wait a few minutes and try again.", 429);
   }
 

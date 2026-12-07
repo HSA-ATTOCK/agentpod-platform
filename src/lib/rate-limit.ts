@@ -1,9 +1,12 @@
 import "server-only";
+import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
- * A simple sliding-window rate limit kept in this server's memory (per instance).
- * Enough to stop runaway loops and abuse on one server; use a shared store (e.g. Redis)
- * when running several instances.
+ * Rate limits.
+ * - rateLimitedShared: counted in the database, so the limit holds across every Baba server.
+ *   Use it for anything that matters (sign-ups, forms, invites, exports, Baba requests).
+ * - rateLimited: a sliding window kept in this server's memory (per instance), for hot paths
+ *   and as the fallback when the database can't be reached.
  */
 const store = globalThis as unknown as { __babaRateLimits?: Map<string, number[]> };
 const hits = (store.__babaRateLimits ??= new Map());
@@ -29,6 +32,44 @@ export function rateLimited(key: string, max: number, windowMs: number): number 
   hits.set(key, recent);
   if (hits.size > MAX_KEYS) prune(now, windowMs);
   return null;
+}
+
+/** What rateLimitedShared needs from the database (the admin client; a stand-in in tests). */
+export type RateLimitDb = {
+  rpc: (fn: "rate_limit_hit", args: { p_key: string; p_max: number; p_window_seconds: number }) => PromiseLike<{ data: number | null; error: { message: string } | null }>;
+};
+
+/** How long to wait for the database before counting in memory instead. */
+const SHARED_TIMEOUT_MS = 1_500;
+let warned = 0;
+
+/**
+ * Like rateLimited, but counted in the database so every server shares the count.
+ * If the database is slow or down it falls back to this server's memory: people are never
+ * blocked because the limiter itself has a problem.
+ */
+export async function rateLimitedShared(key: string, max: number, windowMs: number, db?: RateLimitDb): Promise<number | null> {
+  const client = db ?? (isAdminConfigured() ? (getSupabaseAdmin() as unknown as RateLimitDb) : null);
+  if (!client) return rateLimited(key, max, windowMs);
+  const seconds = Math.min(Math.max(Math.ceil(windowMs / 1000), 1), 604_800);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error("timed out")), SHARED_TIMEOUT_MS);
+    });
+    const { data, error } = await Promise.race([client.rpc("rate_limit_hit", { p_key: key.slice(0, 300), p_max: max, p_window_seconds: seconds }), timeout]);
+    if (error || typeof data !== "number") throw new Error(error?.message ?? "no answer");
+    return data > 0 ? data : null;
+  } catch (error) {
+    // At most one warning a minute (the migration may not have been run yet)
+    if (Date.now() - warned > 60_000) {
+      warned = Date.now();
+      console.warn("[rate-limit] shared limit unavailable, counting on this server only:", error instanceof Error ? error.message : error);
+    }
+    return rateLimited(key, max, windowMs);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 export function tooManyRequests(waitSeconds: number) {

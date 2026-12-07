@@ -165,7 +165,8 @@ resource "aws_ecs_task_definition" "app" {
       { name = "BABA_ALLOW_PUBLIC", value = "true" },
       { name = "AWS_REGION", value = var.region },
       # Proxies in front of the app that add to X-Forwarded-For (CloudFront + load balancer, or just
-      # the load balancer with a domain): the app reads the visitor's real address from that position
+      # the load balancer with a domain): the app reads the visitor's real address from that position.
+      # Trustworthy because the load balancer only accepts CloudFront when there's no domain.
       { name = "TRUSTED_PROXY_HOPS", value = local.has_domain ? "1" : "2" },
     ], local.sites_env)
     secrets = [for k in local.secret_keys : { name = k, valueFrom = "${aws_secretsmanager_secret.app.arn}:${k}::" }]
@@ -180,20 +181,35 @@ resource "aws_ecs_task_definition" "app" {
   }])
 }
 
+# CloudFront's own addresses (kept up to date by AWS)
+data "aws_ec2_managed_prefix_list" "cloudfront" {
+  name = "com.amazonaws.global.cloudfront.origin-facing"
+}
+
+# With a domain, visitors reach the load balancer directly (HTTPS, and HTTP that redirects).
+# Without one, only CloudFront may reach it: nobody can skip CloudFront (and its protections)
+# by finding the load balancer's own address.
 resource "aws_security_group" "alb" {
   name   = "baba-${var.environment}-alb"
   vpc_id = data.aws_vpc.default.id
-  ingress {
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+  dynamic "ingress" {
+    for_each = local.has_domain ? [443, 80] : []
+    content {
+      from_port   = ingress.value
+      to_port     = ingress.value
+      protocol    = "tcp"
+      cidr_blocks = ["0.0.0.0/0"]
+    }
   }
-  ingress {
-    from_port   = 80
-    to_port     = 80
-    protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"]
+  dynamic "ingress" {
+    for_each = local.has_domain ? [] : [80]
+    content {
+      description     = "CloudFront only"
+      from_port       = ingress.value
+      to_port         = ingress.value
+      protocol        = "tcp"
+      prefix_list_ids = [data.aws_ec2_managed_prefix_list.cloudfront.id]
+    }
   }
   egress {
     from_port   = 0
@@ -320,7 +336,7 @@ resource "aws_ecs_service" "app" {
     enable   = true
     rollback = true
   }
-  depends_on = [aws_lb_listener.https, aws_lb_listener.cloudfront]
+  depends_on = [aws_lb_listener.https, aws_lb_listener_rule.from_cloudfront]
 }
 
 resource "aws_route53_record" "app" {
@@ -339,12 +355,43 @@ resource "aws_route53_record" "app" {
 # CloudFront talks to the load balancer over plain HTTP on port 80 (inside AWS's network edge);
 # visitors always get HTTPS. Add a domain later and run the setup again to switch to the normal setup.
 
+# A secret only CloudFront knows: it adds it to every request, and the load balancer turns away
+# anything without it (a second lock on top of the CloudFront-only network rule above, since
+# other people's CloudFront distributions use the same addresses)
+resource "random_password" "origin_verify" {
+  count   = local.has_domain ? 0 : 1
+  length  = 48
+  special = false
+}
+
 resource "aws_lb_listener" "cloudfront" {
   count             = local.has_domain ? 0 : 1
   load_balancer_arn = aws_lb.app.arn
   port              = 80
   protocol          = "HTTP"
   default_action {
+    type = "fixed-response"
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "Forbidden"
+      status_code  = "403"
+    }
+  }
+  # Only switch to "turn away" once CloudFront is sending the secret (no gap where the site is down)
+  depends_on = [aws_cloudfront_distribution.app]
+}
+
+resource "aws_lb_listener_rule" "from_cloudfront" {
+  count        = local.has_domain ? 0 : 1
+  listener_arn = aws_lb_listener.cloudfront[0].arn
+  priority     = 1
+  condition {
+    http_header {
+      http_header_name = "X-Origin-Verify"
+      values           = [random_password.origin_verify[0].result]
+    }
+  }
+  action {
     type             = "forward"
     target_group_arn = aws_lb_target_group.app.arn
   }
@@ -360,6 +407,10 @@ resource "aws_cloudfront_distribution" "app" {
   origin {
     domain_name = aws_lb.app.dns_name
     origin_id   = "app-lb"
+    custom_header {
+      name  = "X-Origin-Verify"
+      value = random_password.origin_verify[0].result
+    }
     custom_origin_config {
       http_port                = 80
       https_port               = 443

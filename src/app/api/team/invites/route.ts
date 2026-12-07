@@ -2,7 +2,7 @@ import { routes } from "@/config/routes";
 import { canManage, getAppContext } from "@/lib/data/context";
 import { appOrigin, sendEmail } from "@/lib/email/mailer";
 import { inviteEmail } from "@/lib/email/templates";
-import { rateLimited, tooManyRequests } from "@/lib/rate-limit";
+import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { isValidEmail } from "@/lib/validation";
 
 const ROLES = ["admin", "member", "viewer"] as const;
@@ -25,7 +25,7 @@ export async function POST(request: Request) {
   }
 
   // Invites send emails: a limit per person stops a runaway script or spam
-  const wait = rateLimited(`invites:${ctx.user.id}`, 20, 60 * 60_000);
+  const wait = await rateLimitedShared(`invites:${ctx.user.id}`, 20, 60 * 60_000);
   if (wait) return tooManyRequests(wait);
 
   const body = (await request.json().catch(() => ({}))) as { email?: unknown; role?: unknown; resendId?: unknown };

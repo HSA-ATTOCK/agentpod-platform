@@ -5,6 +5,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "~> 5.80"
     }
+    random = {
+      source  = "hashicorp/random"
+      version = "~> 3.6"
+    }
   }
   # State lives in an S3 bucket you create once (see docs/DEPLOYMENT_GUIDE.md, C1), so it
   # isn't lost with a Codespace or laptop. Pass the bucket when initialising:

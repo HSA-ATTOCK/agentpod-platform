@@ -20,6 +20,7 @@ mock_provider "aws" {
   mock_data "aws_caller_identity" { defaults = { account_id = "123456789012" } }
   mock_data "aws_subnets" { defaults = { ids = ["subnet-1", "subnet-2", "subnet-3"] } }
   mock_data "aws_subnet" { defaults = { availability_zone_id = "use1-az1" } }
+  mock_data "aws_ec2_managed_prefix_list" { defaults = { id = "pl-3b927c52" } }
 }
 mock_provider "aws" {
   alias = "us_east_1"
@@ -72,6 +73,18 @@ run "no_domain" {
     condition     = !strcontains(aws_ecs_task_definition.app.container_definitions, "SITES_PUBLIC_DOMAIN")
     error_message = "live websites must be off"
   }
+  assert {
+    condition     = length([for r in aws_security_group.alb.ingress : r if length(r.cidr_blocks) > 0]) == 0 && length(aws_security_group.alb.ingress) == 1
+    error_message = "without a domain only CloudFront may reach the load balancer"
+  }
+  assert {
+    condition     = aws_lb_listener.cloudfront[0].default_action[0].type == "fixed-response" && aws_lb_listener_rule.from_cloudfront[0].action[0].type == "forward"
+    error_message = "requests without CloudFront's secret header must be turned away"
+  }
+  assert {
+    condition     = one(aws_cloudfront_distribution.app[0].origin).custom_header == toset([{ name = "X-Origin-Verify", value = random_password.origin_verify[0].result }])
+    error_message = "CloudFront must send the secret header"
+  }
 }
 run "with_domain" {
   command = apply
@@ -99,5 +112,9 @@ run "with_domain" {
   assert {
     condition     = strcontains(aws_ecs_task_definition.app.container_definitions, "SITES_PUBLIC_DOMAIN")
     error_message = "sites and DNS expected"
+  }
+  assert {
+    condition     = length(aws_security_group.alb.ingress) == 2 && length(aws_lb_listener_rule.from_cloudfront) == 0
+    error_message = "with a domain, visitors reach the load balancer directly on 443 and 80"
   }
 }

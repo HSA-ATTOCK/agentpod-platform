@@ -1,6 +1,6 @@
 import { sendBriefing } from "@/lib/briefing/briefing";
 import { getAppContext } from "@/lib/data/context";
-import { rateLimited, tooManyRequests } from "@/lib/rate-limit";
+import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
@@ -30,7 +30,7 @@ export async function POST(request: Request) {
   }
 
   if (body.action === "send_now") {
-    const wait = rateLimited(`briefing:${ctx.user.id}`, 3, 10 * 60_000);
+    const wait = await rateLimitedShared(`briefing:${ctx.user.id}`, 3, 10 * 60_000);
     if (wait) return tooManyRequests(wait);
     const result = await sendBriefing(ctx.user.id, ctx.workspace.id);
     return Response.json(result);
