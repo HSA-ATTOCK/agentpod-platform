@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, CircleAlert, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { uploadForBaba } from "@/lib/baba/client";
 import { cn } from "@/lib/utils";
 import type { ChatAttachment } from "@/types/chat";
@@ -26,6 +26,8 @@ type ComposerProps = {
   size?: "normal" | "large";
   /** Lets the parent focus the text box (e.g. after picking a suggestion). */
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
+  /** Lets the parent attach files (e.g. ones shared into Baba from another app). */
+  addFilesRef?: RefObject<((files: File[]) => void) | null>;
 };
 
 // Most files Baba can take in one message
@@ -40,6 +42,7 @@ export function Composer({
   working,
   size = "normal",
   textareaRef,
+  addFilesRef,
 }: ComposerProps) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -71,7 +74,15 @@ export function Composer({
     }
   }
 
-  function handleFiles(files: FileList | null) {
+  useEffect(() => {
+    if (!addFilesRef) return;
+    addFilesRef.current = handleFiles;
+    return () => {
+      if (addFilesRef.current === handleFiles) addFilesRef.current = null;
+    };
+  });
+
+  function handleFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = MAX_FILES - attachments.length;
     const picked = Array.from(files).slice(0, Math.max(0, room));

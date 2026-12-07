@@ -1,3 +1,4 @@
+import { CachedChatTitles } from "@/components/ask/cached-chat-titles";
 import { FillScreen } from "@/components/layout/fill-screen";
 
 /** Grey placeholder blocks shown while an app page loads. */
@@ -26,10 +27,17 @@ export function AskSkeleton() {
     >
       <FillScreen />
       <div className="hidden w-72 shrink-0 space-y-3 border-r border-border bg-surface p-4 lg:block">
-        <div className="h-10 rounded-control bg-surface-raised" />
-        <div className="h-10 rounded-control bg-surface-raised" />
-        <div className="h-14 rounded-control bg-surface-raised" />
-        <div className="h-14 rounded-control bg-surface-raised" />
+        {/* The chats this device showed last time, when it has them (instant reopening) */}
+        <CachedChatTitles
+          fallback={
+            <>
+              <div className="h-10 rounded-control bg-surface-raised" />
+              <div className="h-10 rounded-control bg-surface-raised" />
+              <div className="h-14 rounded-control bg-surface-raised" />
+              <div className="h-14 rounded-control bg-surface-raised" />
+            </>
+          }
+        />
       </div>
       <div className="flex flex-1 items-end justify-center p-6">
         <div className="h-24 w-full max-w-3xl rounded-card bg-surface-raised" />

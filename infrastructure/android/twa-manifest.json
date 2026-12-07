@@ -1,0 +1,50 @@
+{
+  "packageId": "com.baba.app",
+  "host": "YOUR-APP-ADDRESS.example.com",
+  "name": "Baba",
+  "launcherName": "Baba",
+  "display": "standalone",
+  "orientation": "default",
+  "themeColor": "#0a0a0b",
+  "themeColorDark": "#0a0a0b",
+  "navigationColor": "#0a0a0b",
+  "navigationColorDark": "#0a0a0b",
+  "navigationDividerColor": "#0a0a0b",
+  "navigationDividerColorDark": "#0a0a0b",
+  "backgroundColor": "#0a0a0b",
+  "enableNotifications": true,
+  "startUrl": "/ask",
+  "iconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/icon-512.png",
+  "maskableIconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/maskable-512.png",
+  "monochromeIconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/badge-96.png",
+  "splashScreenFadeOutDuration": 300,
+  "signingKey": { "path": "./android.keystore", "alias": "baba" },
+  "appVersionName": "1.0.0",
+  "appVersionCode": 1,
+  "shortcuts": [
+    { "name": "New chat", "shortName": "New chat", "url": "/ask", "chosenIconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/icon-192.png" },
+    { "name": "Approvals", "shortName": "Approvals", "url": "/approvals", "chosenIconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/icon-192.png" },
+    { "name": "Activity", "shortName": "Activity", "url": "/activity", "chosenIconUrl": "https://YOUR-APP-ADDRESS.example.com/icons/icon-192.png" }
+  ],
+  "generatorApp": "bubblewrap-cli",
+  "webManifestUrl": "https://YOUR-APP-ADDRESS.example.com/manifest.webmanifest",
+  "fallbackType": "customtabs",
+  "features": {},
+  "alphaDependencies": { "enabled": false },
+  "enableSiteSettingsShortcut": true,
+  "isChromeOSOnly": false,
+  "isMetaQuest": false,
+  "fullScopeUrl": "https://YOUR-APP-ADDRESS.example.com/",
+  "minSdkVersion": 21,
+  "shareTarget": {
+    "action": "/share-target",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url",
+      "files": [{ "name": "files", "accept": ["image/*", "application/pdf", "text/plain", "text/csv", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] }]
+    }
+  }
+}

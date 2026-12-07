@@ -26,7 +26,9 @@ import {
   saveConversationItems,
 } from "@/lib/data/chat-store";
 import { taskOutcome } from "@/lib/baba/transcript";
+import { forgetChat, readChatItems, saveChatItems, saveChatList } from "@/lib/chat/device-cache";
 import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
+import { readShare } from "@/lib/chat/shared-into-baba";
 import { useToast } from "@/components/ui/toast";
 import { taskTimes } from "@/lib/task-time";
 import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
@@ -126,6 +128,8 @@ export function AskBaba({
   }
   // Conversations with a task in progress (each keeps running in the background when you switch)
   const [runningIds, setRunningIds] = useState<ReadonlySet<string>>(new Set());
+  /** This device's copy of a chat's messages, shown while the real ones load (see lib/chat/device-cache). */
+  const [previews, setPreviews] = useState<ReadonlyMap<string, ChatItem[]>>(new Map());
 
   const [taskPanelOpen, setTaskPanelOpen] = useState(true); // wide screens
   const [taskSheetOpen, setTaskSheetOpen] = useState(false); // small screens
@@ -141,6 +145,9 @@ export function AskBaba({
   const active = conversations.find((c) => c.id === activeId) ?? null;
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
+  // While a chat's messages load, this device's copy of them (read-only until the real ones arrive)
+  const preview = active && !active.loaded ? previews.get(active.id) : undefined;
+  const shownItems = active ? (preview ? [...preview, ...active.items] : active.items) : [];
 
   function markRunning(id: string, running: boolean) {
     setRunningIds((prev) => {
@@ -257,6 +264,19 @@ export function AskBaba({
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
   }, [conversations, workspaceId, canWrite, canManage, userId]);
+
+  // ---- This device's copy, so Ask Baba opens instantly next time (lib/chat/device-cache) ----
+  useEffect(() => {
+    const timer = setTimeout(() => saveChatList(userId, workspaceId, conversations), 1000);
+    return () => clearTimeout(timer);
+  }, [conversations, userId, workspaceId]);
+  const activeToKeep = active?.loaded && !active.isSample ? active : null;
+  useEffect(() => {
+    if (!activeToKeep) return;
+    const { id, items } = activeToKeep;
+    const timer = setTimeout(() => void saveChatItems(userId, workspaceId, id, items), 1000);
+    return () => clearTimeout(timer);
+  }, [activeToKeep, userId, workspaceId]);
 
   /** Marks items as already saved (they just came from the database). */
   function rememberSaved(items: ChatItem[]) {
@@ -719,11 +739,24 @@ export function AskBaba({
     const conversation = conversationsRef.current.find((c) => c.id === id) ?? known;
     if (conversation && !conversation.loaded && !loadingIds.current.has(id)) {
       loadingIds.current.add(id);
+      // Show this device's copy straight away, if there is one, while the real messages load
+      if (!conversation.isSample) {
+        void readChatItems(userId, workspaceId, id).then((cached) => {
+          if (!cached || conversationsRef.current.find((c) => c.id === id)?.loaded) return;
+          setPreviews((prev) => new Map(prev).set(id, cached));
+        });
+      }
       loadConversationItems(id)
         .finally(() => loadingIds.current.delete(id))
         .then((items) => {
           rememberSaved(items);
           updateConversation(id, (c) => ({ ...c, items: [...items, ...c.items], loaded: true }));
+          setPreviews((prev) => {
+            if (!prev.has(id)) return prev;
+            const next = new Map(prev);
+            next.delete(id);
+            return next;
+          });
           // It was still working when we last saw it (you switched page or reloaded):
           // catch up on what happened since, and keep following it live
           // Only the latest message's own progress block (not an earlier task's)
@@ -739,6 +772,12 @@ export function AskBaba({
           }
         })
         .catch((error) => {
+          setPreviews((prev) => {
+            if (!prev.has(id)) return prev;
+            const next = new Map(prev);
+            next.delete(id);
+            return next;
+          });
           updateConversation(id, (c) => ({
             ...c,
             items: [{ id: `load-error-${id}`, type: "error", text: error instanceof Error ? error.message : String(error) }],
@@ -803,6 +842,41 @@ export function AskBaba({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only when the link changes
   }, [urlId, urlItem]);
 
+  // Shared into Baba from another app (Android: Share → Baba, see public/sw.js): a new chat with
+  // the text and files ready to send
+  const shareId = searchParams.get("share") ?? undefined;
+  const handledShare = useRef<string | null>(null);
+  const addFilesRef = useRef<((files: File[]) => void) | null>(null);
+  useEffect(() => {
+    if (!shareId || handledShare.current === shareId) return;
+    handledShare.current = shareId;
+    void readShare(shareId).then((shared) => {
+      const url = new URL(window.location.href);
+      url.searchParams.delete("share");
+      window.history.replaceState(null, "", url);
+      if (!shared || (!shared.text && shared.files.length === 0)) {
+        showToast("What you shared couldn't be opened. Please share it again.");
+        return;
+      }
+      if (!canWrite) {
+        showToast("You have view-only access to this workspace, so you can't give Baba tasks.");
+        return;
+      }
+      setActiveId(null);
+      setConversationsSheetOpen(false);
+      setDraft(shared.text);
+      if (shared.files.length === 0) return;
+      // The new-chat message box appears on the next render: attach the files once it's there
+      let tries = 0;
+      const attach = () => {
+        if (addFilesRef.current && tries > 1) addFilesRef.current(shared.files);
+        else if (tries++ < 30) requestAnimationFrame(attach);
+      };
+      requestAnimationFrame(attach);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- only when a new share arrives
+  }, [shareId]);
+
   const openChatRef = useRef(openChatAt);
   useEffect(() => {
     openChatRef.current = openChatAt;
@@ -835,6 +909,7 @@ export function AskBaba({
     setConversations((prev) => prev.filter((c) => c.id !== id));
     setActiveId(null);
     if (target?.isSample) return; // examples only live in this browser
+    forgetChat(userId, workspaceId, id);
     deleteConversation(id).catch((error) => {
       console.error(error);
       setSaveError(true);
@@ -872,6 +947,7 @@ export function AskBaba({
           working={working}
           size={size}
           textareaRef={textareaRef}
+          addFilesRef={addFilesRef}
         />
       )}
       {saveError && (
@@ -921,7 +997,7 @@ export function AskBaba({
               key={active.id}
               focusItemId={focus?.itemId}
               focusKey={focus?.n}
-              items={active.items}
+              items={shownItems}
               working={working}
               runStartedAt={working ? runStarts.get(active.id) : undefined}
               onUpdateItem={updateItem}
@@ -933,7 +1009,7 @@ export function AskBaba({
               conversationId={active.id}
               onSend={(text) => void send(text, [])}
               onEdit={(text) => setDraft(text)}
-              canWrite={canWrite}
+              canWrite={canWrite && !preview}
             />
             <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8 lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               <div className="mx-auto max-w-3xl">{composer("normal")}</div>

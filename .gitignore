@@ -51,3 +51,12 @@ next-env.d.ts
 *.tfstate
 *.tfstate.*
 terraform.tfvars
+
+# Android app signing key (never commit it)
+*.keystore
+*.jks
+
+# Browser tests
+/test-results/
+/playwright-report/
+/blob-report/
