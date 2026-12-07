@@ -33,6 +33,9 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push("page scrolls sideways (something is too wide)");
       if (document.querySelectorAll("h1").length !== 1) out.push(`${document.querySelectorAll("h1").length} h1 headings (should be 1)`);
       for (const img of document.querySelectorAll("img")) { if (!img.hasAttribute("alt")) out.push(`image without alt: ${img.src}`); if (!img.naturalWidth) out.push(`image doesn't load: ${img.src}`); }
+      for (const r of performance.getEntriesByType("resource")) if (r.initiatorType === "img" && r.encodedBodySize > 600000) out.push(`heavy image (${Math.round(r.encodedBodySize / 1024)} KB, resize it): ${r.name}`);
+      for (const f of document.querySelectorAll("iframe")) out.push(`embedded frame (Baba's hosting blocks it; use a link instead): ${f.src || "(no src)"}`);
+      for (const form of document.querySelectorAll("form")) if (form.method === "post" && !/__BABA_FORM_ENDPOINT__/.test(form.getAttribute("action") || "")) out.push(`form not sent through Baba (action="${form.getAttribute("action") || ""}")`);
       const text = document.body.innerText.replace(/Website preview made with Baba.*/s, "");
       const unfinished = text.match(/\[[^\]]{3,60}\]|[^\n]{0,30}\b(placeholder|coming soon|lorem ipsum|to be (added|supplied|confirmed)|TBC|TODO)\b[^\n]{0,20}/gi);
       if (unfinished) out.push("visible unfinished text: " + [...new Set(unfinished.map((t) => t.trim()))].slice(0, 4).join(" | "));

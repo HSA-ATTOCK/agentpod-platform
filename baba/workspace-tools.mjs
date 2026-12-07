@@ -26,7 +26,7 @@ export const workspaceTools = [
   tool("list_custom_agents", "List the custom agents this business created (their own specialists), with what each is for."),
   tool(
     "run_custom_agent",
-    "Give one task to one of the business's custom agents and get its reply (and any files it made). It runs in its own workspace with its own cost limit and can't see this conversation, so include everything it needs: context, data, constraints and the exact output wanted.",
+    "Give one task to one of the business's custom agents and get its reply (and any files it made). It runs in its own workspace with its own cost limit (and stops after 20 minutes) and can't see this conversation, so include everything it needs: context, data, constraints and the exact output wanted.",
     { agent: { type: "string", description: "The custom agent's name (from list_custom_agents)." }, task: { type: "string" } },
     ["agent", "task"],
   ),
@@ -50,7 +50,7 @@ export const workspaceTools = [
   ),
   tool(
     "site_publish_preview",
-    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top. Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. Returns the preview URL and site_id.",
+    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top (static files only, max 400 files and 25 MB; a source zip or an app package can't be published). Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. Returns the preview URL and site_id.",
     {
       zip_file_name: { type: "string", description: "e.g. acme-site.zip" },
       site_name: { type: "string", description: "Human name for the site, e.g. Acme Dental." },
@@ -61,7 +61,7 @@ export const workspaceTools = [
   ),
   tool(
     "website_import",
-    "Read an existing public website the user gave you (e.g. to redesign, rebuild, audit or learn about their business): its pages as Markdown, its logo, photos and linked documents (PDF timetables, forms). Runs on Baba's server, which can reach the internet (your sandbox can't), and puts everything in one zip in /mnt/session/uploads/site-import/ with a README listing pages, logo candidates, pictures, documents and contact details. Use it whenever the user names a website to work from, before saying you can't access it. Follows the site's own links and sitemap, respects robots.txt.",
+    "Read an existing public website the user gave you (e.g. to redesign, rebuild, audit or learn about their business): its pages as Markdown, its logo, photos and linked documents (PDF timetables, forms). Runs on Baba's server, which can reach the internet (your sandbox can't), and puts everything in one zip in /mnt/session/uploads/site-import/ with a README listing pages, logo candidates, pictures, documents and contact details. Use it whenever the user names a website to work from, before saying you can't access it. Follows the site's own links and sitemap, respects robots.txt, and takes up to about 3 minutes; the result says how to unpack the zip into /tmp/baba-work/site-import/<host>/. One import per site per conversation is enough: reuse the folder.",
     {
       url: { type: "string", description: "The site's address, e.g. https://example.co.uk/ (the home page or any page of the site)." },
       max_pages: { type: "integer", description: "Most pages to read (default 60, max 120)." },
@@ -115,7 +115,7 @@ save it with memory_save. Never save guesses. For questions about the company's 
 products, search the knowledge base with knowledge_search first and say which document an answer came from.
 
 WEBSITES: build with the specialists (see How you work), then call site_publish_preview with the <name>-site.zip
-name (never the -source.zip) and share the link. If it reports a problem with the zip, send the exact message to the
+name (never the -source.zip or -app-source.zip) and share the link. If it reports a problem with the zip, send the exact message to the
 Website Builder to fix, then publish again. Previews are hosted on AWS, temporary (30 days after the last update)
 and private to people with the link.
 CHANGES TO A WEBSITE in this conversation: change the SAME website, never start a new one. Ask the Website Builder

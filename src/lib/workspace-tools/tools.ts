@@ -106,6 +106,9 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
       case "knowledge_search":
         return { text: await searchKnowledge(ctx, str(input, "query"), Number(input.limit) || 8), isError: false };
       case "site_publish_preview": {
+        if (str(input, "zip_file_name").toLowerCase().endsWith("-source.zip")) {
+          return { text: "That's the source zip. Publish the <name>-site.zip (the built out/ folder, index.html at the top) instead.", isError: true };
+        }
         const result = await publishSitePreview(ctx, scope, {
           zipName: str(input, "zip_file_name"),
           siteName: str(input, "site_name") || undefined,
@@ -133,10 +136,11 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         await restoreSiteVersion(ctx, str(input, "site_id"), Number(input.version));
         return { text: `Version ${String(input.version)} is now live on the preview link.`, isError: false };
       }
+      // `return await` so a failure lands in the catch below (a plain `return promise` would escape it)
       case "db_query":
-        return dbQuery(ctx.workspace.id, input);
+        return await dbQuery(ctx.workspace.id, input);
       case "website_import":
-        return importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
+        return await importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
       default:
         return { text: `Unknown tool "${name}".`, isError: true };
     }
