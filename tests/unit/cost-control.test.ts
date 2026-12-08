@@ -125,7 +125,7 @@ test("only deploys of one project and one domain's DNS can be trusted", () => {
     durations: ["hour", "day", "always"],
   });
   // Everything else always asks
-  for (const name of ["vercel_add_domain", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path", "gmail_send", "site_publish_production", "api_request"]) assert.equal(trustOffer(name, { domain: "wmet.co.uk" }), null);
+  for (const name of ["vercel_add_domain", "vercel_add_path", "vercel_remove_path", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path", "gmail_send", "site_publish_production", "api_request"]) assert.equal(trustOffer(name, { domain: "wmet.co.uk" }), null);
   // A domain the tool would refuse isn't trusted either
   assert.equal(trustOffer("hostinger_dns_update", { domain: "not a domain" }), null);
 });

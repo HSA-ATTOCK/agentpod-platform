@@ -8,6 +8,7 @@ import { fillPlaceholders, FORM_ENDPOINT_TOKEN, hasPlaceholders } from "@/lib/si
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
+import { mountUrl, siteMount, type SiteMount } from "./cloudflare-api";
 import { decrypt, encrypt } from "./crypto";
 import {
   createVercelApi,
@@ -21,6 +22,10 @@ import {
   runDeployment,
   VercelError,
   vercelSiteOrigins,
+  pathRewrites,
+  pathRuleClashes,
+  pathRuleName,
+  projectForDomain,
   withStaticConfig,
   type DeployFile,
   type FrameworkChoice,
@@ -53,13 +58,40 @@ export type VercelConfig = {
   teamName: string | null;
   teams: VercelTeam[];
   deployments?: DeploymentRecord[];
+  /** Websites shown under a path of another project's domain (vercel_add_path). */
+  paths?: VercelPath[];
 };
+
+/**
+ * A Baba website (siteId, on its project) shown at host + path, e.g. 6wix.com/bb. The project holds a
+ * copy of the site under path/, and the project serving the host (hostProject) has Baba's routing rules
+ * (routeIds) sending that path there. hostProject is the same project when the host is its own domain.
+ */
+export type VercelPath = { project: string; siteId: string; host: string; path: string; hostProject: { id: string; name: string }; routeIds: string[]; at: string };
 
 export type VercelConnection = { id: string; config: VercelConfig; token: string };
 
 /** Overridable in tests and for a self-hosted API proxy. */
 const apiBase = () => process.env.VERCEL_API_URL || undefined;
 export const apiFor = (conn: { token: string; config: { teamId: string | null } }): VercelApi => createVercelApi(conn.token, conn.config.teamId, { baseUrl: apiBase() });
+
+/** Changes the connection's settings as they are now (another deploy may have saved some since `conn` was read). */
+async function updateConfig(workspaceId: string, conn: VercelConnection, change: (config: VercelConfig) => VercelConfig) {
+  const fresh = (await vercelConnection(workspaceId).catch(() => null)) ?? conn;
+  const config = change(fresh.config);
+  const { error } = await getSupabaseAdmin()
+    .from("integrations")
+    .update({ config: config as unknown as Json })
+    .eq("id", fresh.id);
+  if (error) throw new Error(`Couldn't save the Vercel settings: ${error.message}`);
+  return config;
+}
+
+/** The paths of other domains a website on this project is shown at (its deploys put a copy under each). */
+async function sitePaths(workspaceId: string, project: string, siteId: string) {
+  const conn = await vercelConnection(workspaceId).catch(() => null);
+  return (conn?.config.paths ?? []).filter((p) => p.project === project && p.siteId === siteId);
+}
 
 export async function vercelConnection(workspaceId: string): Promise<VercelConnection | null> {
   const db = getSupabaseAdmin();
@@ -219,13 +251,13 @@ type Result = { text: string; isError: boolean };
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 /** Tools answered here (the two card tools, vercel_connect and vercel_request_env, are shown by custom-tools.ts). */
-export const VERCEL_TOOL_NAMES = new Set(["vercel_status", "vercel_deploy", "vercel_deployment_status", "vercel_add_domain", "vercel_check_domain"]);
-export const VERCEL_NEEDS_APPROVAL = new Set(["vercel_deploy", "vercel_add_domain"]);
+export const VERCEL_TOOL_NAMES = new Set(["vercel_status", "vercel_deploy", "vercel_deployment_status", "vercel_add_domain", "vercel_check_domain", "vercel_add_path", "vercel_remove_path"]);
+export const VERCEL_NEEDS_APPROVAL = new Set(["vercel_deploy", "vercel_add_domain", "vercel_add_path", "vercel_remove_path"]);
 /** Tools that show a secure card in the chat instead of running here. */
 export const VERCEL_CARD_TOOLS = new Set(["vercel_connect", "vercel_request_env"]);
 
 /** Approved tools that take minutes: they finish after the approval click has been answered. */
-export const VERCEL_LONG_RUNNING = new Set(["vercel_deploy"]);
+export const VERCEL_LONG_RUNNING = new Set(["vercel_deploy", "vercel_add_path"]);
 
 export const VERCEL_LABELS: Record<string, string> = {
   vercel_connect: "Asking you to connect Vercel",
@@ -235,6 +267,8 @@ export const VERCEL_LABELS: Record<string, string> = {
   vercel_deployment_status: "Checking the Vercel deployment",
   vercel_add_domain: "Adding your domain on Vercel",
   vercel_check_domain: "Checking your domain on Vercel",
+  vercel_add_path: "Showing your website under a path on Vercel",
+  vercel_remove_path: "Removing the website from that path on Vercel",
 };
 
 export function vercelApprovalSummary(name: string, input: Input) {
@@ -244,6 +278,18 @@ export function vercelApprovalSummary(name: string, input: Input) {
     return `Put ${what} on your Vercel account as project "${project}"${input.production === false ? " (test address only)" : " (live address)"}`;
   }
   if (name === "vercel_add_domain") return `Connect ${str(input, "domain")} to the Vercel project "${project}"`;
+  if (name === "vercel_add_path" || name === "vercel_remove_path") {
+    let where = `${str(input, "domain")}${str(input, "path") ? ` ${str(input, "path")}` : ""}`;
+    try {
+      where = mountUrl(siteMount(str(input, "domain"), str(input, "path") || undefined));
+    } catch {
+      // shown as given
+    }
+    if (name === "vercel_remove_path") return `Stop showing the Vercel project "${project}" at ${where} (removes Baba's routing rules; the rest of the domain isn't touched)`;
+    const parts = [`Show the website on the Vercel project "${project}" at ${where}: deploy it again with a copy for that path, and add routing rules to the project that serves the domain (the rest of the domain isn't touched)`];
+    if (input.replace_existing === true) parts.push("replace the routing rules that decide that path now");
+    return parts.join("; ");
+  }
   return name;
 }
 
@@ -275,6 +321,10 @@ export async function runVercelTool(name: string, input: Input, scope: Scope): P
         return await addDomain(api, conn, ctx, input);
       case "vercel_check_domain":
         return await checkDomain(api, input);
+      case "vercel_add_path":
+        return await addPath(api, conn, input, scope);
+      case "vercel_remove_path":
+        return await removePath(api, conn, ctx, input);
       default:
         return { text: `Unknown tool "${name}".`, isError: true };
     }
@@ -298,13 +348,16 @@ async function statusText(api: VercelApi, conn: VercelConnection) {
           .map((d) => `- ${d.project}: ${d.url} (${d.production ? "live" : "test address"}, ${d.at.slice(0, 10)}${d.siteId ? `, Baba site ${d.siteId}` : ""})`)
           .join("\n")}`
       : "",
+    conn.config.paths?.length
+      ? `Shown under paths of other domains (vercel_add_path):\n${conn.config.paths.map((p) => `- https://${p.host}${p.path}: project ${p.project}${p.hostProject.name !== p.project ? `, via routing rules on ${p.hostProject.name}` : ""}`).join("\n")}`
+      : "",
   ];
   return lines.filter(Boolean).join("\n\n");
 }
 
 /** A website Baba published as a preview: its current files with the placeholders filled in for the Vercel address. */
-async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
-  const built = await babaSiteFiles(ctx, siteId, siteUrl);
+async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string, copies: { path: string; siteUrl: string }[] = []) {
+  const built = await babaSiteFiles(ctx, siteId, siteUrl, undefined, copies);
   return { ...built, files: withStaticConfig(built.files) };
 }
 
@@ -312,8 +365,12 @@ async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
  * A website Baba published as a preview, for another host (Vercel, Cloudflare): its current version's
  * files, with the placeholders filled in for its address there (forms keep sending to Baba).
  */
-/** A Baba website's files, ready to host: its newest version, or `version` (an earlier one, to roll back). */
-export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: string, version?: number) {
+/**
+ * A Baba website's files, ready to host: its newest version, or `version` (an earlier one, to roll back).
+ * `copies`: the site again under these paths (e.g. "/bb" → files in bb/), built for that path the same
+ * way a preview is built for /p/<slug>, for showing it at another domain's path (vercel_add_path).
+ */
+export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: string, version?: number, copies: { path: string; siteUrl: string }[] = []) {
   const db = getSupabaseAdmin();
   const { data: site } = await db.from("sites").select("id, slug, name, current_version").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("That website wasn't found in this workspace. Use site_list for the right site_id (publish a preview first with site_publish_preview).");
@@ -324,12 +381,23 @@ export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: st
   for (const path of (ver.files as string[]) ?? []) {
     const { data } = await db.storage.from("sites").download(`${site.id}/v${ver.version}/${path}`);
     if (!data) throw new Error(`File ${path} is missing from version ${ver.version}. Publish the preview again, then retry.`);
-    const bytes = hasPlaceholders(path)
-      ? new TextEncoder().encode(fillPlaceholders(await data.text(), { basePath: "", formEndpoint, siteUrl }))
-      : new Uint8Array(await data.arrayBuffer());
-    files.push({ path, bytes });
+    if (!hasPlaceholders(path)) {
+      const bytes = new Uint8Array(await data.arrayBuffer());
+      files.push({ path, bytes });
+      // Vercel stores a file once however often it appears, so the copies cost no upload
+      for (const copy of copies) files.push({ path: `${copy.path.slice(1)}/${path}`, bytes });
+      continue;
+    }
+    const text = await data.text();
+    files.push({ path, bytes: new TextEncoder().encode(fillPlaceholders(text, { basePath: "", formEndpoint, siteUrl })) });
+    for (const copy of copies) {
+      if (path === "vercel.json") continue;
+      files.push({ path: `${copy.path.slice(1)}/${path}`, bytes: new TextEncoder().encode(fillPlaceholders(text, { basePath: copy.path, formEndpoint, siteUrl: copy.siteUrl })) });
+    }
   }
-  return { files, site, version: ver.version as number };
+  // A copy's file can't replace one of the site's own (a site with its own bb/ page: vercel_add_path refuses that path)
+  const seen = new Set<string>();
+  return { files: files.filter((f) => !seen.has(f.path) && seen.add(f.path)), site, version: ver.version as number, paths: (ver.files as string[]) ?? [] };
 }
 
 /** What a deploy is made from: a Baba website's current version, or an app's source zip from a chat. */
@@ -359,13 +427,21 @@ export async function prepareDeploy(api: VercelApi, ctx: AppContext, project: st
     const existing = await api.project(project);
     const aliases = existing?.targets?.production?.alias ?? [];
     const domain = aliases.find((a) => !a.endsWith(".vercel.app")) ?? aliases[0] ?? `${project}.vercel.app`;
+    // Paths of other domains it's shown at (vercel_add_path): a copy of the site under each path
+    const paths = await sitePaths(ctx.workspace.id, project, source.siteId);
     let built: Awaited<ReturnType<typeof siteFiles>>;
     try {
-      built = await siteFiles(ctx, source.siteId, `https://${domain}`);
+      built = await siteFiles(
+        ctx,
+        source.siteId,
+        `https://${domain}`,
+        paths.map((p) => ({ path: p.path, siteUrl: `https://${p.host}${p.path}` })),
+      );
     } catch (error) {
       throw new DeployInputError(error instanceof Error ? error.message : "That website couldn't be read.");
     }
     notes.push(`Website "${built.site.name}" version ${built.version}; its forms still send messages to Baba (Websites page).`);
+    if (paths.length) notes.push(`Also built for ${paths.map((p) => `${p.host}${p.path}`).join(", ")} (a copy under ${paths.map((p) => `${p.path}/`).join(", ")}).`);
     return {
       files: built.files,
       framework: "static",
@@ -373,7 +449,7 @@ export async function prepareDeploy(api: VercelApi, ctx: AppContext, project: st
       site: built.site,
       siteVersion: built.version,
       zipName: null,
-      siteAddresses: [`https://${domain}`, ...aliases.map((a) => `https://${a}`)],
+      siteAddresses: [`https://${domain}`, ...aliases.map((a) => `https://${a}`), ...paths.map((p) => `https://${p.host}`)],
     };
   }
 
@@ -534,7 +610,7 @@ async function rememberDeployment(workspaceId: string, conn: VercelConnection, i
     .eq("id", fresh.id);
 }
 
-async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scope: Scope): Promise<Result> {
+async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scope: Scope): Promise<Result & { ready?: boolean }> {
   const { ctx } = scope;
   if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can put websites on Vercel.", isError: true };
   const wait = await rateLimitedShared(`vercel-deploy:${ctx.workspace.id}`, 30, 60 * 60_000);
@@ -582,8 +658,8 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
     error: run.ready ? null : run.text,
     fileCount: prepared.files.length,
   });
-  if (!run.ready) return { text: run.text, isError: run.failed };
-  return { text: run.text, isError: false };
+  if (!run.ready) return { text: run.text, isError: run.failed, ready: false };
+  return { text: run.text, isError: false, ready: true };
 }
 
 async function deploymentStatus(api: VercelApi, id: string): Promise<Result> {
@@ -614,14 +690,7 @@ async function addDomain(api: VercelApi, conn: VercelConnection, ctx: AppContext
     } else throw error;
   }
   // A Baba website on this project: save the domain with it, so its forms send visitors back to the domain
-  const deployments = conn.config.deployments ?? [];
-  if (deployments.some((d) => d.project === project && d.siteId)) {
-    const updated = deployments.map((d) => (d.project === project && d.siteId ? { ...d, origins: [...new Set([...(d.origins ?? []), `https://${domain}`])] } : d));
-    await getSupabaseAdmin()
-      .from("integrations")
-      .update({ config: { ...conn.config, deployments: updated } as unknown as Json })
-      .eq("id", conn.id);
-  }
+  if ((conn.config.deployments ?? []).some((d) => d.project === project && d.siteId)) await addSiteOrigin(ctx.workspace.id, conn, project, `https://${domain}`);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "integration.vercel_domain_added", targetType: "vercel_project", targetId: project, details: { domain } });
   return { text: await domainAddedText(api, project, domain, added), isError: false };
 }
@@ -635,4 +704,202 @@ async function checkDomain(api: VercelApi, input: Input): Promise<Result> {
     if (verified?.verified) info = { ...info, verified: true };
   }
   return { text: await domainCheckText(api, domain, info), isError: false };
+}
+
+// ---- A website under a path of another domain (6wix.com/bb) ----
+
+/** Saves an address with a website's deploys on this project, so its forms send visitors back there. */
+async function addSiteOrigin(workspaceId: string, conn: VercelConnection, project: string, origin: string) {
+  await updateConfig(workspaceId, conn, (config) => ({
+    ...config,
+    deployments: (config.deployments ?? []).map((d) => (d.project === project && d.siteId ? { ...d, origins: [...new Set([...(d.origins ?? []), origin])] } : d)),
+  }));
+}
+
+const UNPUBLISHED = (name: string) =>
+  `Nothing was changed. The Vercel project "${name}" has routing-rule changes that aren't live yet (made in Vercel's dashboard: the project, then Routing). Baba would make those live too, so ask the user to publish or discard them there first, then try again.`;
+
+async function addPath(api: VercelApi, conn: VercelConnection, input: Input, scope: Scope): Promise<Result> {
+  const { ctx } = scope;
+  if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can change where a website is shown.", isError: true };
+  const project = projectName(str(input, "project_name"));
+  let mount: SiteMount;
+  try {
+    mount = siteMount(str(input, "domain"), str(input, "path") || undefined);
+  } catch (error) {
+    return { text: error instanceof Error ? error.message : "Give a domain and a path, like 6wix.com/bb.", isError: true };
+  }
+  const { host, path } = mount;
+  const where = `${host}${path}`;
+  const record = (conn.config.deployments ?? []).find((d) => d.project === project && d.siteId && d.production);
+  if (!record?.siteId) {
+    return {
+      text: `Baba hasn't put a website live on the Vercel project "${project}". Put it there first with vercel_deploy (its site_id and this project_name), then try again. Only Baba websites can be shown under a path: an app from a source zip would have to be built for that path itself (Next.js basePath).`,
+      isError: true,
+    };
+  }
+  const siteId = record.siteId;
+  const target = await api.project(project);
+  if (!target) return { text: `There's no Vercel project called "${project}" any more. Deploy the website again with vercel_deploy first.`, isError: true };
+  const targetHost = (target.targets?.production?.alias ?? []).find((a) => a.endsWith(".vercel.app")) ?? `${project}.vercel.app`;
+
+  // The website can't have its own page at that path (the copy would go in the same place)
+  const db = getSupabaseAdmin();
+  const { data: site } = await db.from("sites").select("id, name, current_version").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
+  if (!site) return { text: "That website isn't in this workspace any more.", isError: true };
+  const { data: ver } = await db.from("site_versions").select("files").eq("site_id", site.id).eq("version", site.current_version ?? -1).maybeSingle();
+  const folder = path.slice(1);
+  if (((ver?.files as string[] | null) ?? []).some((f) => f.startsWith(`${folder}/`) || f === `${folder}.html`)) {
+    return { text: `Nothing was changed. The website has its own page at ${path}, so it can't also be shown at ${where}. Pick another path.`, isError: true };
+  }
+
+  // The project that serves the domain
+  const hostProject = projectForDomain(await api.projects(100), host);
+  if (!hostProject) {
+    return {
+      text: `Nothing was changed. ${host} isn't the address of any project in this Vercel account${conn.config.teamName ? ` (team "${conn.config.teamName}")` : ""}, so Vercel can't send ${where} to the website. Options: if ${host}'s main website is on another Vercel account or team, connect that one instead; if the domain's DNS is on Cloudflare, use cloudflare_deploy and then cloudflare_add_path; or use a subdomain such as ${folder.split("/")[0]}.${host} with vercel_add_domain.`,
+      isError: true,
+    };
+  }
+  const sameProject = hostProject.id === target.id;
+  let existing: Awaited<ReturnType<VercelApi["projectRoutes"]>> = { routes: [], versionId: null, unpublished: false };
+  if (!sameProject) {
+    try {
+      existing = await api.projectRoutes(hostProject.id);
+    } catch (error) {
+      if (error instanceof VercelError && error.status >= 400 && error.status < 500 && error.status !== 429) {
+        return {
+          text: `Nothing was changed. Vercel didn't let Baba read the routing rules of "${hostProject.name}", the project that serves ${host}. Vercel said: ${error.message.replace(/\.?$/, ".")} Project routing rules may not be on this Vercel plan, or the token can't change that project. A subdomain (vercel_add_domain) works on every plan.`,
+          isError: true,
+        };
+      }
+      throw error;
+    }
+    if (existing.unpublished) return { text: UNPUBLISHED(hostProject.name), isError: false };
+    const clashes = pathRuleClashes(existing.routes, host, path);
+    if (clashes.length && input.replace_existing !== true) {
+      return {
+        text: `Nothing was changed. "${hostProject.name}" (the project that serves ${host}) already has routing rules for that path: ${clashes.map((r) => `"${r.name || r.id}" (${r.src} → ${r.dest ?? "no destination"})`).join("; ")}. If the user agrees to replace them, call vercel_add_path again with replace_existing: true.`,
+        isError: false,
+      };
+    }
+  }
+
+  // 1. Remember the path, so the deploy builds a copy of the site for it
+  const previous = (conn.config.paths ?? []).find((p) => p.host === host && p.path === path) ?? null;
+  const entry: VercelPath = { project, siteId, host, path, hostProject: { id: hostProject.id, name: hostProject.name }, routeIds: [], at: new Date().toISOString() };
+  const putBack = () =>
+    updateConfig(ctx.workspace.id, conn, (config) => ({ ...config, paths: [...(config.paths ?? []).filter((p) => p.host !== host || p.path !== path), ...(previous ? [previous] : [])] })).catch((e) =>
+      console.error("[vercel] path undo", e instanceof Error ? e.message : e),
+    );
+  await updateConfig(ctx.workspace.id, conn, (config) => ({ ...config, paths: [...(config.paths ?? []).filter((p) => p.host !== host || p.path !== path), entry] }));
+
+  // 2. Deploy the website again, with the copy (the chat shows the usual deploy card)
+  const deployed = await deploy(api, conn, { project_name: project, site_id: siteId, production: true }, scope);
+  if (!deployed.ready) {
+    await putBack();
+    return { text: `The website couldn't be deployed again with a copy for ${path}, so nothing else was changed.\n\n${deployed.text}`, isError: true };
+  }
+
+  // 3. Routing rules on the domain's project, sending the path to the website's project
+  let routeIds: string[] = [];
+  if (!sameProject) {
+    let versionId: string | null = null;
+    const created: string[] = [];
+    try {
+      const replace = [
+        ...existing.routes.filter((r) => r.name === pathRuleName(host, path)),
+        ...(input.replace_existing === true ? pathRuleClashes(existing.routes, host, path) : []),
+      ].map((r) => r.id);
+      if (replace.length) versionId = (await api.deleteProjectRoutes(hostProject.id, replace)).versionId ?? versionId;
+      for (const rule of pathRewrites(host, path, targetHost)) {
+        const added = await api.addProjectRewrite(hostProject.id, rule);
+        created.push(added.id);
+        versionId = added.versionId ?? versionId;
+      }
+      if (!versionId) throw new VercelError("Vercel didn't say which version of the routing rules to make live.", 502, "no_version");
+      await api.routeVersion(hostProject.id, versionId, "promote");
+    } catch (error) {
+      // Undo: throw the staged changes away (nothing of them is live)
+      if (versionId) await api.routeVersion(hostProject.id, versionId, "discard").catch(() => null);
+      else if (created.length) await api.deleteProjectRoutes(hostProject.id, created).catch(() => null);
+      await putBack();
+      return {
+        text: `The website was deployed again, but the routing rules on "${hostProject.name}" (the project that serves ${host}) couldn't be added: ${explain(error).replace(/\.?$/, ".")} Those changes were undone, so ${host} is as it was. Project routing rules may not be on this Vercel plan; a subdomain (vercel_add_domain) works on every plan.`,
+        isError: true,
+      };
+    }
+    routeIds = created;
+  }
+
+  // 4. Save it, and let the website's forms send visitors back to this domain
+  await updateConfig(ctx.workspace.id, conn, (config) => ({ ...config, paths: (config.paths ?? []).map((p) => (p.host === host && p.path === path ? { ...p, routeIds } : p)) }));
+  await addSiteOrigin(ctx.workspace.id, conn, project, `https://${host}`).catch((e) => console.error("[vercel] path origin", e instanceof Error ? e.message : e));
+  await audit({
+    actorId: ctx.user.id,
+    actorEmail: ctx.user.email,
+    workspaceId: ctx.workspace.id,
+    action: "integration.vercel_path_added",
+    targetType: "vercel_project",
+    targetId: project,
+    details: { host, path, hostProject: hostProject.name, rules: routeIds.length, replaced: input.replace_existing === true },
+  });
+  const how = sameProject
+    ? `${host} is this project's own domain, so no routing rules were needed.`
+    : `"${hostProject.name}", the project that serves ${host}, now has two routing rules (named "${pathRuleName(host, path)}") that send ${path} and everything under it to "${project}". The rest of ${host} isn't changed.`;
+  return {
+    text: [
+      `Done: https://${where} now shows the website "${site.name}" from the Vercel project "${project}". ${how} It can take a minute to start working.`,
+      `Later deploys of "${project}" keep the copy for ${path} automatically. One thing to know: rolling "${project}" back to a deployment from before now (Instant Rollback) would show a "not found" page at ${where} until the website is deployed again.`,
+    ].join("\n\n"),
+    isError: false,
+  };
+}
+
+async function removePath(api: VercelApi, conn: VercelConnection, ctx: AppContext, input: Input): Promise<Result> {
+  if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can change where a website is shown.", isError: true };
+  const project = projectName(str(input, "project_name"));
+  let mount: SiteMount;
+  try {
+    mount = siteMount(str(input, "domain"), str(input, "path") || undefined);
+  } catch (error) {
+    return { text: error instanceof Error ? error.message : "Give a domain and a path, like 6wix.com/bb.", isError: true };
+  }
+  const { host, path } = mount;
+  const paths = conn.config.paths ?? [];
+  const entry = paths.find((p) => p.host === host && p.path === path && p.project === project);
+  if (!entry) {
+    const ours = paths.filter((p) => p.project === project).map((p) => `${p.host}${p.path}`);
+    return { text: `Baba hasn't shown "${project}" at ${host}${path}. ${ours.length ? `It's shown at: ${ours.join(", ")}.` : "It isn't shown under any path."}`, isError: true };
+  }
+  let removed = 0;
+  if (entry.hostProject.id) {
+    try {
+      const { routes, unpublished } = await api.projectRoutes(entry.hostProject.id);
+      const ids = routes.filter((r) => r.name === pathRuleName(host, path) || entry.routeIds.includes(r.id)).map((r) => r.id);
+      if (ids.length) {
+        if (unpublished) return { text: UNPUBLISHED(entry.hostProject.name), isError: false };
+        const result = await api.deleteProjectRoutes(entry.hostProject.id, ids);
+        if (result.versionId) await api.routeVersion(entry.hostProject.id, result.versionId, "promote");
+        removed = ids.length;
+      }
+    } catch (error) {
+      // The domain's project was deleted: there's nothing left to remove there
+      if (!(error instanceof VercelError && error.status === 404)) throw error;
+    }
+  }
+  await updateConfig(ctx.workspace.id, conn, (config) => ({ ...config, paths: (config.paths ?? []).filter((p) => p.host !== host || p.path !== path || p.project !== project) }));
+  await audit({
+    actorId: ctx.user.id,
+    actorEmail: ctx.user.email,
+    workspaceId: ctx.workspace.id,
+    action: "integration.vercel_path_removed",
+    targetType: "vercel_project",
+    targetId: project,
+    details: { host, path, hostProject: entry.hostProject.name, rules: removed },
+  });
+  return {
+    text: `${host}${path} no longer shows the website${removed ? `: Baba's ${removed} routing rule${removed === 1 ? "" : "s"} on "${entry.hostProject.name}" were removed` : ""}. That path now shows whatever ${host}'s own site has there (often its "not found" page). The copy inside "${project}" goes away at its next deploy.`,
+    isError: false,
+  };
 }

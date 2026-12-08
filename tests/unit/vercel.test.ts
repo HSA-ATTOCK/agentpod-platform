@@ -9,6 +9,10 @@ import {
   deployPhase,
   domainAddedText,
   domainCheckText,
+  pathRewrites,
+  pathRuleClashes,
+  pathRuleName,
+  projectForDomain,
   projectName,
   publicUrl,
   readSourceZip,
@@ -473,4 +477,79 @@ test("vercel: a website's addresses on Vercel, for sending form visitors back", 
   assert.deepEqual(vercelSiteOrigins(deployments, "site-2"), ["https://other.vercel.app", "https://other.com"]);
   assert.deepEqual(vercelSiteOrigins(deployments, "site-3"), []);
   assert.deepEqual(vercelSiteOrigins(undefined, "site-1"), []);
+});
+
+test("vercel: routing rules are read, added at the top for one domain, removed and made live", async () => {
+  const calls: { method: string; path: string; query: URLSearchParams; body: unknown }[] = [];
+  const fetchImpl = async (input: string | URL | Request, init: RequestInit = {}) => {
+    const url = new URL(String(input));
+    const method = init.method ?? "GET";
+    calls.push({ method, path: url.pathname, query: url.searchParams, body: typeof init.body === "string" ? JSON.parse(init.body) : undefined });
+    const json = (data: unknown) => new Response(JSON.stringify(data), { status: 200 });
+    if (method === "GET") {
+      return json({
+        routes: [{ id: "r1", name: "old", enabled: true, rawSrc: "/blog/:path*", rawDest: "https://blog.example.net/:path*", route: { src: "^/blog(?:/(.*))?$", has: [{ type: "host", value: "6WIX.com" }] } }],
+        version: { id: "v1", isLive: true, isStaging: false },
+      });
+    }
+    if (method === "POST" && url.pathname.endsWith("/routes")) return json({ route: { id: "r2", name: "x" }, version: { id: "v2", isStaging: true } });
+    if (method === "DELETE") return json({ deletedCount: 1, version: { id: "v3" } });
+    return json({ version: { id: "v3", isLive: true } });
+  };
+  const api = createVercelApi("good-token", "team_1", { fetch: fetchImpl as typeof fetch });
+
+  const listed = await api.projectRoutes("prj_host");
+  assert.deepEqual(listed, { routes: [{ id: "r1", name: "old", enabled: true, src: "/blog/:path*", dest: "https://blog.example.net/:path*", hosts: ["6wix.com"] }], versionId: "v1", unpublished: false });
+
+  const [rule] = pathRewrites("6wix.com", "/bb", "bean.vercel.app");
+  assert.deepEqual(await api.addProjectRewrite("prj_host", rule), { id: "r2", versionId: "v2" });
+  const add = calls[1];
+  assert.equal(add.path, "/v1/projects/prj_host/routes");
+  assert.equal(add.query.get("teamId"), "team_1");
+  assert.deepEqual(add.body, {
+    route: {
+      name: "baba-path 6wix.com/bb",
+      description: "Added by Baba: shows the website from bean.vercel.app at 6wix.com/bb",
+      enabled: true,
+      srcSyntax: "path-to-regexp",
+      route: { src: "/bb", dest: "https://bean.vercel.app/bb", has: [{ type: "host", value: "6wix.com" }] },
+    },
+    position: { placement: "start" },
+  });
+
+  assert.deepEqual(await api.deleteProjectRoutes("prj_host", ["r2"]), { deleted: 1, versionId: "v3" });
+  assert.deepEqual(calls[2].body, { routeIds: ["r2"] });
+  await api.routeVersion("prj_host", "v3", "promote");
+  assert.equal(calls[3].path, "/v1/projects/prj_host/routes/versions");
+  assert.deepEqual(calls[3].body, { id: "v3", action: "promote" });
+});
+
+test("vercel: a path's rules, the rules in its way, and the project serving a domain", () => {
+  assert.deepEqual(
+    pathRewrites("6wix.com", "/bb", "bean.vercel.app").map((r) => [r.src, r.dest, r.host]),
+    [
+      ["/bb", "https://bean.vercel.app/bb", "6wix.com"],
+      ["/bb/:path*", "https://bean.vercel.app/bb/:path*", "6wix.com"],
+    ],
+  );
+  const rule = (id: string, src: string, hosts: string[] = [], name = id, enabled = true) => ({ id, name, enabled, src, dest: null, hosts });
+  const routes = [
+    rule("mine", "/bb/:path*", ["6wix.com"], pathRuleName("6wix.com", "/bb")),
+    rule("same", "/bb"),
+    rule("under", "/bb/:slug", ["6wix.com"]),
+    rule("regex", "^/bb(?:/(.*))?$"),
+    rule("other-host", "/bb", ["shop.example.com"]),
+    rule("longer-name", "/bbx"),
+    rule("off", "/bb", [], "off", false),
+    rule("elsewhere", "/blog/:path*"),
+  ];
+  // Baba's own rule for this path, other domains, /bbx and switched-off rules aren't in the way
+  assert.deepEqual(pathRuleClashes(routes, "6wix.com", "/bb").map((r) => r.id), ["same", "under", "regex"]);
+
+  const projects = [
+    { name: "bean", productionDomains: ["bean.vercel.app"] },
+    { name: "main", productionDomains: ["main.vercel.app", "6wix.com", "www.6wix.com"] },
+  ];
+  assert.equal(projectForDomain(projects, "6wix.com")?.name, "main");
+  assert.equal(projectForDomain(projects, "shop.6wix.com"), null);
 });

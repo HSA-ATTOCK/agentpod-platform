@@ -114,7 +114,11 @@ export async function vercelWebsite(ctx: AppContext, project: string): Promise<V
       status: "ok",
       project,
       projectId: info.id,
-      liveUrls: liveUrlsFor([...productionDomains.filter((d) => !domains.find((x) => x.name === d)?.redirect), ...(info.targets?.production?.alias ?? [])]),
+      liveUrls: [
+        ...liveUrlsFor([...productionDomains.filter((d) => !domains.find((x) => x.name === d)?.redirect), ...(info.targets?.production?.alias ?? [])]),
+        // Paths of other domains it's shown at (vercel_add_path), e.g. https://6wix.com/bb
+        ...(conn.config.paths ?? []).filter((p) => p.project === project).map((p) => `https://${p.host}${p.path}`),
+      ],
       domains: await Promise.all(
         domains
           .filter((d) => !d.name.endsWith(".vercel.app"))

@@ -26,7 +26,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 - **Finance** reports from your figures, keeping actual numbers separate from estimates.
 - **Marketing & SEO**: website audits, plans, content and ad copy.
 - **Websites**: design, build and test a site, with a preview link; publish it live when you approve.
-- **Hosting on your own account**: put a website on your Vercel or Cloudflare account and connect your own domain (say "put my website on Cloudflare and connect example.com"). On Cloudflare it can also go under a path of your domain, like example.com/shop, without changing the rest of the domain. Every deploy and domain change waits for your OK, and your email records are left alone.
+- **Hosting on your own account**: put a website on your Vercel or Cloudflare account and connect your own domain (say "put my website on Cloudflare and connect example.com"). On Cloudflare or Vercel it can also go under a path of your domain, like example.com/shop, without changing the rest of the domain (on Vercel, the domain's main site must be in the same Vercel account). Every deploy and domain change waits for your OK, and your email records are left alone.
 - **Mobile apps**: an Expo app with a web preview and the full source code.
 - **Your tools**: Gmail, Drive, Calendar, Slack, HubSpot, Outlook, QuickBooks, Xero, Shopify (the last three read-only), any service with an API key, and read-only PostgreSQL/MySQL.
 - **Voice**: click the microphone in the chat box to dictate.

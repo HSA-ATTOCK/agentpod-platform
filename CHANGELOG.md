@@ -1,5 +1,26 @@
 # Changelog
 
+## 2026-12-21
+- **New: the same path feature on Vercel.** Say "also show this website at 6wix.com/bb" and Baba sets it up on your Vercel account (it asks for your OK first). The rest of `6wix.com` stays as it is.
+- **How it works:**
+  - Baba deploys the website's Vercel project again with a second copy of the site, built for `/bb` (the same way Baba's previews are built for `/p/<name>`). Links, pictures, scripts and the share address all point under `/bb`. Pictures aren't uploaded twice.
+  - The Vercel project that runs `6wix.com` gets two **routing rules** (Vercel: the project, then Routing), named `baba-path 6wix.com/bb`. They send `/bb` and everything under it to the website's project, and only for `6wix.com`.
+  - Forms keep sending messages to Baba and bring visitors back to `6wix.com`.
+  - Later deploys and **Redeploy** keep the copy automatically. The website's page lists the path under its live addresses.
+- **Safety:**
+  - if the domain's project already has rules for that path, Baba asks before replacing them;
+  - if someone has changed that project's rules in Vercel without publishing them, Baba stops: otherwise it would publish those too;
+  - if adding the rules fails part way, the unpublished change is thrown away and `6wix.com` stays as it was;
+  - Baba refuses a path where the website already has its own page (for example `/menu`);
+  - "take it off 6wix.com/bb" removes Baba's rules.
+- **Limits:**
+  - `6wix.com` must be a project in the same Vercel account or team. If it isn't, Baba says so and offers Cloudflare (if the domain's DNS is there) or a subdomain;
+  - only Baba websites, not apps from a source zip;
+  - Vercel's project routing rules may not be on every plan. If Vercel refuses, Baba says so and offers a subdomain;
+  - **Instant Rollback** to a deployment from before the path was added shows "not found" at `6wix.com/bb` until the next deploy.
+- **To turn it on:** run `npm run baba:setup` once, then start a new chat. No database change. (The same two steps turn on the Cloudflare path tool from 2026-12-20.)
+- **Tested only against a pretend Vercel:** adding a path (copy built for `/bb`, rules live, forms' address saved); a domain not in the account; a path the site already uses; a project that isn't a Baba website; rules not allowed by the plan; a failure while adding rules (undone); unpublished changes; someone else's rule on the path (asked first, then replaced); a path on the project's own domain (no rules needed); and removing a path. Vercel's routing-rules API was taken from Vercel's official SDK because its website couldn't be reached from here. 2 new unit tests (297 in all). Not yet tried on a real Vercel account.
+
 ## 2026-12-20
 - **New: show a website under a path of your domain, like `6wix.com/bb`.** Before, Baba said it couldn't do this and only offered a subdomain (`bb.6wix.com`). Now say "also put this website at 6wix.com/bb" and Baba sets it up on your Cloudflare account (it asks for your OK first). The rest of `6wix.com` stays as it is: only `/bb` and the pages under it show the website.
 - **How it works:** Cloudflare sends `6wix.com/bb` and everything under it to the website's Worker (two "Worker routes"). The Worker takes `/bb` off to find the right file, and adds it back to the site's own links, pictures and styles (`/menu/` becomes `/bb/menu/`), so the pages work there. `6wix.com/bb` goes to `6wix.com/bb/`. Forms keep sending messages to Baba. Redeploy and Roll back keep the path working.

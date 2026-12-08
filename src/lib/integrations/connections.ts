@@ -169,7 +169,7 @@ export async function listConnectionsText(workspaceId: string) {
   const vercel = vercelRow?.config as { username?: string; teamName?: string | null } | null | undefined;
   lines.push(
     vercel
-      ? `Vercel (hosting): connected as ${vercel.username}${vercel.teamName ? `, team "${vercel.teamName}"` : " (personal account)"}. Use vercel_status, vercel_deploy and vercel_add_domain.`
+      ? `Vercel (hosting): connected as ${vercel.username}${vercel.teamName ? `, team "${vercel.teamName}"` : " (personal account)"}. Use vercel_status, vercel_deploy, vercel_add_domain and vercel_add_path (a path like example.com/shop).`
       : "Vercel (hosting): not connected. Use vercel_connect: it shows a secure box for a Vercel token.",
   );
   const { data: hostingerRow } = await getSupabaseAdmin()

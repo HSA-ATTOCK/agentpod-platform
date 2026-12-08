@@ -73,6 +73,27 @@ export const vercelTools = [
     ["project_name", "domain"],
   ),
   tool(
+    "vercel_add_path",
+    "Show a website Baba put on Vercel under a path of a domain, e.g. 6wix.com/bb, without changing the rest of that domain (waits for the user's approval; takes a few minutes). The website's project is deployed again with a copy of the site built for that path, and the Vercel project that serves the domain gets routing rules sending the path there. The domain must be the address of a project in the same Vercel account. Only Baba websites (deployed with site_id), not apps. If that project already has routing rules for the path, nothing changes unless replace_existing is true.",
+    {
+      project_name: { ...project_name, description: "The Vercel project the website is on (the project_name used with vercel_deploy), not the domain's project." },
+      domain: { type: "string", description: "The domain, with or without the path: 6wix.com or 6wix.com/bb (no https://)." },
+      path: { type: "string", description: "The path, e.g. /bb (optional if it's in domain)." },
+      replace_existing: { type: "boolean", description: "Only after the user agreed to replace the routing rules that decide that path now, as shown by a previous call." },
+    },
+    ["project_name", "domain"],
+  ),
+  tool(
+    "vercel_remove_path",
+    "Stop showing a Vercel website under a path of a domain (removes the routing rules Baba added; waits for the user's approval). The website's other addresses stay.",
+    {
+      project_name: { ...project_name, description: "The Vercel project the website is on." },
+      domain: { type: "string", description: "The domain, with or without the path: 6wix.com or 6wix.com/bb." },
+      path: { type: "string", description: "The path, e.g. /bb (optional if it's in domain)." },
+    },
+    ["project_name", "domain"],
+  ),
+  tool(
     "vercel_check_domain",
     "Check whether a domain added with vercel_add_domain works yet (DNS and https), and which records are still missing.",
     { project_name, domain: { type: "string" } },
@@ -105,4 +126,16 @@ stay the default for plain websites; don't push Vercel on people who didn't ask.
   hostinger_point_to_vercel: it does Vercel's side and the DNS in one approved step. Otherwise vercel_add_domain, then
   give the DNS records exactly as returned, in plain steps for their domain provider; vercel_check_domain later.
   Apex domains (example.com) also want www added, and the reverse.
+- Path of a domain (the user wants the website at example.com/shop, not shop.example.com): vercel_add_path with the
+  website's project_name, the domain and the path, after the website is on Vercel. The rest of the domain keeps
+  working. Read its answer and say it plainly:
+  - done: give the address (it can take a minute); later deploys keep it working; mention that an Instant Rollback
+    to an older deployment would break that path until the next deploy;
+  - the domain's project already has routing rules for that path: say what they are, and only after the user agrees
+    call again with replace_existing: true;
+  - the domain isn't a project in this Vercel account: say so and offer the choices from the answer (Cloudflare's
+    cloudflare_add_path if the domain's DNS is on Cloudflare, or a subdomain with vercel_add_domain);
+  - routing rules aren't allowed (plan or token): offer a subdomain instead.
+  It works for Baba websites only; an app from a source zip would have to be built for the path itself.
+  Undo with vercel_remove_path. Never say this can't be done because it's a path: these tools do it.
 `;

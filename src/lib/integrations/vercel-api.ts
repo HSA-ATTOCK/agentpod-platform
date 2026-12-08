@@ -77,6 +77,8 @@ export type ProjectInfo = {
   lastAliasRequest?: { type?: string; fromDeploymentId?: string | null; toDeploymentId?: string; jobStatus?: string; requestedAt?: number } | null;
 };
 export type DeployFile = { path: string; bytes: Uint8Array };
+/** A project routing rule. src and dest as written (e.g. "/shop/:path*"); hosts: the domains it's limited to. */
+export type ProjectRoute = { id: string; name: string; enabled: boolean; src: string | null; dest: string | null; hosts: string[] };
 export type FrameworkChoice = "static" | "nextjs" | "auto";
 
 type Options = { fetch?: typeof fetch; baseUrl?: string; sleep?: (ms: number) => Promise<void> };
@@ -385,6 +387,58 @@ export function createVercelApi(token: string, teamId: string | null, options: O
         "GET",
         `/v6/domains/${encodeURIComponent(domain)}/config`,
       );
+    },
+
+    // ---- Project routing rules (Vercel dashboard: project → Routing). Changes are staged until promoted. ----
+
+    /**
+     * The project's routing rules, as the staged version has them (the live ones when nothing is staged).
+     * unpublished: someone has changed the rules (e.g. in Vercel's dashboard) without making them live yet.
+     */
+    async projectRoutes(projectId: string): Promise<{ routes: ProjectRoute[]; versionId: string | null; unpublished: boolean }> {
+      type Raw = { id: string; name?: string; enabled?: boolean; rawSrc?: string; rawDest?: string; route?: { src?: string; dest?: string; has?: { type: string; key?: string; value?: unknown }[] } };
+      const data = await call<{ routes?: Raw[]; version?: { id?: string; isStaging?: boolean; isLive?: boolean } }>("GET", `/v1/projects/${encodeURIComponent(projectId)}/routes`);
+      return {
+        routes: (data?.routes ?? []).map((r) => ({
+          id: r.id,
+          name: r.name ?? "",
+          enabled: r.enabled !== false,
+          src: r.rawSrc ?? r.route?.src ?? null,
+          dest: r.rawDest ?? r.route?.dest ?? null,
+          hosts: (r.route?.has ?? []).filter((h) => h.type === "host" && typeof h.value === "string").map((h) => (h.value as string).toLowerCase()),
+        })),
+        versionId: data?.version?.id ?? null,
+        unpublished: data?.version?.isStaging === true && data.version.isLive !== true,
+      };
+    },
+
+    /** Adds a rewrite rule at the top of the project's rules (staged: promote the returned version to make it live). */
+    async addProjectRewrite(projectId: string, rule: { name: string; description?: string; src: string; dest: string; host?: string }) {
+      const data = await call<{ route?: { id?: string }; version?: { id?: string } }>("POST", `/v1/projects/${encodeURIComponent(projectId)}/routes`, {
+        body: {
+          route: {
+            name: rule.name,
+            ...(rule.description ? { description: rule.description } : {}),
+            enabled: true,
+            srcSyntax: "path-to-regexp",
+            route: { src: rule.src, dest: rule.dest, ...(rule.host ? { has: [{ type: "host", value: rule.host }] } : {}) },
+          },
+          position: { placement: "start" },
+        },
+      });
+      if (!data?.route?.id) throw new VercelError("Vercel didn't say which routing rule it added.", 502, "no_route_id");
+      return { id: data.route.id, versionId: data.version?.id ?? null };
+    },
+
+    /** Removes rules (staged: promote the returned version to make it live). */
+    async deleteProjectRoutes(projectId: string, routeIds: string[]) {
+      const data = await call<{ deletedCount?: number; version?: { id?: string } }>("DELETE", `/v1/projects/${encodeURIComponent(projectId)}/routes`, { body: { routeIds } });
+      return { deleted: data?.deletedCount ?? 0, versionId: data?.version?.id ?? null };
+    },
+
+    /** promote: makes a staged version of the rules live; discard: throws the staged changes away. */
+    routeVersion(projectId: string, versionId: string, action: "promote" | "discard" | "restore") {
+      return call<{ version?: { id?: string; isLive?: boolean } }>("POST", `/v1/projects/${encodeURIComponent(projectId)}/routes/versions`, { body: { id: versionId, action } });
     },
   };
   return api;
@@ -783,3 +837,41 @@ export async function domainCheckText(api: VercelApi, domain: string, info: Doma
   if (info.verified && !advice.misconfigured) return `${domain} is working: https://${domain} (Vercel handles the https certificate).`;
   return `${domain} isn't working yet. These DNS records are still needed (or haven't spread yet):\n${advice.records}`;
 }
+
+// ---- A website under a path of another project's domain (example.com/shop) ----
+
+/** Baba names its routing rules "baba-path <host><path>", so it finds (and only ever removes) its own. */
+export const pathRuleName = (host: string, path: string) => `baba-path ${host}${path}`;
+
+/**
+ * The two rules on the domain's own project that send <host><path> and everything under it to the
+ * website's project, where a copy of the site lives under the same path. Without a trailing slash, as
+ * Baba's Vercel sites have trailingSlash: false (a slash there would bounce between the two).
+ */
+export function pathRewrites(host: string, path: string, targetHost: string) {
+  const name = pathRuleName(host, path);
+  const description = `Added by Baba: shows the website from ${targetHost} at ${host}${path}`;
+  return [
+    { name, description, src: path, dest: `https://${targetHost}${path}`, host },
+    { name, description, src: `${path}/:path*`, dest: `https://${targetHost}${path}/:path*`, host },
+  ];
+}
+
+/** Rules someone else made that already decide what <host><path> shows (for any host, or this one). */
+export function pathRuleClashes(routes: ProjectRoute[], host: string, path: string) {
+  const ours = pathRuleName(host, path);
+  return routes.filter((r) => {
+    if (r.name === ours || !r.enabled || !r.src) return false;
+    if (r.hosts.length && !r.hosts.includes(host)) return false;
+    const src = r.src.replace(/^\^/, "");
+    if (!src.startsWith(path)) return false;
+    const next = src.charAt(path.length);
+    return next === "" || next === "/" || next === "(" || next === "$" || next === "?" || next === ":";
+  });
+}
+
+/** The project serving a domain (its production addresses), or null. */
+export function projectForDomain<T extends { productionDomains: string[] }>(projects: T[], host: string) {
+  return projects.find((p) => p.productionDomains.some((d) => d.toLowerCase() === host)) ?? null;
+}
+
