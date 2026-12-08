@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { routes } from "@/config/routes";
 import { needsTwoFactor, signInWithPassword, type AuthResult } from "@/lib/auth/client";
-import { passkeyAutofillSupported, passkeyOnDevice, passkeysSupported, signInWithPasskey } from "@/lib/auth/passkeys";
+import { passkeyAutofillSupported, passkeyOnDevice, passkeysSupported, showAutofillError, signInWithPasskey } from "@/lib/auth/passkeys";
 import { safeNext } from "@/lib/auth/safe-next";
 import { isValidEmail } from "@/lib/validation";
 import { AuthDivider } from "./auth-divider";
@@ -66,7 +66,10 @@ export function SignInForm() {
       if (response.ok) {
         setPasskeyLoading(true);
         await continueRef.current();
-      } else if (response.error) {
+      } else if (!response.ok && response.code === "passkey_disabled") {
+        // Passkeys are off for Baba: don't offer a button that can't work
+        setCanUsePasskey(false);
+      } else if (!response.ok && response.error && showAutofillError(response)) {
         setResult({ ok: false, error: response.error });
       }
     })();

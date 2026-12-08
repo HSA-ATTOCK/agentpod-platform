@@ -27,7 +27,8 @@ export function Alert({ variant = "info", title, children, className }: AlertPro
       className={cn("flex items-start gap-2.5 rounded-control border p-3.5 text-xs leading-relaxed", box, className)}
     >
       <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-      <div>
+      {/* min-w-0 + anywhere: a long file name or address wraps instead of widening the page */}
+      <div className="min-w-0 [overflow-wrap:anywhere]">
         {title && <p className="mb-0.5 text-sm font-semibold text-foreground">{title}</p>}
         <div className={title ? "text-muted" : undefined}>{children}</div>
       </div>

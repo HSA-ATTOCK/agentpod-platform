@@ -5,7 +5,7 @@ import { STATUS_LABELS, type AccountStatus } from "@/lib/platform/account";
 /** A simple, horizontally scrollable table for the admin pages. */
 export function AdminTable({ head, children, empty }: { head: string[]; children: ReactNode; empty?: string }) {
   return (
-    <div className="overflow-x-auto rounded-card border border-border bg-surface">
+    <div className="relative overflow-x-auto rounded-card border border-border bg-surface">
       <table className="w-full min-w-[640px] text-left text-sm">
         <thead className="border-b border-border text-xs uppercase tracking-wide text-subtle">
           <tr>
@@ -51,7 +51,8 @@ export function Stat({ label, value, hint }: { label: string; value: ReactNode; 
 
 export function Section({ title, description, actions, children }: { title: string; description?: string; actions?: ReactNode; children: ReactNode }) {
   return (
-    <section className="space-y-3">
+    // min-w-0: in a grid, a wide table scrolls inside its box instead of widening the whole page
+    <section className="min-w-0 space-y-3">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h2 className="text-base font-semibold text-foreground">{title}</h2>

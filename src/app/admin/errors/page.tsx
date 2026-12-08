@@ -44,7 +44,8 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
           {rows.map((row) => (
             <li key={row.fingerprint} className="rounded-card border border-border bg-surface p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0 flex-1 space-y-1.5">
+                {/* At least 16rem wide, so on phones the buttons move below the message instead of squeezing it */}
+                <div className="min-w-0 flex-1 basis-64 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Badge tone={row.source === "browser" ? "info" : row.source === "baba-task" ? "warning" : "danger"}>{SOURCE[row.source] ?? row.source}</Badge>
                     <Badge tone="neutral">{row.count === 1 ? "Once" : `${row.count} times`}</Badge>

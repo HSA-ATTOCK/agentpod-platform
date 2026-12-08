@@ -215,7 +215,7 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
       ) : (
         <Card className="overflow-hidden">
           {/* Table: large screens */}
-          <div className="hidden overflow-x-auto lg:block">
+          <div className="relative hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-subtle">

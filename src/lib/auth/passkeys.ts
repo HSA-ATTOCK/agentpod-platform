@@ -3,13 +3,17 @@
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { passkeyErrorMessage } from "./passkey-errors";
 
+export { showAutofillError } from "./passkey-errors";
+
 /**
  * Passkeys: sign in with Face ID, Touch ID, a fingerprint, Windows Hello or a security key instead of a
  * password. Supabase Auth stores the passkeys and checks them (Authentication → Passkeys must be on).
  * A passkey replaces the password only: with two-step verification on, the authenticator code is still asked.
  */
 
-export type PasskeyResult = { ok: true } | { ok: false; error: string | null };
+export type PasskeyResult = { ok: true } | { ok: false; error: string | null; code?: string };
+
+const errorCode = (error: unknown) => (error && typeof error === "object" && typeof (error as { code?: unknown }).code === "string" ? (error as { code: string }).code : undefined);
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 
@@ -54,11 +58,11 @@ export async function signInWithPasskey(options: { autofill?: boolean; signal?: 
     const { error } = await getSupabaseBrowser().auth.signInWithPasskey({
       options: { ...(options.autofill ? { mediation: "conditional" as const } : {}), ...(options.signal ? { signal: options.signal } : {}) },
     });
-    if (error) return { ok: false, error: passkeyErrorMessage(error, "sign-in") };
+    if (error) return { ok: false, error: passkeyErrorMessage(error, "sign-in"), code: errorCode(error) };
     rememberPasskeyOnDevice();
     return { ok: true };
   } catch (error) {
-    return { ok: false, error: passkeyErrorMessage(error, "sign-in") };
+    return { ok: false, error: passkeyErrorMessage(error, "sign-in"), code: errorCode(error) };
   }
 }
 

@@ -31,7 +31,7 @@ export function RecentExecutions({ tasks }: { tasks: TaskRecord[] }) {
         />
       ) : (
         <>
-          <div className="mt-2 hidden overflow-x-auto md:block">
+          <div className="relative mt-2 hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-left text-xs">
               <thead>
                 <tr className="border-b border-border text-[11px] uppercase tracking-wider text-subtle">

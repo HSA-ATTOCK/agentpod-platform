@@ -193,7 +193,7 @@ function AnswerBlockView({ block }: { block: AnswerBlock }) {
       );
     case "table":
       return (
-        <div className="overflow-x-auto rounded-xl border border-border bg-surface">
+        <div className="relative overflow-x-auto rounded-xl border border-border bg-surface">
           <table className="w-full border-collapse text-left text-sm">
             <thead>
               <tr className="border-b border-border text-xs text-subtle">

@@ -290,7 +290,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
       ) : (
         <>
           {/* Table: large screens */}
-          <Card className="hidden overflow-x-auto lg:block">
+          <Card className="relative hidden overflow-x-auto lg:block">
             <table className="w-full text-left text-sm">
               <thead>
                 <tr className="border-b border-border text-xs text-subtle">

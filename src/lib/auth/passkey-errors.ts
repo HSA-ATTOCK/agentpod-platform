@@ -47,3 +47,15 @@ export function passkeyErrorMessage(error: unknown, action: "sign-in" | "add"): 
   if (name === "SecurityError") return "Passkeys aren't set up for this web address yet. Use your email and password for now.";
   return message ? `Passkey ${action === "add" ? "couldn't be added" : "sign-in didn't work"}: ${message}` : "Something went wrong. Please try again.";
 }
+
+/** Error codes that only happen after the person picked a passkey (so they're worth showing). */
+const AFTER_PICK = new Set(["webauthn_credential_not_found", "webauthn_verification_failed", "webauthn_challenge_expired", "webauthn_challenge_not_found", "email_not_confirmed", "user_banned", "over_request_rate_limit"]);
+
+/**
+ * The quiet passkey suggestions in the email box start on their own when the page opens. Their
+ * errors are shown only when the person actually picked a passkey; anything before that (passkeys
+ * switched off, a network hiccup) would be an error message nobody asked for.
+ */
+export function showAutofillError(result: { ok: boolean; error?: string | null; code?: string }) {
+  return !result.ok && Boolean(result.error) && Boolean(result.code && AFTER_PICK.has(result.code));
+}
