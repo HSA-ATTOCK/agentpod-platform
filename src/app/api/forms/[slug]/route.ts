@@ -2,6 +2,7 @@ import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
 import { formSubmissionEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
+import { cloudflareOriginsForSite } from "@/lib/integrations/cloudflare";
 import { vercelOriginsForSite } from "@/lib/integrations/vercel";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
@@ -56,8 +57,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // Send the visitor back to the address they came from: the live site, its own domain, or the preview
   const origin = request.headers.get("origin") ?? "";
   const ownDomain = site.custom_domain && site.domain_status === "live" ? `https://${site.custom_domain}` : null;
-  // A site put on the workspace's Vercel account: its Vercel address or own domain there, as saved when it was deployed
-  const onVercel = async () => Boolean(origin) && (await vercelOriginsForSite(site.workspace_id, site.id)).includes(origin);
+  // A site put on the workspace's Vercel or Cloudflare account: its address or own domain there, as saved when it was deployed
+  const onVercel = async () =>
+    Boolean(origin) &&
+    ((await vercelOriginsForSite(site.workspace_id, site.id)).includes(origin) || (await cloudflareOriginsForSite(site.workspace_id, site.id)).includes(origin));
   const back =
     ownDomain && origin === ownDomain
       ? ownDomain

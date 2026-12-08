@@ -26,6 +26,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 - **Finance** reports from your figures, keeping actual numbers separate from estimates.
 - **Marketing & SEO**: website audits, plans, content and ad copy.
 - **Websites**: design, build and test a site, with a preview link; publish it live when you approve.
+- **Hosting on your own account**: put a website on your Vercel or Cloudflare account and connect your own domain (say "put my website on Cloudflare and connect example.com"). Every deploy and domain change waits for your OK, and your email records are left alone.
 - **Mobile apps**: an Expo app with a web preview and the full source code.
 - **Your tools**: Gmail, Drive, Calendar, Slack, HubSpot, Outlook, QuickBooks, Xero, Shopify (the last three read-only), any service with an API key, and read-only PostgreSQL/MySQL.
 - **Voice**: click the microphone in the chat box to dictate.
@@ -40,7 +41,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 | Workflows | Saved tasks: run on demand, on a schedule (your workspace's time zone) or from a webhook link. Add steps: *Do*, *Only continue if*, *Ask me first*, *Notify me*; drag them into order and see the flow diagram. Every change is kept as a version. |
 | Websites | Every website and app Baba made, each with its own page: the preview link, version history, restore, publish live, your own domain (follow the DNS steps shown, then Check domain), form messages with CSV download, and the zips to download. For sites on your Vercel account: the live links, each domain's DNS status (with the records to add), the last deploy, **Redeploy** (puts the newest version live) and **Roll back** to an earlier deploy (owners and admins). |
 | Memory | Facts Baba remembers about your business, and a knowledge base (PDF, Word, text files or pasted text) it searches. |
-| Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger, Stripe, GitHub, Notion, API keys and databases. Search by name or by what you want done ("hosting", "invoices"); press / to jump to the search. |
+| Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger, Cloudflare, Stripe, GitHub, Notion, API keys and databases. Search by name or by what you want done ("hosting", "invoices"); press / to jump to the search. |
 | Usage & billing | Spend against your limits, plan allowances, plans, invoices. |
 | Settings / Profile | Workspace, team and roles, notifications, two-step verification, download your data, delete your account. AI & spending shows a warning when Baba's platform limit is lower than the cap you set (the lower amount applies). New workspaces (workspace menu → New workspace) are approved by Baba's administrator; you get an email when yours is ready. |
 

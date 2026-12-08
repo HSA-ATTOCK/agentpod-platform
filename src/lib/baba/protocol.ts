@@ -54,6 +54,8 @@ export type BabaStreamEvent =
   | { type: "db_request"; id: string; engine: "postgres" | "mysql"; reason: string }
   /** Baba asks for a Hostinger API token: a secure box (the token never goes to Claude). */
   | { type: "hostinger_request"; id: string; reason: string }
+  /** Baba asks for a Cloudflare API token: a secure box (the token never goes to Claude). */
+  | { type: "cloudflare_request"; id: string; reason: string }
   /** Baba asks for a Vercel token, or for an app's settings on Vercel: a secure box (values never go to Claude). */
   | {
       type: "vercel_request";

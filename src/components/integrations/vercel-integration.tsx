@@ -83,8 +83,8 @@ export function VercelIntegration({ connection, canManage, available, children }
   const showForm = canManage && available && (!connection || editing);
   const search = useIntegrationSearch();
   const showVercel = search.visible("vercel");
-  // The Hostinger card (children) hides itself when it doesn't match; the section goes when neither does
-  const showSection = showVercel || search.visible("hostinger");
+  // The Hostinger and Cloudflare cards (children) hide themselves when they don't match; the section goes when none does
+  const showSection = showVercel || search.visible("hostinger") || search.visible("cloudflare");
 
   return (
     <section className={showSection ? "space-y-3" : "hidden"} aria-labelledby="vercel-heading">
@@ -93,7 +93,7 @@ export function VercelIntegration({ connection, canManage, available, children }
         <h2 id="vercel-heading" className="text-base font-semibold text-foreground">
           Websites &amp; hosting
         </h2>
-        <p className="text-sm text-muted">Put the websites and apps Baba builds on your own Vercel account, and let Baba set your domain&rsquo;s DNS at Hostinger. Or just ask Baba &ldquo;put my website on Vercel with my domain&rdquo;.</p>
+        <p className="text-sm text-muted">Put the websites and apps Baba builds on your own Vercel or Cloudflare account, and let Baba connect your domain (DNS at Hostinger or Cloudflare). Or just ask Baba &ldquo;put my website on Cloudflare with my domain&rdquo;.</p>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
       <Card className={showVercel ? "flex flex-col gap-3 p-4" : "hidden"}>

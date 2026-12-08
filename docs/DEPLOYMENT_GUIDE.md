@@ -252,6 +252,26 @@ Notes:
 - The waitlist (`POST /api/waitlist`) allows 5 sign-ups per visitor every 10 minutes and 3 a day per email address (the last quietly, since each sends an email). The hidden `website` field catches bots.
 - The example files are in `public/example-files/` and are served with their own Content-Security-Policy (no scripts; framed only by this site; see `next.config.ts`). `robots.txt` keeps search engines on the example pages rather than the raw files.
 
+### C14. Cloudflare (hosting websites and connecting domains) (2026-12-17)
+
+Nothing to set up on the server and no database change: deploy, run `npm run baba:setup` once (so Baba gets the new Cloudflare tools) and start a new chat. Each workspace connects its own Cloudflare account:
+
+1. In Baba, say "put my website on Cloudflare" (or Integrations → **Hosting → Cloudflare**). A secure box appears.
+2. At **dash.cloudflare.com/profile/api-tokens** → **Create Token** → next to **Edit Cloudflare Workers**, press **Use template**. Add two permissions: **Zone → DNS → Edit** and **Zone → Zone → Edit**. Set Account Resources to the account and Zone Resources to **All zones**. Create it, copy it and paste it into the box, never into the chat. Baba checks it with Cloudflare and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
+3. If the token can reach several accounts, choose which one Baba uses on the Integrations page. If Baba can't list the account (some token types can't), paste the **Account ID** (on the account's home page in Cloudflare) in the optional box.
+
+What Baba can then do (each **deploy** and **domain change** needs a person's approval):
+
+- **`cloudflare_deploy`**: puts a Baba website (its current published version) on Cloudflare as a Worker with static files, using Cloudflare's direct upload. Only new or changed files are uploaded. The site gets `https://<name>.<account's subdomain>.workers.dev`, clean addresses (`/about`), and the site's own 404 page. Forms keep arriving in Baba. It never replaces a Worker Baba didn't make (or another Baba site) unless the person says so. Limit: 30 deploys an hour per workspace.
+- **`cloudflare_add_domain`**: connects a domain (and `www`, unless asked not to) to the site as a Cloudflare **Custom Domain**, which makes the DNS record and the https certificate by itself.
+  - The domain must be in the Cloudflare account. If it isn't, Baba explains and, if the person agrees, adds it (`add_to_cloudflare`), lists the records Cloudflare copied over (warning if there's no email/MX record) and gives the two nameservers to set at the registrar. It never changes nameservers itself.
+  - If old website records (A, AAAA or CNAME) already sit at the name, it changes nothing and lists them. Only with the person's OK (`replace_existing`) does it delete them, then attach the domain; if attaching fails, it puts them back. **Email (MX), TXT and every other record are left alone.**
+- `cloudflare_check_domain`, `cloudflare_dns_records` and `cloudflare_status` only read.
+- Disconnect: Integrations → Cloudflare → **Disconnect** (sites and domains on Cloudflare stay as they are). Also delete the token in Cloudflare if it's no longer needed.
+- `CLOUDFLARE_API_URL` (optional, normally unset) points Baba at a different Cloudflare API address, for tests.
+- Audit log actions: `integration.cloudflare_connected`, `integration.cloudflare_deployed`, `integration.cloudflare_domain_added`, `integration.cloudflare_zone_added`, `integration.cloudflare_disconnected`.
+- Troubleshooting: "didn't accept the token" = expired, deleted or mistyped; "doesn't allow" = a permission from step 2 is missing; a new domain stays "pending" until its nameservers point to Cloudflare (usually within an hour, up to a day); the https certificate for a Custom Domain usually works within a few minutes.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NativeIntegrations, type NativeService } from "@/components/integrations/native-integrations";
+import { CloudflareIntegration } from "@/components/integrations/cloudflare-integration";
 import { HostingerIntegration } from "@/components/integrations/hostinger-integration";
 import { IntegrationSearchProvider, SearchVisible } from "@/components/integrations/integration-search";
 import { VercelIntegration } from "@/components/integrations/vercel-integration";
@@ -10,6 +11,7 @@ import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { googleClientFor, isGoogleConfigured, workspaceGoogleAppId } from "@/lib/integrations/google/oauth";
 import { serverOrigin } from "@/lib/origin";
+import { cloudflareSummary } from "@/lib/integrations/cloudflare";
 import { hostingerSummary } from "@/lib/integrations/hostinger";
 import { vercelSummary } from "@/lib/integrations/vercel";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -113,6 +115,9 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">
             <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+          </SearchVisible>
+          <SearchVisible id="cloudflare">
+            <CloudflareIntegration connection={admin ? await cloudflareSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
           </SearchVisible>
         </VercelIntegration>
       </div>

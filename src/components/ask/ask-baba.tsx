@@ -702,6 +702,7 @@ export function AskBaba({
         case "db_request":
         case "vercel_request":
         case "hostinger_request":
+        case "cloudflare_request":
         case "oauth_app_request":
         case "key_request": {
           const itemId = `${event.type}-${event.id}`;
@@ -722,6 +723,8 @@ export function AskBaba({
               ? { id: itemId, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" }
               : event.type === "hostinger_request"
               ? { id: itemId, type: "hostinger_request", reason: event.reason, status: "pending" }
+              : event.type === "cloudflare_request"
+              ? { id: itemId, type: "cloudflare_request", reason: event.reason, status: "pending" }
               : event.type === "vercel_request"
               ? { id: itemId, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" }
               : event.type === "connect_request"

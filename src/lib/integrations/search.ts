@@ -62,6 +62,12 @@ export const pageEntries: SearchEntry[] = [
     category: "hosting",
     keywords: ["hosting", "host", "domain", "domains", "dns", "website", "site", "nameservers", "records"],
   },
+  {
+    id: "cloudflare",
+    name: "Cloudflare",
+    category: "hosting",
+    keywords: ["hosting", "host", "deploy", "website", "site", "publish", "live", "domain", "domains", "dns", "nameservers", "workers", "pages", "cdn", "ssl"],
+  },
 ];
 
 /** Lower case, no accents, only letters, digits and single spaces. */

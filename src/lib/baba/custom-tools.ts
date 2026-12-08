@@ -32,6 +32,16 @@ import {
   runHostingerTool,
 } from "@/lib/integrations/hostinger";
 import {
+  CLOUDFLARE_CARD_TOOLS,
+  CLOUDFLARE_LABELS,
+  CLOUDFLARE_LONG_RUNNING,
+  CLOUDFLARE_NEEDS_APPROVAL,
+  CLOUDFLARE_TOOL_NAMES,
+  cloudflareApprovalSummary,
+  cloudflareSummary,
+  runCloudflareTool,
+} from "@/lib/integrations/cloudflare";
+import {
   runVercelTool,
   vercelApprovalSummary,
   vercelSummary,
@@ -78,7 +88,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -94,7 +104,7 @@ function label(name: string, input: Input) {
     case "run_custom_agent":
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
-      return VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -105,6 +115,7 @@ function summary(name: string, input: Input) {
   if (NATIVE_TOOL_NAMES.has(name)) return nativeApprovalSummary(name, input);
   if (VERCEL_TOOL_NAMES.has(name)) return vercelApprovalSummary(name, input);
   if (HOSTINGER_TOOL_NAMES.has(name)) return hostingerApprovalSummary(name, input);
+  if (CLOUDFLARE_TOOL_NAMES.has(name)) return cloudflareApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
 }
 
@@ -114,7 +125,7 @@ function summary(name: string, input: Input) {
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|run_custom_agent$|vercel_deployment_status$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -146,6 +157,7 @@ async function runTool(name: string, input: Input, scope: ToolScope) {
 async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
+  if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
@@ -302,7 +314,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     const stepLabel = label(event.name, input);
     const stepId = `custom-${event.id}`;
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -466,6 +478,27 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         sessionId,
         event.id,
         "A secure 'Connect Hostinger' box is now shown in the chat. It explains how to make an API token in hPanel (Account → API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "cloudflare_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect Cloudflare. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await cloudflareSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(sessionId, event.id, `Cloudflare is already connected (account "${current.accountName}"). Carry on (cloudflare_status shows it). Only if the token stopped working, call cloudflare_connect with reconnect: true.`, false);
+        return "handled";
+      }
+      emit({ type: "cloudflare_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect Cloudflare' box is now shown in the chat. It explains how to make an API token at dash.cloudflare.com/profile/api-tokens and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
@@ -650,7 +683,7 @@ export async function decidePendingTool(input: {
     return result;
   };
   // A deploy takes minutes: answer the click now, keep going after the response (Baba posts the result)
-  if (VERCEL_LONG_RUNNING.has(claimed.tool_name)) {
+  if (VERCEL_LONG_RUNNING.has(claimed.tool_name) || CLOUDFLARE_LONG_RUNNING.has(claimed.tool_name)) {
     const run = finish()
       .catch(async (error: unknown) => {
         console.error(`[custom-tools] ${claimed.tool_name} (after approval)`, error);

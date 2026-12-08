@@ -14,14 +14,15 @@ test("every card on the page has one entry (no duplicate Slack, HubSpot, Outlook
   assert.ok(!ids.includes("outlook"), "Outlook is the Microsoft 365 card");
 });
 
-test("hosting words find Vercel and Hostinger", () => {
+test("hosting words find Vercel, Hostinger and Cloudflare", () => {
   for (const query of ["host", "hosting", "Hosting", "vercel", "domain", "dns", "deploy", "website"]) {
     const found = find(query);
     assert.ok(found.includes("vercel") || found.includes("hostinger"), `${query} → ${found.join(",")}`);
   }
   assert.deepEqual(find("vercel").slice(0, 1), ["vercel"]);
   assert.deepEqual(find("hostinger").slice(0, 1), ["hostinger"]);
-  assert.deepEqual(new Set(find("host")), new Set(["vercel", "hostinger"]));
+  assert.deepEqual(find("cloudflare").slice(0, 1), ["cloudflare"]);
+  assert.deepEqual(new Set(find("host")), new Set(["vercel", "hostinger", "cloudflare"]));
 });
 
 test("Slack finds exactly one card", () => {
@@ -51,6 +52,6 @@ test("names rank above keywords, and every word must match", () => {
 });
 
 test("category filter narrows the results", () => {
-  assert.deepEqual(new Set(find("", "hosting")), new Set(["vercel", "hostinger"]));
+  assert.deepEqual(new Set(find("", "hosting")), new Set(["vercel", "hostinger", "cloudflare"]));
   assert.deepEqual(find("slack", "finance"), []);
 });

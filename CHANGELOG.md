@@ -1,5 +1,18 @@
 # Changelog
 
+## 2026-12-17
+- **New: Cloudflare hosting and custom domains.** Baba can now put a website it built on your own Cloudflare account and connect your domain to it. Say "put my website on Cloudflare" or "connect example.com to my Cloudflare site". A secure box in the chat (or Integrations → **Hosting → Cloudflare**) takes a Cloudflare API token, with steps showing which permissions it needs. The token is checked with Cloudflare, encrypted, and never shown in the chat or sent to the AI. Owners and admins only.
+- **How the hosting works:** the website's files go to Cloudflare as a Worker with static files (Cloudflare's current way to host sites; Pages is no longer being developed). The site gets a free address like `https://my-site.your-name.workers.dev`, clean addresses (`/about`) and its own 404 page. Its forms still send messages to Baba. Deploying again only uploads files that changed.
+- **How domains work:** your domain has to be in your Cloudflare account. If it isn't, Baba can add it (with your OK), shows the records Cloudflare copied over (warning you if no email records were found) and gives you the two nameservers to set where you bought the domain. Once it's active, Baba connects the domain and `www` to the site; Cloudflare makes the DNS records and the https certificate by itself.
+- **Safety:**
+  - every deploy and every domain change waits for your approval;
+  - Baba never replaces a site or app on Cloudflare that it didn't put there unless you say so;
+  - if old website records are in the way, it lists them and asks first; if connecting then fails, it puts them back;
+  - email (MX), TXT and other records are never touched.
+- The Integrations page shows the account, the sites Baba put there with their addresses, an account picker if the token can reach several, **Replace token** and **Disconnect**.
+- **To turn it on:** run `npm run baba:setup` once after deploying, so Baba gets the new tools, then start a new chat. There is no database change.
+- **Tested only against a pretend Cloudflare**, not a real account yet: every tool end to end (deploy, unchanged files skipped, refusing to replace another Worker, records asked about then replaced, email kept, records put back after a failed attach, adding a new domain), 9 new unit tests (287 in all), and the card checked on laptop and phone sizes.
+
 ## 2026-12-16
 - **Fix: text boxes that looked broken.** Many multi-line boxes (the reason when deleting a workspace or declining a request, a custom agent's instructions, editing a memory, pasting text into the knowledge base, workflow steps, a plan's features, the admin note and announcement) used the style made for one-line boxes. So they were only one line tall whatever their size, the text sat against the top edge, and the border showed bright white. They now have room for their lines, even padding, the normal border, and can be dragged taller.
 - **Every field now looks the same.** Text boxes, multi-line boxes, dropdowns and search boxes share one style: the same height, padding, border, background, focus outline, placeholder colour and label above them. Some had their own look (a few search boxes, the database connection card, the approval card's edit box, the new-workspace box, the admin search boxes), and some smaller dropdowns were meant to be narrower or shorter but weren't, because the extra size was being ignored.

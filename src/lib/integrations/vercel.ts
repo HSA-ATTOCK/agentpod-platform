@@ -304,6 +304,15 @@ async function statusText(api: VercelApi, conn: VercelConnection) {
 
 /** A website Baba published as a preview: its current files with the placeholders filled in for the Vercel address. */
 async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
+  const built = await babaSiteFiles(ctx, siteId, siteUrl);
+  return { ...built, files: withStaticConfig(built.files) };
+}
+
+/**
+ * A website Baba published as a preview, for another host (Vercel, Cloudflare): its current version's
+ * files, with the placeholders filled in for its address there (forms keep sending to Baba).
+ */
+export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
   const db = getSupabaseAdmin();
   const { data: site } = await db.from("sites").select("id, slug, name, current_version").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("That website wasn't found in this workspace. Use site_list for the right site_id (publish a preview first with site_publish_preview).");
@@ -319,7 +328,7 @@ async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
       : new Uint8Array(await data.arrayBuffer());
     files.push({ path, bytes });
   }
-  return { files: withStaticConfig(files), site, version: ver.version as number };
+  return { files, site, version: ver.version as number };
 }
 
 /** What a deploy is made from: a Baba website's current version, or an app's source zip from a chat. */

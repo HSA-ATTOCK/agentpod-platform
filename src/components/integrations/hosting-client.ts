@@ -1,6 +1,6 @@
 "use client";
 
-/** Browser calls for the Vercel and Hostinger connections (the token goes to Baba's server only, never to the AI). */
+/** Browser calls for the Vercel, Hostinger and Cloudflare connections (the token goes to Baba's server only, never to the AI). */
 
 export type VercelTeamOption = { id: string; slug: string; name: string };
 export type VercelConnected = { username: string; teamId: string | null; teamName: string | null; teams: VercelTeamOption[] };
@@ -28,3 +28,10 @@ export const VERCEL_TOKENS_URL = "https://vercel.com/account/tokens";
 export const connectHostinger = (token: string) => call<{ domains: string[] }>("POST", "/api/integrations/hostinger", { token });
 export const disconnectHostinger = () => call<{ ok: true }>("DELETE", "/api/integrations/hostinger");
 export const HOSTINGER_TOKENS_URL = "https://hpanel.hostinger.com/profile/api";
+
+// ---- Cloudflare (same secure-box pattern) ----
+export type CloudflareConnected = { accountId: string; accountName: string; accounts: { id: string; name: string }[]; subdomain: string | null };
+export const connectCloudflare = (token: string, accountId?: string) => call<CloudflareConnected>("POST", "/api/integrations/cloudflare", { token, accountId: accountId?.trim() || undefined });
+export const chooseCloudflareAccount = (accountId: string) => call<{ accountId: string; accountName: string; subdomain: string | null }>("PATCH", "/api/integrations/cloudflare", { accountId });
+export const disconnectCloudflare = () => call<{ ok: true }>("DELETE", "/api/integrations/cloudflare");
+export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";

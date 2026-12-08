@@ -3,6 +3,7 @@ import { APP_RULES, appTools } from "./app-tools.mjs";
 import { CONNECTION_RULES, connectionTools } from "./connection-tools.mjs";
 import { GOOGLE_RULES, googleTools } from "./google-tools.mjs";
 import { NATIVE_RULES, nativeTools } from "./native-tools.mjs";
+import { CLOUDFLARE_RULES, cloudflareTools } from "./cloudflare-tools.mjs";
 import { HOSTINGER_RULES, hostingerTools } from "./hostinger-tools.mjs";
 import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
@@ -435,8 +436,9 @@ export const baba = {
     NATIVE_RULES,
     VERCEL_RULES,
     HOSTINGER_RULES,
+    CLOUDFLARE_RULES,
   ].join("\n"),
-  tools: [toolset({ web: true }), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...vercelTools, ...hostingerTools],
+  tools: [toolset({ web: true }), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...vercelTools, ...hostingerTools, ...cloudflareTools],
 };
 
 /** Builds Baba's multiagent block from the specialists' stored agent IDs. */

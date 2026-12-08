@@ -184,6 +184,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `Hostinger (domains and DNS): connected (${(hostingerRow.config as { domains?: number } | null)?.domains ?? 0} domains). Use hostinger_status, hostinger_dns_records and hostinger_point_to_vercel.`
       : "Hostinger (domains and DNS): not connected. Use hostinger_connect: it shows a secure box for a Hostinger API token.",
   );
+  const { data: cloudflareRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "cloudflare")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    cloudflareRow
+      ? `Cloudflare (hosting and domains): connected, account "${(cloudflareRow.config as { accountName?: string } | null)?.accountName ?? "?"}". Use cloudflare_status, cloudflare_deploy and cloudflare_add_domain.`
+      : "Cloudflare (hosting and domains): not connected. Use cloudflare_connect: it shows a secure box for a Cloudflare API token.",
+  );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
   return lines.join("\n\n");
 }
