@@ -193,7 +193,7 @@ export async function listConnectionsText(workspaceId: string) {
     .maybeSingle();
   lines.push(
     cloudflareRow
-      ? `Cloudflare (hosting and domains): connected, account "${(cloudflareRow.config as { accountName?: string } | null)?.accountName ?? "?"}". Use cloudflare_status, cloudflare_deploy and cloudflare_add_domain.`
+      ? `Cloudflare (hosting and domains): connected, account "${(cloudflareRow.config as { accountName?: string } | null)?.accountName ?? "?"}". Use cloudflare_status, cloudflare_deploy, cloudflare_add_domain and cloudflare_add_path (a path like example.com/shop).`
       : "Cloudflare (hosting and domains): not connected. Use cloudflare_connect: it shows a secure box for a Cloudflare API token.",
   );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");

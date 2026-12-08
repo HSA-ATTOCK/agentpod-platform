@@ -84,7 +84,8 @@ export type CloudflareDeployEntry = {
  * A Baba website on the workspace's own Cloudflare account. `urls`: own domains first, then workers.dev.
  * `version`: the website version that's live there. `history`: its deploys, newest first.
  */
-export type CloudflareHosting = { siteId: string; worker: string; urls: string[]; at: string; version: number | null; history: CloudflareDeployEntry[] };
+/** `paths`: addresses under another domain that show the site (https://6wix.com/bb/), also in `urls`. */
+export type CloudflareHosting = { siteId: string; worker: string; urls: string[]; paths?: string[]; at: string; version: number | null; history: CloudflareDeployEntry[] };
 
 /** What Redeploy on a website's page would put on Cloudflare. */
 export type CloudflareRedeployPlan = { kind: "newest" | "again" | "none"; version: number | null; label: string; detail: string };

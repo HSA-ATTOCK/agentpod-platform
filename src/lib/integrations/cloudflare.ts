@@ -11,7 +11,10 @@ import {
   cloudflareDomain,
   conflictingRecords,
   createCloudflareApi,
+  mountPatterns,
+  mountUrl,
   recordsText,
+  siteMount,
   TOKEN_HELP,
   workerName,
   wwwPartner,
@@ -19,6 +22,8 @@ import {
   type CloudflareApi,
   type CloudflareDnsRecord,
   type CloudflareZone,
+  type SiteMount,
+  type WorkerRoute,
 } from "./cloudflare-api";
 import { decrypt, encrypt } from "./crypto";
 import { hostingerSummary } from "./hostinger";
@@ -34,13 +39,16 @@ import { babaSiteFiles } from "./vercel";
  *   record and the https certificate itself; Baba only removes the old website records for that exact
  *   name when the user agreed (email records are never touched). If the domain isn't on Cloudflare yet,
  *   Baba can add it, and the user then switches its nameservers at their registrar.
- * Deploying and changing a domain need a person's approval.
+ * - show it under a path of another domain the account runs (6wix.com/bb), with a Worker route: the
+ *   site's Worker takes the path off and adds it back to the site's links.
+ * Deploying and changing a domain or path need a person's approval.
  */
 
 export const CLOUDFLARE_PROVIDER = "cloudflare";
 
 /** `origins`: a Baba website's addresses on Cloudflare (workers.dev, own domains), for its forms. */
-type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[]; version?: number; history?: CloudflareDeployEntry[] };
+/** `mounts`: paths of other domains that show the site (6wix.com/bb), through Worker routes. */
+type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[]; version?: number; history?: CloudflareDeployEntry[]; mounts?: SiteMount[] };
 export type CloudflareConfig = {
   accountId: string;
   accountName: string;
@@ -79,7 +87,7 @@ export async function cloudflareSummary(workspaceId: string) {
   const conn = await cloudflareConnection(workspaceId).catch(() => null);
   if (!conn) return null;
   const { accountId, accountName, accounts, subdomain, deployments = [], connectedAt } = conn.config;
-  return { accountId, accountName, accounts, subdomain, connectedAt, deployments: deployments.slice(0, 10).map((d) => ({ worker: d.worker, url: d.url, at: d.at, domains: d.origins.filter((o) => !o.endsWith(".workers.dev")) })) };
+  return { accountId, accountName, accounts, subdomain, connectedAt, deployments: deployments.slice(0, 10).map((d) => ({ worker: d.worker, url: d.url, at: d.at, domains: [...d.origins.filter((o) => !o.endsWith(".workers.dev")), ...(d.mounts ?? []).map(mountUrl)] })) };
 }
 
 /** A Baba website's addresses on the workspace's Cloudflare account, for the form endpoint. Never throws. */
@@ -93,7 +101,8 @@ export async function cloudflareOriginsForSite(workspaceId: string, siteId: stri
       .limit(1)
       .maybeSingle();
     const deployments = (data?.config as unknown as CloudflareConfig | null)?.deployments ?? [];
-    return [...new Set(deployments.filter((d) => d.siteId === siteId).flatMap((d) => d.origins))];
+    const mine = deployments.filter((d) => d.siteId === siteId);
+    return [...new Set([...mine.flatMap((d) => d.origins), ...mine.flatMap((d) => (d.mounts ?? []).map((m) => `https://${m.host}`))])];
   } catch {
     return [];
   }
@@ -124,10 +133,12 @@ export async function cloudflareSites(workspaceId: string): Promise<CloudflareHo
       .filter((d): d is DeploymentRecord & { siteId: string } => Boolean(d.siteId))
       .map((d) => {
         const all = [...new Set([...d.origins, ...(d.url ? [d.url] : [])])];
+        const paths = (d.mounts ?? []).map(mountUrl);
         return {
           siteId: d.siteId,
           worker: d.worker,
-          urls: [...all.filter((o) => !o.endsWith(".workers.dev")), ...all.filter((o) => o.endsWith(".workers.dev"))],
+          urls: [...all.filter((o) => !o.endsWith(".workers.dev")), ...paths, ...all.filter((o) => o.endsWith(".workers.dev"))],
+          paths,
           at: d.at,
           version: d.version ?? null,
           history: historyOf(d),
@@ -234,17 +245,19 @@ type Result = { text: string; isError: boolean };
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 /** Tools answered here (the card tool, cloudflare_connect, is shown by custom-tools.ts). */
-export const CLOUDFLARE_TOOL_NAMES = new Set(["cloudflare_status", "cloudflare_deploy", "cloudflare_add_domain", "cloudflare_check_domain", "cloudflare_dns_records"]);
-export const CLOUDFLARE_NEEDS_APPROVAL = new Set(["cloudflare_deploy", "cloudflare_add_domain"]);
+export const CLOUDFLARE_TOOL_NAMES = new Set(["cloudflare_status", "cloudflare_deploy", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path", "cloudflare_check_domain", "cloudflare_dns_records"]);
+export const CLOUDFLARE_NEEDS_APPROVAL = new Set(["cloudflare_deploy", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path"]);
 export const CLOUDFLARE_CARD_TOOLS = new Set(["cloudflare_connect"]);
 /** Approved tools that can take a while: they finish after the approval click has been answered. */
-export const CLOUDFLARE_LONG_RUNNING = new Set(["cloudflare_deploy"]);
+export const CLOUDFLARE_LONG_RUNNING = new Set(["cloudflare_deploy", "cloudflare_add_path"]);
 
 export const CLOUDFLARE_LABELS: Record<string, string> = {
   cloudflare_connect: "Asking you to connect Cloudflare",
   cloudflare_status: "Checking your Cloudflare account",
   cloudflare_deploy: "Putting it on Cloudflare",
   cloudflare_add_domain: "Connecting your domain on Cloudflare",
+  cloudflare_add_path: "Putting the website on your domain's path",
+  cloudflare_remove_path: "Taking the website off that path",
   cloudflare_check_domain: "Checking your domain on Cloudflare",
   cloudflare_dns_records: "Reading DNS records on Cloudflare",
 };
@@ -267,6 +280,19 @@ export function cloudflareApprovalSummary(name: string, input: Input) {
     const parts = [`Connect ${domain}${input.include_www === false ? "" : " (and its www address)"} to the Cloudflare site "${nameFrom(input)}"`];
     if (input.add_to_cloudflare === true) parts.push(`add ${domain} to your Cloudflare account if it isn't there yet (you then switch its nameservers)`);
     if (input.replace_existing === true) parts.push("replace the old website records for those addresses (email records stay)");
+    return parts.join("; ");
+  }
+  if (name === "cloudflare_add_path" || name === "cloudflare_remove_path") {
+    let where = `${str(input, "domain")}${str(input, "path") ? ` ${str(input, "path")}` : ""}`;
+    try {
+      where = mountUrl(siteMount(str(input, "domain"), str(input, "path") || undefined));
+    } catch {
+      // shown as given
+    }
+    if (name === "cloudflare_remove_path") return `Stop showing the Cloudflare site "${nameFrom(input)}" at ${where} (the rest of the domain isn't touched)`;
+    const parts = [`Show the Cloudflare site "${nameFrom(input)}" at ${where} (a Cloudflare Worker route; the rest of the domain isn't touched)`];
+    if (input.proxy_existing === true) parts.push("turn on Cloudflare's proxy (orange cloud) for that domain's website records");
+    if (input.replace_existing === true) parts.push("replace the Worker route that's on that path now");
     return parts.join("; ");
   }
   return name;
@@ -293,6 +319,10 @@ export async function runCloudflareTool(name: string, input: Input, scope: { ctx
         return await deploy(conn, ctx, input, scope.conversationId ?? null);
       case "cloudflare_add_domain":
         return await addDomain(api, conn, ctx, input);
+      case "cloudflare_add_path":
+        return await addPath(api, conn, ctx, input, scope.conversationId ?? null);
+      case "cloudflare_remove_path":
+        return await removePath(api, conn, ctx, input);
       case "cloudflare_check_domain":
         return await checkDomain(api, conn, input);
       case "cloudflare_dns_records":
@@ -326,7 +356,7 @@ async function statusText(api: CloudflareApi, conn: CloudflareConnection) {
     conn.config.deployments?.length
       ? `Put there by Baba recently:\n${conn.config.deployments
           .slice(0, 8)
-          .map((d) => `- ${d.worker}: ${d.origins.join(", ") || d.url} (${d.at.slice(0, 10)}${d.siteId ? `, Baba site ${d.siteId}` : ""})`)
+          .map((d) => `- ${d.worker}: ${[...d.origins, ...(d.mounts ?? []).map(mountUrl)].join(", ") || d.url} (${d.at.slice(0, 10)}${d.siteId ? `, Baba site ${d.siteId}` : ""})`)
           .join("\n")}`
       : "",
   ];
@@ -342,6 +372,7 @@ async function remember(workspaceId: string, conn: CloudflareConnection, record:
     siteId: record.siteId ?? earlier?.siteId,
     version: record.version ?? earlier?.version,
     origins: [...new Set([...record.origins, ...(earlier?.origins ?? [])])],
+    mounts: record.mounts ?? earlier?.mounts,
     history: [...(record.history ?? []), ...(earlier ? historyOf(earlier) : [])].slice(0, 20),
   };
   const deployments = [merged, ...(fresh.config.deployments ?? []).filter((d) => d.worker !== record.worker)].slice(0, 20);
@@ -377,6 +408,8 @@ export async function deploySite(args: {
   replaceOtherSite?: boolean;
   how: CloudflareDeployEntry["how"];
   conversationId?: string | null;
+  /** The paths of other domains it's shown under (default: the ones it has). */
+  mounts?: SiteMount[];
 }): Promise<SiteDeploy> {
   const { ctx, conn, siteId, worker } = args;
   if (!canManage(ctx.workspace.role)) throw new CloudflareActionError("Only workspace owners and admins can put websites on Cloudflare.", 403);
@@ -401,6 +434,7 @@ export async function deploySite(args: {
   // The address used inside the site (sitemap, share links): its own domain if it has one
   const ownDomain = earlier?.origins.find((o) => !o.endsWith(".workers.dev")) ?? null;
   const siteUrl = ownDomain ?? devUrl ?? `https://${worker}.workers.dev`;
+  const mounts = args.mounts ?? earlier?.mounts ?? [];
   let built: Awaited<ReturnType<typeof babaSiteFiles>>;
   try {
     built = await babaSiteFiles(ctx, siteId, siteUrl, args.version ?? undefined);
@@ -418,7 +452,7 @@ export async function deploySite(args: {
   });
   let result: { files: number; uploaded: number };
   try {
-    result = await api.deployStatic(accountId, worker, built.files);
+    result = await api.deployStatic(accountId, worker, built.files, undefined, { mounts });
   } catch (error) {
     // Kept in the site's history (if it's already on Cloudflare), so the page shows the failure
     if (earlier) await remember(ctx.workspace.id, conn, { ...earlier, history: [entry("failed", { error: explain(error).slice(0, 300) })] }).catch(() => undefined);
@@ -432,6 +466,7 @@ export async function deploySite(args: {
     siteId: built.site.id,
     origins,
     version: built.version,
+    mounts,
     history: [entry("ready", { files: result.files, uploaded: result.uploaded })],
   });
   await audit({
@@ -572,6 +607,155 @@ async function addDomain(api: CloudflareApi, conn: CloudflareConnection, ctx: Ap
     ]
       .filter(Boolean)
       .join("\n\n"),
+    isError: false,
+  };
+}
+
+const sameMount = (a: SiteMount, b: SiteMount) => a.host === b.host && a.path === b.path;
+
+/**
+ * Shows a Baba site on Cloudflare under a path of another domain in the account (6wix.com/bb), leaving the
+ * rest of that domain as it is: the site's Worker is deployed again knowing the path, then two Worker
+ * routes (the path, and everything under it) send those addresses to it. The domain's website records
+ * must go through Cloudflare (orange cloud) for routes to run: if there are none, Cloudflare's placeholder
+ * record is added; if they don't, nothing changes unless the user agreed (proxy_existing).
+ */
+async function addPath(api: CloudflareApi, conn: CloudflareConnection, ctx: AppContext, input: Input, conversationId: string | null): Promise<Result> {
+  if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can change where a website is shown.", isError: true };
+  const worker = workerName(str(input, "site_name"));
+  const mount = siteMount(str(input, "domain"), str(input, "path") || undefined);
+  const where = mountUrl(mount);
+  const { accountId } = conn.config;
+  const record = (conn.config.deployments ?? []).find((d) => d.worker === worker);
+  if (!record?.siteId) return { text: `Baba hasn't put a website on Cloudflare as "${worker}". Put it there first with cloudflare_deploy (cloudflare_status lists the sites), then add the path.`, isError: true };
+
+  const zone = await api.findZone(mount.host, accountId);
+  if (!zone) {
+    return {
+      text: `Nothing was changed. ${apexOf(mount.host)} isn't in this Cloudflare account, and a path of a domain can only be used when Cloudflare runs the domain's DNS. The user can add the domain in the Cloudflare dashboard (Add a domain) and switch its nameservers, then ask again.`,
+      isError: false,
+    };
+  }
+  if (zone.status !== "active") return { text: `Nothing was changed.\n\n${nameserverText(zone)}`, isError: false };
+
+  // Routes only run when the domain's address goes through Cloudflare (orange cloud)
+  const [records, custom, routes] = await Promise.all([
+    api.dnsRecords(zone.id, mount.host),
+    api.workerDomains(accountId, { hostname: mount.host }).catch(() => []),
+    api.workerRoutes(zone.id),
+  ]);
+  const web = records.filter((r) => r.name === mount.host && ["A", "AAAA", "CNAME"].includes(r.type));
+  const notProxied = web.filter((r) => !r.proxied && !r.readOnly);
+  if (!custom.length && notProxied.length && input.proxy_existing !== true) {
+    return {
+      text: [
+        `Nothing was changed. ${mount.host} points straight to another server without going through Cloudflare (grey cloud):\n${recordsText(notProxied)}`,
+        `A path like ${where} only works when ${mount.host} goes through Cloudflare (orange cloud). Turning that on keeps the current website at ${mount.host}, but its traffic then passes through Cloudflare, which can matter if that server has its own https setup. If the user agrees, call cloudflare_add_path again with proxy_existing: true. Or use a subdomain instead (cloudflare_add_domain), which doesn't touch ${mount.host}.`,
+      ].join("\n\n"),
+      isError: false,
+    };
+  }
+  const patterns = mountPatterns(mount);
+  const clash = routes.filter((r) => patterns.includes(r.pattern) && r.script !== worker);
+  if (clash.length && input.replace_existing !== true) {
+    return {
+      text: `Nothing was changed. ${where} is already sent to ${clash.map((r) => (r.script ? `the Worker "${r.script}"` : "no Worker (an exception someone set up)")).join(" and ")} (${clash.map((r) => r.pattern).join(", ")}). If the user agrees to replace that, call cloudflare_add_path again with replace_existing: true.`,
+      isError: false,
+    };
+  }
+
+  // 1. The site's Worker, deployed again knowing the path (same version; unchanged files aren't sent)
+  const before = record.mounts ?? [];
+  const mounts = before.some((m) => sameMount(m, mount)) ? before : [...before, mount];
+  let deployed: SiteDeploy;
+  try {
+    deployed = await deploySite({ ctx, conn, siteId: record.siteId, worker, version: record.version ?? null, how: "chat", conversationId, mounts });
+  } catch (error) {
+    return { text: `Nothing was changed on ${mount.host}: putting the site there again failed (${explain(error)}).`, isError: true };
+  }
+
+  // 2. DNS and routes; undone if a step fails
+  const changed: string[] = [];
+  const created: WorkerRoute[] = [];
+  const removed: WorkerRoute[] = [];
+  let placeholder: CloudflareDnsRecord | null = null;
+  const proxied: CloudflareDnsRecord[] = [];
+  try {
+    if (!custom.length && !web.length) {
+      placeholder = await api.createDnsRecord(zone.id, { type: "AAAA", name: mount.host, content: "100::", proxied: true, ttl: 1 });
+      changed.push(`Added Cloudflare's placeholder record for ${mount.host} (AAAA 100::, through Cloudflare), because nothing was there yet.`);
+    }
+    if (!custom.length && notProxied.length) {
+      for (const r of notProxied) proxied.push(await api.updateDnsRecord(zone.id, r.id, { proxied: true }));
+      changed.push(`Turned on Cloudflare's proxy (orange cloud) for: ${notProxied.map((r) => `${r.type} ${r.name} → ${r.content}`).join(", ")}.`);
+    }
+    for (const r of clash) {
+      await api.deleteWorkerRoute(zone.id, r.id);
+      removed.push(r);
+    }
+    for (const pattern of patterns) {
+      if (routes.some((r) => r.pattern === pattern && r.script === worker)) continue;
+      created.push(await api.createWorkerRoute(zone.id, pattern, worker));
+    }
+  } catch (error) {
+    const undo = async (what: string, step: () => Promise<unknown>) => step().catch((e) => console.error(`[cloudflare] undo ${what}`, e instanceof Error ? e.message : e));
+    for (const r of created) await undo("route", () => api.deleteWorkerRoute(zone.id, r.id));
+    for (const r of removed) await undo("route", () => (r.script ? api.createWorkerRoute(zone.id, r.pattern, r.script) : Promise.resolve()));
+    for (const r of proxied) await undo("proxy", () => api.updateDnsRecord(zone.id, r.id, { proxied: false }));
+    if (placeholder) await undo("placeholder", () => api.deleteDnsRecord(zone.id, placeholder!.id));
+    await remember(ctx.workspace.id, conn, { ...record, history: [], mounts: before }).catch(() => undefined);
+    const why = explain(error);
+    const permission = error instanceof CloudflareError && (error.status === 403 || error.status === 401) ? " The token needs Zone → Workers Routes → Edit (part of the \"Edit Cloudflare Workers\" template) for this domain." : "";
+    return { text: `Showing the site at ${where} failed: ${why}${permission}\nWhat Baba changed for it was put back; ${mount.host} is as it was.`, isError: true };
+  }
+
+  await audit({
+    actorId: ctx.user.id,
+    actorEmail: ctx.user.email,
+    workspaceId: ctx.workspace.id,
+    action: "integration.cloudflare_path_added",
+    targetType: "cloudflare_worker",
+    targetId: worker,
+    details: { address: where, routes: patterns, replacedRoutes: removed.map((r) => `${r.pattern} → ${r.script ?? "none"}`), placeholder: Boolean(placeholder), proxied: notProxied.map((r) => `${r.type} ${r.name}`) },
+  });
+  return {
+    text: [
+      `${where} now shows the Cloudflare site "${worker}" (website version ${deployed.version}). The rest of ${mount.host} isn't changed${placeholder ? " (there was nothing else there)" : ""}.`,
+      ...changed,
+      removed.length ? `Replaced the route that was there: ${removed.map((r) => `${r.pattern} → ${r.script ?? "no Worker"}`).join(", ")}.` : "",
+      `The site's links are adjusted for the path (/menu/ becomes ${mount.path}/menu/), so its pages, pictures and styles load there. If a page looks broken there, it's usually a script that loads files from fixed addresses: a subdomain (cloudflare_add_domain) avoids that.`,
+      "Its forms keep sending messages to Baba. It works straight away; cloudflare_remove_path takes it off again.",
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    isError: false,
+  };
+}
+
+async function removePath(api: CloudflareApi, conn: CloudflareConnection, ctx: AppContext, input: Input): Promise<Result> {
+  if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can change where a website is shown.", isError: true };
+  const worker = workerName(str(input, "site_name"));
+  const mount = siteMount(str(input, "domain"), str(input, "path") || undefined);
+  const where = mountUrl(mount);
+  const zone = await api.findZone(mount.host, conn.config.accountId);
+  if (!zone) return { text: `${apexOf(mount.host)} isn't in this Cloudflare account, so nothing was changed.`, isError: false };
+  const patterns = mountPatterns(mount);
+  const mine = (await api.workerRoutes(zone.id)).filter((r) => patterns.includes(r.pattern) && r.script === worker);
+  for (const r of mine) await api.deleteWorkerRoute(zone.id, r.id);
+  const record = (conn.config.deployments ?? []).find((d) => d.worker === worker);
+  if (record) await remember(ctx.workspace.id, conn, { ...record, history: [], mounts: (record.mounts ?? []).filter((m) => !sameMount(m, mount)) });
+  if (!mine.length) return { text: `${where} wasn't sent to the Cloudflare site "${worker}", so nothing was changed.`, isError: false };
+  await audit({
+    actorId: ctx.user.id,
+    actorEmail: ctx.user.email,
+    workspaceId: ctx.workspace.id,
+    action: "integration.cloudflare_path_removed",
+    targetType: "cloudflare_worker",
+    targetId: worker,
+    details: { address: where, routes: mine.map((r) => r.pattern) },
+  });
+  return {
+    text: `${where} no longer shows the site "${worker}"; it now shows whatever ${mount.host} shows for other paths. The site's other addresses are unchanged. DNS records were left as they are (including Cloudflare's placeholder record, if Baba added one: it can be removed in Cloudflare's DNS page if nothing else uses ${mount.host}).`,
     isError: false,
   };
 }

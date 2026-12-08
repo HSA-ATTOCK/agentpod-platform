@@ -33,6 +33,7 @@ export type CloudflareAccount = { id: string; name: string };
 export type CloudflareZone = { id: string; name: string; status: string; nameServers: string[]; originalNameServers: string[] };
 export type CloudflareDnsRecord = { id: string; type: string; name: string; content: string; proxied: boolean; ttl: number; readOnly: boolean };
 export type WorkerDomain = { id: string; hostname: string; service: string; zoneId: string; zoneName: string };
+export type WorkerRoute = { id: string; pattern: string; script: string | null };
 export type SiteFile = { path: string; bytes: Uint8Array };
 
 /** The permissions Baba's token needs, in Cloudflare's words (shown when a call is refused). */
@@ -163,8 +164,142 @@ export function assetManifest(files: SiteFile[]) {
   return { manifest, byHash };
 }
 
-/** The Worker in front of the files: it only hands every request to them (the 404 page for unknown paths). */
-export const WORKER_SCRIPT = "export default {\n  async fetch(request, env) {\n    return env.ASSETS.fetch(request);\n  },\n};\n";
+/** A website shown under a path of another domain: 6wix.com/bb is { host: "6wix.com", path: "/bb" }. */
+export type SiteMount = { host: string; path: string };
+
+/** A path like /bb or /shop/cafe (letters, numbers, - _ . ~; up to 3 parts), without the trailing slash. */
+export function sitePath(raw: string) {
+  const path = `/${raw.trim().replace(/^\/+|\/+$/g, "")}`;
+  const parts = path.split("/").slice(1);
+  if (path === "/" || parts.length > 3 || path.length > 60 || parts.some((p) => !/^[A-Za-z0-9._~-]+$/.test(p) || p === "." || p === "..")) {
+    throw new Error("Give a path like /bb or /shop (letters, numbers and dashes; up to 3 parts).");
+  }
+  return path;
+}
+
+/** "6wix.com/bb", "https://6wix.com/bb/" → { host: "6wix.com", path: "/bb" }; the path can also be given on its own. */
+export function siteMount(domain: string, path?: string): SiteMount {
+  const raw = domain.trim().replace(/^https?:\/\//i, "");
+  const slash = raw.indexOf("/");
+  const host = cloudflareDomain(slash === -1 ? raw : raw.slice(0, slash));
+  const fromDomain = slash === -1 ? "" : raw.slice(slash);
+  const given = (path ?? "").trim();
+  if (given && fromDomain.replace(/\/+$/, "") && sitePath(given) !== sitePath(fromDomain)) throw new Error(`Two different paths were given (${fromDomain} and ${given}).`);
+  return { host, path: sitePath(given || fromDomain) };
+}
+
+export const mountUrl = (m: SiteMount) => `https://${m.host}${m.path}/`;
+/** The two route patterns for a mount: the path itself and everything under it (not /bbx). */
+export const mountPatterns = (m: SiteMount) => [`${m.host}${m.path}`, `${m.host}${m.path}/*`];
+
+/**
+ * The Worker in front of the files. Normally it hands every request to them (the 404 page for unknown
+ * paths). For a website shown under a path of another domain (BABA_PATHS, e.g. 6wix.com/bb), it takes the
+ * path off before looking up the file and adds it back to the site's own links (/menu/ → /bb/menu/) in
+ * HTML attributes and CSS, so the pages, pictures and styles still load. Scripts that build addresses
+ * themselves aren't changed.
+ */
+export const WORKER_SCRIPT = `const ATTRS = ["href", "src", "action", "formaction", "poster", "data-src", "data-href"];
+
+export function mountFor(url, mounts) {
+  return mounts.find((m) => m.host === url.hostname && (url.pathname === m.path || url.pathname.startsWith(m.path + "/")));
+}
+export function fixUrl(base, value) {
+  return typeof value === "string" && value.startsWith("/") && !value.startsWith("//") ? base + value : value;
+}
+export function fixSrcset(base, value) {
+  return value
+    .split(",")
+    .map((part) => {
+      const bits = part.trim().split(/\\s+/);
+      bits[0] = fixUrl(base, bits[0]);
+      return bits.join(" ");
+    })
+    .join(", ");
+}
+export function fixCss(base, text) {
+  return text.replace(/url\\(\\s*(['"]?)\\/(?!\\/)/g, (_m, quote) => "url(" + quote + base + "/");
+}
+
+function readMounts(env) {
+  try {
+    const list = JSON.parse(env.BABA_PATHS || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+}
+
+function rewriteHtml(base, response) {
+  let css = "";
+  return new HTMLRewriter()
+    .on("*", {
+      element(el) {
+        for (const name of ATTRS) {
+          const v = el.getAttribute(name);
+          if (v !== null) el.setAttribute(name, fixUrl(base, v));
+        }
+        const srcset = el.getAttribute("srcset");
+        if (srcset) el.setAttribute("srcset", fixSrcset(base, srcset));
+        const style = el.getAttribute("style");
+        if (style && style.includes("url(")) el.setAttribute("style", fixCss(base, style));
+      },
+    })
+    .on("meta[content]", {
+      element(el) {
+        const key = (el.getAttribute("property") || el.getAttribute("name") || "").toLowerCase();
+        if (key.startsWith("og:") || key.startsWith("twitter:")) el.setAttribute("content", fixUrl(base, el.getAttribute("content")));
+      },
+    })
+    .on("style", {
+      text(chunk) {
+        css += chunk.text;
+        if (chunk.lastInTextNode) {
+          chunk.replace(fixCss(base, css), { html: true });
+          css = "";
+        } else {
+          chunk.remove();
+        }
+      },
+    })
+    .transform(response);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const mount = mountFor(url, readMounts(env));
+    if (!mount) return env.ASSETS.fetch(request);
+    const base = mount.path;
+    if (url.pathname === base) {
+      url.pathname = base + "/";
+      return Response.redirect(url.toString(), 301);
+    }
+    const inner = new URL(url.toString());
+    inner.pathname = url.pathname.slice(base.length) || "/";
+    const response = await env.ASSETS.fetch(new Request(inner.toString(), request));
+    const location = response.headers.get("Location");
+    if (location && response.status >= 300 && response.status < 400) {
+      const to = new URL(location, inner);
+      if (to.host === inner.host) {
+        const headers = new Headers(response.headers);
+        headers.set("Location", base + to.pathname + to.search);
+        return new Response(null, { status: response.status, headers });
+      }
+      return response;
+    }
+    const type = response.headers.get("Content-Type") || "";
+    if (type.includes("text/html")) return rewriteHtml(base, response);
+    if (type.includes("text/css")) {
+      const headers = new Headers(response.headers);
+      headers.delete("Content-Length");
+      headers.delete("ETag");
+      return new Response(fixCss(base, await response.text()), { status: response.status, headers });
+    }
+    return response;
+  },
+};
+`;
 const COMPATIBILITY_DATE = "2026-11-01";
 
 export type DeployStep = "checking" | "uploading" | "publishing" | "address";
@@ -240,7 +375,7 @@ export function createCloudflareApi(token: string, options: { fetch?: Fetch; bas
      * Puts a static website on a Worker (creating it, or replacing its files) and turns on its
      * workers.dev address. Only files Cloudflare doesn't have yet are sent.
      */
-    async deployStatic(accountId: string, name: string, files: SiteFile[], onStep?: (step: DeployStep, detail?: string) => void) {
+    async deployStatic(accountId: string, name: string, files: SiteFile[], onStep?: (step: DeployStep, detail?: string) => void, options: { mounts?: SiteMount[] } = {}) {
       const { manifest, byHash } = assetManifest(files);
       onStep?.("checking");
       const session = await must<{ jwt: string; buckets?: string[][] }>("POST", `/accounts/${accountId}/workers/scripts/${name}/assets-upload-session`, { body: { manifest } });
@@ -261,11 +396,15 @@ export function createCloudflareApi(token: string, options: { fetch?: Fetch; bas
         onStep?.("uploading", `${uploaded} of ${toUpload} files`);
       }
       onStep?.("publishing");
+      const mounts = options.mounts ?? [];
+      // Paths of other domains (6wix.com/bb) go through the Worker first: without it a visit to /bb/menu/
+      // would get the site's 404 page straight from the files
+      const firstPaths = [...new Set(mounts.flatMap((m) => [m.path, `${m.path}/*`]))];
       const metadata = {
         main_module: "index.js",
         compatibility_date: COMPATIBILITY_DATE,
-        assets: { jwt: completion, config: { html_handling: "auto-trailing-slash", not_found_handling: "404-page" } },
-        bindings: [{ type: "assets", name: "ASSETS" }],
+        assets: { jwt: completion, config: { html_handling: "auto-trailing-slash", not_found_handling: "404-page", ...(firstPaths.length ? { run_worker_first: firstPaths } : {}) } },
+        bindings: [{ type: "assets", name: "ASSETS" }, ...(mounts.length ? [{ type: "plain_text", name: "BABA_PATHS", text: JSON.stringify(mounts) }] : [])],
         tags: ["baba"],
       };
       const form = new FormData();
@@ -323,6 +462,23 @@ export function createCloudflareApi(token: string, options: { fetch?: Fetch; bas
       const list = await must<{ id: string; hostname: string; service: string; zone_id: string; zone_name: string }[]>("GET", `/accounts/${accountId}/workers/domains${query.toString() ? `?${query}` : ""}`);
       return (list ?? []).map((d) => ({ id: d.id, hostname: d.hostname, service: d.service, zoneId: d.zone_id, zoneName: d.zone_name }));
     },
+    async updateDnsRecord(zoneId: string, id: string, change: Partial<Pick<CloudflareDnsRecord, "proxied">>) {
+      return recordOf(await must<RawRecord>("PATCH", `/zones/${zoneId}/dns_records/${id}`, { body: change }));
+    },
+
+    /** The zone's Worker routes (which addresses run which Worker; script is null for "no Worker"). */
+    async workerRoutes(zoneId: string): Promise<WorkerRoute[]> {
+      const list = await must<{ id: string; pattern: string; script?: string | null }[]>("GET", `/zones/${zoneId}/workers/routes`);
+      return (list ?? []).map((r) => ({ id: r.id, pattern: r.pattern, script: r.script ?? null }));
+    },
+    async createWorkerRoute(zoneId: string, pattern: string, script: string): Promise<WorkerRoute> {
+      const r = await must<{ id: string; pattern?: string; script?: string | null }>("POST", `/zones/${zoneId}/workers/routes`, { body: { pattern, script } });
+      return { id: r.id, pattern: r.pattern || pattern, script: r.script ?? script };
+    },
+    async deleteWorkerRoute(zoneId: string, id: string) {
+      await must("DELETE", `/zones/${zoneId}/workers/routes/${id}`);
+    },
+
     /** Serves the Worker on this host. Cloudflare makes the DNS record and the certificate. */
     async attachDomain(accountId: string, input: { hostname: string; service: string; zoneId: string }) {
       await must("PUT", `/accounts/${accountId}/workers/domains`, {

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-20
+- **New: show a website under a path of your domain, like `6wix.com/bb`.** Before, Baba said it couldn't do this and only offered a subdomain (`bb.6wix.com`). Now say "also put this website at 6wix.com/bb" and Baba sets it up on your Cloudflare account (it asks for your OK first). The rest of `6wix.com` stays as it is: only `/bb` and the pages under it show the website.
+- **How it works:** Cloudflare sends `6wix.com/bb` and everything under it to the website's Worker (two "Worker routes"). The Worker takes `/bb` off to find the right file, and adds it back to the site's own links, pictures and styles (`/menu/` becomes `/bb/menu/`), so the pages work there. `6wix.com/bb` goes to `6wix.com/bb/`. Forms keep sending messages to Baba. Redeploy and Roll back keep the path working.
+- **Safety:**
+  - if `6wix.com` has no website records yet, Baba adds Cloudflare's standard placeholder record (`AAAA 100::`), which routes need;
+  - if your current site at `6wix.com` doesn't go through Cloudflare (grey cloud), Baba changes nothing and explains. Only if you agree does it switch those records to go through Cloudflare (orange cloud). Email records are never touched;
+  - if another Worker already uses that path, Baba asks before replacing it;
+  - if a step fails, everything Baba changed for it is put back;
+  - "take it off 6wix.com/bb" removes the routes again.
+- The website's page lists the path under **Domains and paths**, checks it answers, and has a **Show it under a path** button.
+- **Limits:** the domain must be in your Cloudflare account. A page whose scripts load files from fixed addresses (some app-style sites) may not fully work under a path; a subdomain avoids that, and Baba says so.
+- **To turn it on:** run `npm run baba:setup` once (new tools for Baba), then start a new chat. No database change. The Cloudflare token needs **Workers Routes: Edit**, which the "Edit Cloudflare Workers" template already includes.
+- **Tested only against a pretend Cloudflare:** an empty address (placeholder added), a grey-cloud domain (asked first, then switched, email kept), a path already taken (asked first), a failed route (all changes undone), a domain not in the account, removing a path, and Redeploy keeping the paths. The Worker's own code (taking the path off, fixing links, pictures, styles, redirects) is run in 4 unit tests, plus 1 for the upload settings (295 tests in all). Not yet tried on a real Cloudflare account.
+
 ## 2026-12-19
 - **Cloudflare websites now get the same controls as Vercel ones.** A website's page has an **On Cloudflare** panel with:
   - its live addresses, and each domain connected to it with **Working** or **Not answering yet** (Cloudflare is still making the https certificate), plus **Ask Baba to connect your domain**;

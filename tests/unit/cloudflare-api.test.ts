@@ -169,3 +169,32 @@ test("attaching a domain sends the host, the Worker and the zone", async () => {
   await api.attachDomain("acc1", { hostname: "example.com", service: "acme", zoneId: "z1" });
   assert.deepEqual(calls[0].body, { hostname: "example.com", service: "acme", zone_id: "z1", environment: "production" });
 });
+
+test("a site shown under a path: the Worker learns the path and runs first there; routes are made per zone", async () => {
+  const { calls, api } = fakeCloudflare({
+    "POST /accounts/acc1/workers/scripts/acme/assets-upload-session": () => ok({ jwt: "done", buckets: [] }),
+    "PUT /accounts/acc1/workers/scripts/acme": () => ok({}),
+    "POST /accounts/acc1/workers/scripts/acme/subdomain": () => ok({}),
+    "GET /zones/z1/workers/routes": () => ok([{ id: "r1", pattern: "6wix.com/*", script: "old-site" }]),
+    "POST /zones/z1/workers/routes": () => ok({ id: "r2", pattern: "6wix.com/bb", script: "acme" }),
+    "DELETE /zones/z1/workers/routes/r1": () => ok({ id: "r1" }),
+    "PATCH /zones/z1/dns_records/d1": () => ok({ id: "d1", type: "A", name: "6wix.com", content: "203.0.113.5", proxied: true }),
+  });
+  await api.deployStatic("acc1", "acme", files, undefined, { mounts: [{ host: "6wix.com", path: "/bb" }] });
+  const metadata = JSON.parse(calls[1].form!.metadata.text);
+  assert.deepEqual(metadata.assets.config.run_worker_first, ["/bb", "/bb/*"]);
+  assert.deepEqual(metadata.bindings[1], { type: "plain_text", name: "BABA_PATHS", text: '[{"host":"6wix.com","path":"/bb"}]' });
+
+  // Without paths nothing changes from before
+  await api.deployStatic("acc1", "acme", files);
+  const plain = JSON.parse(calls[4].form!.metadata.text);
+  assert.equal(plain.assets.config.run_worker_first, undefined);
+  assert.equal(plain.bindings.length, 1);
+
+  assert.deepEqual(await api.workerRoutes("z1"), [{ id: "r1", pattern: "6wix.com/*", script: "old-site" }]);
+  assert.deepEqual(await api.createWorkerRoute("z1", "6wix.com/bb", "acme"), { id: "r2", pattern: "6wix.com/bb", script: "acme" });
+  assert.deepEqual(calls.at(-1)!.body, { pattern: "6wix.com/bb", script: "acme" });
+  await api.deleteWorkerRoute("z1", "r1");
+  assert.equal((await api.updateDnsRecord("z1", "d1", { proxied: true })).proxied, true);
+  assert.deepEqual(calls.at(-1)!.body, { proxied: true });
+});

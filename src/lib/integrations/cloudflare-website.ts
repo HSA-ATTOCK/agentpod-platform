@@ -71,13 +71,25 @@ export async function cloudflareWebsite(ctx: AppContext, worker: string): Promis
     problem = error instanceof Error ? error.message : "Cloudflare didn't answer.";
     domains = hosting.urls.filter((u) => !isDev(u)).map((u) => ({ name: u.replace(/^https:\/\//, ""), tone: "unknown" as const, text: "Couldn't check it just now." }));
   }
+  // Paths of other domains (6wix.com/bb): whether each answers
+  const paths = hosting.paths ?? [];
+  const pathStates = await Promise.all(
+    paths.map(async (url) => {
+      const name = url.replace(/^https:\/\//, "").replace(/\/$/, "");
+      const check = await checkAddress(name, 6000);
+      return check.ok
+        ? { name, tone: "ok" as const, text: `Working: it ${check.text}. Shown under a path of ${name.split("/")[0]}; the rest of that domain isn't changed.` }
+        : { name, tone: "waiting" as const, text: `Not answering: ${check.text}.` };
+    }),
+  );
+  domains = [...domains, ...pathStates];
   const saved = (site.site_versions ?? []).map((v) => v.version);
   return {
     status: "ok",
     worker,
     accountName: conn.config.accountName,
     siteId: site.id,
-    liveUrls: [...domains.map((d) => `https://${d.name}`), ...devUrls],
+    liveUrls: [...domains.map((d) => `https://${d.name}${d.name.includes("/") ? "/" : ""}`), ...devUrls],
     domains,
     problem,
     liveVersion: hosting.version,

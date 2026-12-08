@@ -172,7 +172,7 @@ export function CloudflarePanel({ worker, initial, canManage, names, conversatio
       </section>
 
       <section aria-label="Domains" className="space-y-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-subtle">Domains</h3>
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-subtle">Domains and paths</h3>
         {ok.domains.length > 0 ? (
           <ul className="space-y-2">
             {ok.domains.map((d) => (
@@ -189,9 +189,14 @@ export function CloudflarePanel({ worker, initial, canManage, names, conversatio
           <p className="text-sm text-muted">No domain of your own yet.</p>
         )}
         {canManage && (
-          <ButtonLink size="sm" variant="secondary" href={ask(`Connect my domain to the Cloudflare site "${worker}". Ask me which domain first.`)}>
-            {ok.domains.length ? "Ask Baba to connect another domain" : "Ask Baba to connect your domain"}
-          </ButtonLink>
+          <div className="flex flex-wrap gap-2">
+            <ButtonLink size="sm" variant="secondary" href={ask(`Connect my domain to the Cloudflare site "${worker}". Ask me which domain first.`)}>
+              {ok.domains.length ? "Ask Baba to connect another domain" : "Ask Baba to connect your domain"}
+            </ButtonLink>
+            <ButtonLink size="sm" variant="ghost" href={ask(`Show the Cloudflare site "${worker}" under a path of my domain, like example.com/shop. Ask me which domain and path first.`)}>
+              Show it under a path (example.com/shop)
+            </ButtonLink>
+          </div>
         )}
       </section>
 
