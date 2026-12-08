@@ -16,6 +16,7 @@ import { durationBetween, formatCents } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { TaskRecord, TaskStatus, TaskStep } from "@/types/app-data";
 import { RunStatusBadge } from "./run-status-badge";
+import { FileDownloadLink } from "@/components/ui/file-download-link";
 
 const PAGE_SIZE = 10;
 const DAY = 86_400_000;
@@ -387,10 +388,16 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
                         </span>
                       </span>
                       {f.downloadUrl ? (
-                        <a href={f.downloadUrl} download className={buttonClasses({ size: "sm", variant: "secondary" })} aria-label={`Download ${f.name}`}>
+                        <FileDownloadLink
+                          href={f.downloadUrl}
+                          name={f.name}
+                          className={buttonClasses({ size: "sm", variant: "secondary" })}
+                          aria-label={`Download ${f.name}`}
+                          unavailableContent={<span className="text-[11px] text-subtle">Not available</span>}
+                        >
                           <Download aria-hidden="true" className="size-3.5" />
                           Download
-                        </a>
+                        </FileDownloadLink>
                       ) : (
                         <span className="text-[11px] text-subtle">Chat deleted</span>
                       )}

@@ -4,6 +4,7 @@ import { fileKindMeta, getTaskDetails, toolMeta } from "@/lib/chat-meta";
 import { groupSteps } from "@/lib/chat/steps";
 import type { Conversation } from "@/types/chat";
 import { StepStatusIcon } from "./step-status-icon";
+import { FileDownloadLink } from "@/components/ui/file-download-link";
 
 function formatUsd(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -98,14 +99,15 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
                     <span className="truncate text-sm text-foreground">{file.name}</span>
                   </span>
                   {file.downloadUrl ? (
-                    <a
+                    <FileDownloadLink
                       href={file.downloadUrl}
-                      download={file.name}
+                      name={file.name}
                       aria-label={`Download ${file.name}`}
                       className="flex size-10 shrink-0 items-center justify-center rounded-lg sm:size-8 text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
+                      unavailableContent={<span className="shrink-0 text-[11px] text-subtle">Not available</span>}
                     >
                       <Download aria-hidden="true" className="size-4" />
-                    </a>
+                    </FileDownloadLink>
                   ) : (
                     <button
                       type="button"

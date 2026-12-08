@@ -4,6 +4,7 @@ import { ChevronDown, CircleAlert, Download, FileText, Pencil, RotateCw } from "
 import { useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
+import { checkFileDownload, FileDownloadLink, useFileUnavailable } from "@/components/ui/file-download-link";
 import { fileKindMeta } from "@/lib/chat-meta";
 import { cn } from "@/lib/utils";
 import { groupSteps } from "@/lib/chat/steps";
@@ -241,6 +242,16 @@ export function AnswerView({ item }: { item: ItemOf<"answer"> }) {
 /** A file Baba created. Downloads aren't possible until Baba is connected. */
 export function FileCard({ item }: { item: ItemOf<"file"> }) {
   const meta = fileKindMeta[item.file.kind];
+  const url = item.file.downloadUrl;
+  const unavailable = useFileUnavailable(url);
+  const [previewFailed, setPreviewFailed] = useState(false);
+  function onPreviewError() {
+    if (previewFailed || !url) return;
+    setPreviewFailed(true);
+    void checkFileDownload(url);
+  }
+  const downloadClasses =
+    "inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover";
   return (
     <div className="rounded-card border border-border bg-surface-raised p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -255,29 +266,42 @@ export function FileCard({ item }: { item: ItemOf<"file"> }) {
             </p>
           </div>
         </div>
-        {item.file.downloadUrl ? (
-          <a
-            href={item.file.downloadUrl}
-            download={item.file.name}
-            className="inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground transition-colors hover:bg-accent-hover"
+        {url ? (
+          <FileDownloadLink
+            href={url}
+            name={item.file.name}
+            className={downloadClasses}
+            unavailableContent={<span className="text-xs text-subtle">Not available</span>}
           >
             <Download aria-hidden="true" className="size-4" />
             Download
-          </a>
+          </FileDownloadLink>
         ) : (
           <button type="button" disabled className="h-10 rounded-control bg-accent px-3 text-xs font-semibold text-accent-foreground disabled:cursor-not-allowed disabled:opacity-50">
             Download
           </button>
         )}
       </div>
-      {item.file.kind === "image" && item.file.downloadUrl && (
-        <a href={`${item.file.downloadUrl}&inline=1`} target="_blank" rel="noopener noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-background" aria-label={`Open ${item.file.name} full size`}>
+      {item.file.kind === "image" && url && !unavailable && !previewFailed && (
+        <a href={`${url}&inline=1`} target="_blank" rel="noopener noreferrer" className="mt-3 block overflow-hidden rounded-lg border border-border bg-background" aria-label={`Open ${item.file.name} full size`}>
           {/* A private file from our own API (signed-in only), so next/image's optimizer can't fetch it */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`${item.file.downloadUrl}&inline=1`} alt={item.file.name} loading="lazy" className="max-h-96 w-full object-cover object-top" />
+          <img
+            src={`${url}&inline=1`}
+            alt={item.file.name}
+            loading="lazy"
+            className="max-h-96 w-full object-cover object-top"
+            // The picture couldn't load: find out why (and say so) instead of showing a broken image.
+            // The ref catches a picture that failed before the page finished loading (onError missed it).
+            ref={(img) => {
+              if (img?.complete && img.naturalWidth === 0) onPreviewError();
+            }}
+            onError={onPreviewError}
+          />
         </a>
       )}
-      {!item.file.downloadUrl && <p className="mt-2 text-[11px] text-subtle">Sample file — not downloadable.</p>}
+      {unavailable && <p className="mt-2 text-xs text-muted">{unavailable}</p>}
+      {!url && <p className="mt-2 text-[11px] text-subtle">Sample file — not downloadable.</p>}
     </div>
   );
 }

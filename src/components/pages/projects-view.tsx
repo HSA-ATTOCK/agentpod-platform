@@ -25,6 +25,7 @@ import { routes } from "@/config/routes";
 import { formatBytes } from "@/lib/baba/client";
 import { cn } from "@/lib/utils";
 import type { FileRecord } from "@/types/app-data";
+import { FileDownloadLink } from "@/components/ui/file-download-link";
 
 type Kind = FileRecord["kind"];
 type Filter = "all" | "document" | "spreadsheet" | "presentation" | "other";
@@ -79,10 +80,16 @@ function ProjectCard({ file }: { file: FileRecord }) {
           <span />
         )}
         {file.downloadUrl ? (
-          <a href={file.downloadUrl} download className={buttonClasses({ size: "sm", variant: "secondary" })} aria-label={`Download ${file.name}`}>
+          <FileDownloadLink
+            href={file.downloadUrl}
+            name={file.name}
+            className={buttonClasses({ size: "sm", variant: "secondary" })}
+            aria-label={`Download ${file.name}`}
+            unavailableContent={<span className="text-[11px] text-subtle">Not available</span>}
+          >
             <Download aria-hidden="true" className="size-3.5" />
             Download
-          </a>
+          </FileDownloadLink>
         ) : (
           <span className="text-[11px] text-subtle">No longer available</span>
         )}

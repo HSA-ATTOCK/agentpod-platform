@@ -5,6 +5,7 @@ import type {
 } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import type { BabaStreamEvent } from "./protocol";
 import type { CustomToolHandler } from "./custom-tools";
+import { canDownload, type FileInfo } from "./files";
 import { errorMessage, getClaude, listSessionFiles } from "./server";
 import { createTranslator } from "./translate";
 
@@ -400,7 +401,10 @@ export function newFilesSince<F extends { filename: string; created_at: string }
  * (e.g. "here's bean-and-brew-home.png" for a screenshot taken in an earlier message).
  * The chat skips files it already shows, so a named file appears only once.
  */
-export function filesToOffer<F extends { filename: string; created_at: string }>(newestFirst: F[], since: number, replies: string) {
+export function filesToOffer<F extends { filename: string; created_at: string } & FileInfo>(all: F[], since: number, replies: string) {
+  // Files uploaded into the chat (your attachments, a specialist's hand-over) can't be downloaded
+  // back, so they're never offered, even when Baba names them
+  const newestFirst = all.filter((f) => canDownload(f));
   const made = newFilesSince(newestFirst, since);
   const names = new Set(made.map((f) => f.filename));
   const named: F[] = [];
