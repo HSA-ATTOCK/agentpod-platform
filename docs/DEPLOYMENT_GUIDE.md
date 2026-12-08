@@ -101,6 +101,7 @@ All seven are required: **the container won't start if one is missing**. Use the
 
 - Copy these too if they're set in your `.env.local`: `BABA_PROFILE` (the AI model level; it must match the one `npm run baba:setup` was last run with), `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (a platform-wide Google app; Google accounts connected through it stop refreshing without them), `EMAIL_FROM_NAME`, `CONTACT_EMAIL`.
 - Others as you start using them: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `VOYAGE_API_KEY`, `ALERT_WEBHOOK_URL`, `ERROR_ALERT_EMAIL`, `CRON_SECRET`.
+- `BABA_GITHUB_TOKEN` (needed for a private repository): lets Admin → System health list the updates on the deployed branch that aren't live yet. Make it at GitHub → Settings → Developer settings → **Fine-grained tokens** → Generate: only this repository, permission **Contents: Read-only**, nothing else. Put it in `.env.local` as `BABA_GITHUB_TOKEN=` and run `bash infrastructure/aws-setup.sh` (it copies it into the app secret), then deploy. Without it, System health still shows the running version but can't compare it.
 
 ### C3. Deploy
 
@@ -109,7 +110,19 @@ One-time GitHub setup (GitHub → the repository → Settings → Secrets and va
 - Secret `AWS_DEPLOY_ROLE_ARN` = the `github_deploy_role_arn` output. Terraform created this role: GitHub signs in through OIDC, and the role can only push the app image and restart the app service. No AWS keys are stored in GitHub.
 - Variables: the four in the `github_variables` output (`AWS_REGION`, `ECR_REPOSITORY_URL`, `ECS_CLUSTER`, `APP_URL`), plus `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `.env.local`.
 
-Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the code you want live, environment `production`). It builds the image, pushes it, rolls out, waits until healthy and checks `/api/health`. The first run takes about 10 minutes.
+Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the code you want live, environment `production`). It runs the checks (type check, lint, unit tests), builds the image, pushes it, rolls out, waits until healthy, and then checks that `/api/health` answers with the **new** version (if the new version fails to start, AWS quietly keeps the old one; the run then fails and says so). The first run takes about 10 minutes.
+
+**Which version is live:** Admin → System health → *Live version* shows the commit, branch and build time, and lists the branch's updates that aren't live yet ("3 updates aren't live yet", with a **Deploy now** link). The admin overview shows a short notice whenever something isn't live. For a private repository this needs `BABA_GITHUB_TOKEN` (C2).
+
+**Deploy automatically (optional):** add the repository *variable* `AUTO_DEPLOY_BRANCH` = the branch to deploy (e.g. `claude/phase-1-foundation`). Every push to that branch then deploys to production on its own, after the checks pass. Pushes to other branches do nothing (GitHub lists them as skipped). Delete the variable to go back to deploying by hand. Manual runs keep working either way.
+
+**Real-chat check after each deploy (optional, a few cents of Claude usage per deploy):** on your computer, with `SUPABASE_SECRET_KEY` in `.env.local`, run `npm run smoke:setup`. It creates the test account `e2e-smoke@baba.test` (approved, its own workspace, a fresh random password) and saves `SMOKE_EMAIL` and `SMOKE_PASSWORD` in `.env.local` without printing the password. Copy both into GitHub as repository *secrets* with the same names. After each deploy the workflow then opens the live site as that account and, in one new chat on the cheapest model: asks a question, has Baba make a file and downloads it, asks for a change and approves it (checking the approval shows once), switches the model part-way (checking Baba still remembers the chat), reloads, and checks nothing was lost. The chat is deleted afterwards. A failure keeps a screenshot (the run's *Artifacts*). To run it yourself before deploying: `npm run smoke` (against `http://localhost:3000`, with `npm run dev` running), or against any address:
+
+```bash
+SMOKE_URL=https://your-app-address npm run smoke
+```
+
+Add `SMOKE_HEADED=1` to watch it in a browser window. Run `npm run smoke:setup` again any time for a new password (then update the GitHub secret).
 
 ### C4. After the first deploy
 
@@ -213,10 +226,10 @@ Errors: temporary ones (Claude overloaded or rate-limited, time-outs, dropped co
 
 ## Health and monitoring
 
-- `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).
+- `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).
 - Server errors are logged as one JSON line each (`"level":"error"`); CloudWatch counts them and alarms above 10 in 5 minutes. Set `ALERT_WEBHOOK_URL` (e.g. a Slack incoming webhook) to get a message for each error.
 - Error emails: every server error, browser error, error the app catches and logs, and failed Baba task is emailed to `ERROR_ALERT_EMAIL` (or `GMAIL_USER`) with what happened, the page, the user and workspace, the browser, the time, the app version and the stack trace. Repeats are grouped (one email per error every 30 minutes, at most 30 an hour). Secrets in addresses and messages are hidden. Code: `src/lib/monitoring/`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `/api/errors`.
-- Admin → System health shows the state of every dependency.
+- Admin → System health shows the state of every dependency, and which version is live (see C3).
 
 ## Load testing
 

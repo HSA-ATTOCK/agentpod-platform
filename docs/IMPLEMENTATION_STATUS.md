@@ -112,6 +112,10 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Docker image (standalone server, non-root, health check) | PARTIAL: the standalone server was built and run and its health check passed; the full image build was blocked here by registry rate limits |
 | Terraform for AWS (ECS Fargate, ALB + HTTPS, ECR, Secrets Manager, S3 + CloudFront, IAM, alarms) | IMPLEMENTED (`terraform validate` passes) |
 | CI on every push; manual deploy workflow (OIDC, automatic rollback) | VERIFIED (CI); IMPLEMENTED (deploy) |
+| Deploy workflow: checks first, confirms the new version answers, optional auto-deploy (`AUTO_DEPLOY_BRANCH`), smoke test after deploying | IMPLEMENTED (`actionlint` passes; not yet run on GitHub) |
+| Admin → System health: live version and the branch's updates not yet live | VERIFIED against a test server with real GitHub data; needs `BABA_GITHUB_TOKEN` in production (private repository) |
+| `npm run smoke`: a real chat end to end (message, file download, approval, model switch, reload) | PARTIAL: every step passes against a test server with a pretend Baba; not yet run with real Claude |
+| Live Vercel deploy card (phase, timer, build log, link, failure) | PARTIAL: unit-tested and checked on laptop and phone with pretend progress; not yet seen with a real Vercel deploy |
 | Unit tests (`npm test`: 30 tests); load test (`npm run test:load`) | VERIFIED |
 | Internal security review (3 reviewers, 38 findings) | VERIFIED: all fixed except the optional separate preview domain; see `docs/SECURITY_GUIDELINES.md` |
 | Backup/restore runbook | IMPLEMENTED (`docs/BACKUP_AND_RECOVERY.md`); restores not rehearsed |

@@ -28,7 +28,7 @@ export function BabaRow({
   className?: string;
 }) {
   return (
-    <div className={cn("flex w-full max-w-3xl items-start gap-3 sm:gap-4", className)}>
+    <div data-from="baba" className={cn("flex w-full max-w-3xl items-start gap-3 sm:gap-4", className)}>
       {showAvatar ? <BabaAvatar className="mt-0.5" /> : <span aria-hidden="true" className="w-8 shrink-0" />}
       <div className="flex min-w-0 flex-1 flex-col gap-2">{children}</div>
     </div>

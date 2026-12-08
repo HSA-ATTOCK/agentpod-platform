@@ -17,7 +17,7 @@ type ItemOf<T extends ChatItem["type"]> = Extract<ChatItem, { type: T }>;
 /** The user's message, on the right. */
 export function UserMessage({ item, onEdit }: { item: ItemOf<"user">; onEdit?: () => void }) {
   return (
-    <div className="group flex w-full items-start justify-end gap-1">
+    <div data-from="me" className="group flex w-full items-start justify-end gap-1">
       {onEdit && (
         <button
           type="button"

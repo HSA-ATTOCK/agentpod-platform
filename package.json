@@ -13,6 +13,8 @@
     "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "test": "tsx --conditions=react-server --test tests/unit/*.test.ts",
     "test:load": "node tests/performance/load-test.mjs",
+    "smoke": "node --env-file-if-exists=.env.local tests/smoke/smoke.mjs",
+    "smoke:setup": "node --env-file=.env.local scripts/smoke-setup.mjs",
     "auth-emails": "tsx scripts/auth-emails.ts",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui"
