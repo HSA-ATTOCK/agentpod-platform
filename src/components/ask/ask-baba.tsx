@@ -30,6 +30,7 @@ import { taskOutcome } from "@/lib/baba/transcript";
 import { forgetChat, readChatItems, saveChatItems, saveChatList } from "@/lib/chat/device-cache";
 import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
 import { readShare } from "@/lib/chat/shared-into-baba";
+import { openPausedCard } from "@/lib/chat/paused";
 import { titleFrom } from "@/lib/chat/title";
 import { useToast } from "@/components/ui/toast";
 import { taskTimes } from "@/lib/task-time";
@@ -160,6 +161,14 @@ export function AskBaba({
   // While a chat's messages load, this device's copy of them (read-only until the real ones arrive)
   const preview = active && !active.loaded ? previews.get(active.id) : undefined;
   const shownItems = active ? (preview ? [...preview, ...active.items] : active.items) : [];
+
+  // A chat paused at its spending cap always shows the card with Continue, however it got paused
+  // (e.g. while the app was closed, when only Baba's server was following the task)
+  const needsPausedCard = Boolean(active?.loaded && active.paused && !working && !openPausedCard(active.items));
+  useEffect(() => {
+    if (needsPausedCard && activeId) pauseProgress(activeId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- pauseProgress only updates state
+  }, [needsPausedCard, activeId]);
 
   function markRunning(id: string, running: boolean) {
     setRunningIds((prev) => {
@@ -379,24 +388,30 @@ export function AskBaba({
     }));
   }
 
-  /** Marks this turn's progress block as paused at the spending cap. */
-  function pauseProgress(conversationId: string, progressId: string) {
-    updateConversation(conversationId, (c) => ({
-      ...c,
-      paused: true,
-      items: [
-        ...c.items.map((i) =>
-          i.id === progressId && i.type === "progress"
-            ? {
-                ...i,
-                title: "Paused at spending cap",
-                steps: i.steps.map((st) => (st.status === "running" ? { ...st, status: "pending" as const } : st)),
-              }
-            : i,
-        ),
-        { id: crypto.randomUUID(), type: "budget_paused", status: "paused" },
-      ],
-    }));
+  /**
+   * Marks this turn's progress block as paused at the spending cap and shows the card with
+   * Continue (once: a chat that already shows the card doesn't get a second one).
+   * Without a progress id, the latest message's progress block.
+   */
+  function pauseProgress(conversationId: string, progressId?: string) {
+    updateConversation(conversationId, (c) => {
+      const afterLastMessage = c.items.slice(c.items.findLastIndex((i) => i.type === "user") + 1);
+      const target = progressId ?? afterLastMessage.findLast((i) => i.type === "progress")?.id;
+      const items = c.items.map((i) =>
+        i.id === target && i.type === "progress"
+          ? {
+              ...i,
+              title: "Paused at spending cap",
+              steps: i.steps.map((st) => (st.status === "running" ? { ...st, status: "pending" as const } : st)),
+            }
+          : i,
+      );
+      return {
+        ...c,
+        paused: true,
+        items: openPausedCard(items) ? items : [...items, { id: crypto.randomUUID(), type: "budget_paused", status: "paused" }],
+      };
+    });
   }
 
   /**
@@ -667,15 +682,26 @@ export function AskBaba({
     const notes: ChatItem[] = [];
     let conversationId = activeId;
 
-    // A paused conversation only accepts "Continue" until its cap is raised
+    // A paused conversation only accepts "Continue" until its cap is raised. Your message stays in
+    // the box; make sure the Continue card is there (it may be missing if the task paused while the
+    // app was closed) and say so once, not once per try
     if (active?.paused) {
-      appendItems(active.id, [
-        {
-          id: crypto.randomUUID(),
-          type: "error",
-          text: "This conversation is paused at its spending cap. Click Continue above to finish the task, or start a new chat.",
-        },
-      ]);
+      pauseProgress(active.id);
+      updateConversation(active.id, (c) =>
+        c.items.at(-1)?.id === `paused-note-${c.id}`
+          ? c
+          : {
+              ...c,
+              items: [
+                ...c.items.filter((i) => i.id !== `paused-note-${c.id}`),
+                {
+                  id: `paused-note-${c.id}`,
+                  type: "error",
+                  text: "This chat is paused at its spending cap. Press Continue to let Baba finish the task (this raises the cap), then send your message: it's kept in the box. Or start a new chat.",
+                },
+              ],
+            },
+      );
       return;
     }
 
@@ -718,16 +744,17 @@ export function AskBaba({
     }
   }
 
-  /** "Continue" on a conversation paused at its spending cap. */
-  function continueAfterCap(itemId: string) {
+  /** "Continue" on a conversation paused at its spending cap (from its card, or any other Continue button). */
+  function continueAfterCap(itemId?: string) {
     if (!active?.sessionId || working) return;
+    itemId ??= openPausedCard(active.items)?.id;
     const sessionId = active.sessionId;
     // Keep updating the progress block of the task that was paused
     const pausedProgress = [...active.items].reverse().find((i) => i.type === "progress");
     updateConversation(active.id, (c) => ({
       ...c,
       paused: false,
-      items: c.items.map((i) => {
+      items: c.items.filter((i) => i.id !== `paused-note-${c.id}`).map((i) => {
         if (i.id === itemId && i.type === "budget_paused") return { ...i, status: "resumed" };
         if (i.id === pausedProgress?.id && i.type === "progress") {
           return {
@@ -761,7 +788,9 @@ export function AskBaba({
 
   /** Continue on a task that stopped on an error: Baba picks it up from where it stopped. */
   function carryOn() {
-    if (!active || working || active.paused) return;
+    if (!active || working) return;
+    // Paused at the cap: Continue raises the cap and carries on (it used to do nothing)
+    if (active.paused) return continueAfterCap();
     void send("Please carry on from where you stopped. Check what's already done and don't start again from the beginning.", []);
   }
 
@@ -812,6 +841,11 @@ export function AskBaba({
             // Baba's server says it's still working (e.g. it carried on by itself after an error)
             conversation.liveStatus === "running";
           if (conversation.sessionId && unfinished && !conversation.paused) {
+            const sessionId = conversation.sessionId;
+            void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id, lastSentAt(items));
+          } else if (conversation.sessionId && conversation.paused && !openPausedCard(items)) {
+            // It reached its spending cap while the app was closed: catch up on what Baba said
+            // meanwhile; the Continue card is added when it's done (see the paused-chat effect)
             const sessionId = conversation.sessionId;
             void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id, lastSentAt(items));
           }
