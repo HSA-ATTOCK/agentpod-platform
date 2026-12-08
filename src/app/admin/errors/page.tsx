@@ -37,7 +37,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
         <EmptyState
           icon={Bug}
           title={filter === "open" ? "No open errors" : "Nothing here"}
-          description="Errors from the server, people's browsers and failed Baba tasks show up here, grouped by kind. Recording starts once the app runs in production."
+          description="Errors from the server, people's browsers and Baba tasks (failed tasks, and failed steps inside tasks that carried on) show up here, grouped by kind. Recording starts once the app runs in production."
         />
       ) : (
         <ul className="space-y-3">
@@ -50,6 +50,10 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
                     <Badge tone={row.source === "browser" ? "info" : row.source === "baba-task" ? "warning" : "danger"}>{SOURCE[row.source] ?? row.source}</Badge>
                     <Badge tone="neutral">{row.count === 1 ? "Once" : `${row.count} times`}</Badge>
                     {row.resolved_at && <Badge tone="success">Resolved</Badge>}
+                    {/* What failed in a task ("A tool failed: web_fetch", "Task failed") */}
+                    {row.source === "baba-task" && row.last_details?.["Error type"] && (
+                      <span className="text-xs font-medium text-muted">{String(row.last_details["Error type"])}</span>
+                    )}
                   </div>
                   <p className="wrap-anywhere text-sm font-medium text-foreground">{row.message}</p>
                   <p className="text-xs text-muted">
@@ -67,7 +71,16 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
                     .map(([key, value]) => (
                       <div key={key} className="contents">
                         <dt className="text-subtle">{key}</dt>
-                        <dd className="wrap-anywhere text-foreground">{String(value)}</dd>
+                        <dd className="wrap-anywhere text-foreground">
+                          {/* The chat or page it happened on opens in a new tab */}
+                          {key === "Full address" && /^https?:\/\//.test(String(value)) ? (
+                            <a href={String(value)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">
+                              {String(value)}
+                            </a>
+                          ) : (
+                            String(value)
+                          )}
+                        </dd>
                       </div>
                     ))}
                 </dl>

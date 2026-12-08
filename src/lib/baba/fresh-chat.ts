@@ -1,5 +1,6 @@
 import "server-only";
 import type { AppContext } from "@/lib/data/context";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import type { ChatItem } from "@/types/chat";
 import type { ConversationRow } from "./conversations";
@@ -119,10 +120,12 @@ export async function startFreshChat(input: { ctx: AppContext; conversation: Con
 
   const { summary, summarised, costCents } = await summariseChat(history);
 
-  // The summary's cost, as its own task (it counts towards the workspace's daily and monthly spending)
+  // The summary's cost, as its own task (it counts towards the workspace's daily and monthly spending).
+  // Written by the server: people may only set a task's request and cap themselves, never its cost
+  // or status (see the security_hardening migration), and the cost here was worked out on the server.
   if (costCents > 0) {
     const now = new Date().toISOString();
-    const { error } = await ctx.supabase.from("tasks").insert({
+    const { error } = await getSupabaseAdmin().from("tasks").insert({
       workspace_id: conversation.workspace_id,
       conversation_id: conversation.id,
       created_by: ctx.user.id,

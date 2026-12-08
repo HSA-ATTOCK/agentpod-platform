@@ -20,6 +20,9 @@ const AUTH_FOOTER = "You're getting this email because this address was used on 
 const SECURITY_FOOTER = "Baba sends this whenever something important about your account's security changes, so you always know.";
 const NOT_YOU = `Wasn't you? <a href="{{ .SiteURL }}/forgot-password" style="color:#4d7c0f">Reset your password</a> straight away and turn on two-step verification in your Profile.`;
 
+// Supabase fills in its Site URL (your app's public address) when it sends the email
+const LOGO = "{{ .SiteURL }}/icons/email-logo.png";
+
 type Template = { key: string; label: string; subject: string; html: string; notification?: boolean };
 
 const templates: Template[] = [
@@ -28,6 +31,7 @@ const templates: Template[] = [
     label: "Confirm sign up",
     subject: "Confirm your email for Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "Confirm your email address",
       preheader: "One click and your Baba account is ready.",
       paragraphs: [
@@ -43,6 +47,7 @@ const templates: Template[] = [
     label: "Reset password",
     subject: "Reset your Baba password",
     html: layout({
+      logoUrl: LOGO,
       heading: "Reset your password",
       preheader: "Choose a new password for your Baba account.",
       paragraphs: [
@@ -58,6 +63,7 @@ const templates: Template[] = [
     label: "Magic link",
     subject: "Your Baba sign-in link",
     html: layout({
+      logoUrl: LOGO,
       heading: "Sign in to Baba",
       preheader: "Your sign-in link and code.",
       paragraphs: ["Press the button to sign in as <strong>{{ .Email }}</strong>. Or enter this code:"],
@@ -71,6 +77,7 @@ const templates: Template[] = [
     label: "Change email address",
     subject: "Confirm your new email for Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "Confirm your new email address",
       preheader: "Confirm the change to your Baba sign-in email.",
       paragraphs: [
@@ -86,6 +93,7 @@ const templates: Template[] = [
     label: "Invite user",
     subject: "You're invited to Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "You're invited to Baba",
       preheader: "Accept your invite and set up your account.",
       paragraphs: [
@@ -101,6 +109,7 @@ const templates: Template[] = [
     label: "Reauthentication",
     subject: "Your Baba confirmation code",
     html: layout({
+      logoUrl: LOGO,
       heading: "Confirm it's you",
       preheader: "Your Baba confirmation code.",
       paragraphs: ["Enter this code in Baba to confirm the change you're making:"],
@@ -115,6 +124,7 @@ const templates: Template[] = [
     notification: true,
     subject: "Your Baba password was changed",
     html: layout({
+      logoUrl: LOGO,
       heading: "Your password was changed",
       preheader: "The password for your Baba account was just changed.",
       paragraphs: ["The password for <strong>{{ .Email }}</strong> was just changed. If that was you, there's nothing else to do.", NOT_YOU],
@@ -127,6 +137,7 @@ const templates: Template[] = [
     notification: true,
     subject: "Your Baba sign-in email was changed",
     html: layout({
+      logoUrl: LOGO,
       heading: "Your sign-in email was changed",
       preheader: "Your Baba sign-in email was changed.",
       paragraphs: ["Your Baba sign-in email was changed from <strong>{{ .OldEmail }}</strong> to <strong>{{ .Email }}</strong>.", NOT_YOU],
@@ -139,6 +150,7 @@ const templates: Template[] = [
     notification: true,
     subject: "Two-step verification is on for Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "Two-step verification is on",
       preheader: "Your Baba account is now better protected.",
       paragraphs: ["Two-step verification was turned on for <strong>{{ .Email }}</strong>. You'll now need a code from your authenticator app when you sign in.", NOT_YOU],
@@ -151,6 +163,7 @@ const templates: Template[] = [
     notification: true,
     subject: "Two-step verification was turned off for Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "Two-step verification was turned off",
       preheader: "Two-step verification was removed from your Baba account.",
       paragraphs: ["Two-step verification was turned off for <strong>{{ .Email }}</strong>.", NOT_YOU],
@@ -163,6 +176,7 @@ const templates: Template[] = [
     notification: true,
     subject: "A new sign-in method was added to Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "A new sign-in method was added",
       preheader: "A new way to sign in was added to your Baba account.",
       paragraphs: ["<strong>{{ .Provider }}</strong> can now be used to sign in to <strong>{{ .Email }}</strong>.", NOT_YOU],
@@ -175,6 +189,7 @@ const templates: Template[] = [
     notification: true,
     subject: "A sign-in method was removed from Baba",
     html: layout({
+      logoUrl: LOGO,
       heading: "A sign-in method was removed",
       preheader: "A way to sign in was removed from your Baba account.",
       paragraphs: ["<strong>{{ .Provider }}</strong> can no longer be used to sign in to <strong>{{ .Email }}</strong>.", NOT_YOU],

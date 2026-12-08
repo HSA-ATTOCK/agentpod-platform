@@ -126,7 +126,7 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Video guide (`/videos`): a video per specialist and per part of the app, linked from the site and the app | VERIFIED in Chromium at laptop and phone size (all 19 players, anchors, a video played, no page errors, links from the home, AI Agents and app pages); same sample data and scripted chats. Not yet checked in Safari |
 | Waitlist in Admin → Registrations (Invite, Decline, approved on email confirmation) | PARTIAL: Invite and the "send this link yourself" fallback checked against a test server; the automatic approval on confirmation is in the migration and not yet run on a real database |
 | Example projects (/examples, home page, new-chat screen, Try it in Baba) | VERIFIED: pages checked on laptop and phone, files load under their strict policy with no errors, figures re-added from the data by a unit test |
-| Unit tests (`npm test`: 266 tests); load test (`npm run test:load`) | VERIFIED |
+| Unit tests (`npm test`: 276 tests); load test (`npm run test:load`) | VERIFIED |
 | Internal security review (3 reviewers, 38 findings) | VERIFIED: all fixed except the optional separate preview domain; see `docs/SECURITY_GUIDELINES.md` |
 | Backup/restore runbook | IMPLEMENTED (`docs/BACKUP_AND_RECOVERY.md`); restores not rehearsed |
 | Independent security assessment / SOC 2 | NOT_STARTED (needs an outside auditor) |

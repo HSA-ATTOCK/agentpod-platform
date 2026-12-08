@@ -4,6 +4,18 @@
  * only, so it shows the same in Gmail, Outlook and phone mail apps.
  */
 
+import { serverOrigin } from "../origin";
+
+/**
+ * The Baba logo (public/icons/email-logo.png, made from src/app/icon.svg) on the site's public
+ * address. Mail apps can only load it from a public https address, so on a local copy (localhost)
+ * the email shows the plain "B" tile instead.
+ */
+function defaultLogoUrl() {
+  const site = serverOrigin();
+  return site.startsWith("https://") ? `${site}/icons/email-logo.png` : null;
+}
+
 export function escape(text: string) {
   return text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 }
@@ -31,6 +43,7 @@ export function layout({
   button,
   footer = ACCOUNT_FOOTER,
   preheader,
+  logoUrl = defaultLogoUrl(),
 }: {
   heading: string;
   /** Ready-made HTML, one per paragraph. */
@@ -41,6 +54,8 @@ export function layout({
   footer?: string;
   /** The short preview line inboxes show next to the subject. Plain text. */
   preheader?: string;
+  /** Where the logo image is; null shows a plain "B" tile. Defaults to the site's own copy. */
+  logoUrl?: string | null;
 }) {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3f3f46">${p}</p>`).join("");
   const cta = button
@@ -60,7 +75,11 @@ export function layout({
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px">
       <tr><td style="padding:0 4px 16px">
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-          <td style="width:32px;height:32px;background:#0a0a0a;border-radius:9px;text-align:center;vertical-align:middle;font-size:17px;font-weight:800;color:#a3e635;font-family:${FONT}">B</td>
+          ${
+            logoUrl
+              ? `<td style="width:32px;height:32px;vertical-align:middle"><img src="${escape(logoUrl)}" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;border-radius:9px"></td>`
+              : `<td style="width:32px;height:32px;background:#141f08;border-radius:9px;text-align:center;vertical-align:middle;font-size:17px;font-weight:800;color:#a3e635;font-family:${FONT}">B</td>`
+          }
           <td style="padding-left:10px;font-size:18px;font-weight:700;color:#0a0a0a;font-family:${FONT}">Baba</td>
         </tr></table>
       </td></tr>

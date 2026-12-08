@@ -236,8 +236,9 @@ async function createWorkflow(ctx: AppContext, input: Input) {
       time_of_day: frequency === "manual" ? null : time,
       cap_usd: num(input, "cap_usd") ?? 1,
       steps: cleanSteps(input.steps),
+      // No last_run_slot: people may not set it on a new workflow (only the server can), and the
+      // scheduler already skips times before the workflow was created
       enabled: frequency !== "manual",
-      last_run_slot: new Date().toISOString(),
     })
     .select("id")
     .single();

@@ -6,6 +6,7 @@ import type {
 import type { BabaStreamEvent } from "./protocol";
 import type { CustomToolHandler } from "./custom-tools";
 import { canDownload, type FileInfo } from "./files";
+import { createProblemFinder, createProblemLog, finishedThread, type RunEvent, type RunProblem } from "./run-problems";
 import { errorMessage, getClaude, listSessionFiles } from "./server";
 import { createTranslator } from "./translate";
 
@@ -33,6 +34,8 @@ type TurnOptions = {
     event: (event: BabaStreamEvent) => void;
     /** `endedAt`: when Claude says the task ended (an ending found long after the fact sends no notifications). */
     finish: (reason: Finished["reason"], endedAt?: number) => Promise<void>;
+    /** Something went wrong inside the task (a failed tool, a Claude error), even if it carried on. */
+    problem?: (problem: RunProblem) => void;
   };
   /** Runs the custom tools Baba calls (Google…). */
   customTools?: CustomToolHandler;
@@ -88,6 +91,12 @@ const RECONNECT_GIVE_UP_MS = 30 * 60_000;
 
 type HistoryEvent = BetaManagedAgentsSessionEvent & { processed_at?: string | null };
 
+/** Problems already reported by this server (shared by every task it follows). */
+const problemStore = globalThis as unknown as { __babaRunProblems?: ReturnType<typeof createProblemLog> };
+const problemLog = (problemStore.__babaRunProblems ??= createProblemLog());
+/** Problems older than this, seen when catching up on an old chat, were reported back then (or are too old to matter). */
+const PROBLEM_MAX_AGE_MS = 30 * 60_000;
+
 export function isAutoContinue(event: { type: string; content?: unknown }) {
   if (event.type !== "user.message" || !Array.isArray(event.content)) return false;
   return (event.content as { type: string; text?: string }[]).some((block) => block.type === "text" && block.text?.startsWith(AUTO_CONTINUE_TAG));
@@ -135,6 +144,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     let turnStartedAt = Date.now();
     const sessionId = await prepare(emit);
     const translate = createTranslator();
+    const findProblems = createProblemFinder();
     let finished: Finished | undefined;
     /** Claude events already handled (a reconnect replays the turn and skips these). */
     const seen = new Set<string>();
@@ -149,13 +159,43 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       if (outcome === "awaiting_approval") awaitingApproval = true;
     };
 
+    // Things that went wrong inside the task, even if it carried on: reported once each (Admin → Errors and email)
+    const reportProblems = (problems: RunProblem[]) => {
+      for (const problem of problems) {
+        if (!problemLog.take(problem)) continue;
+        try {
+          track?.problem?.(problem);
+        } catch (error) {
+          console.error(`[${logName}] problem report`, error);
+        }
+      }
+    };
+    /** A specialist finished its part: check its own thread for failed steps (they don't show in Baba's). */
+    const checkThread = async (thread: { threadId: string; agent: string }) => {
+      const events: RunEvent[] = [];
+      for await (const event of claude.beta.sessions.threads.events.list(thread.threadId, { session_id: sessionId })) events.push(event as RunEvent);
+      const time = (e: RunEvent) => (e.processed_at ? Date.parse(e.processed_at) || 0 : 0);
+      const find = createProblemFinder(thread.agent, thread.agent);
+      for (const event of events.sort((a, b) => time(a) - time(b))) reportProblems(find(event));
+    };
+
     const handle = async (event: BetaManagedAgentsStreamSessionEvents, isNew: boolean, runTools: boolean) => {
       if (event.type === "session.error") lastError = { type: event.error.type, message: event.error.message };
       // Running again: any approval it waited for has been answered
       if (event.type === "session.status_running") awaitingApproval = false;
       const result = translate(event);
+      const problems = findProblems(event as RunEvent);
       if (isNew) {
         result.out.forEach(emit);
+        if (track?.problem) {
+          reportProblems(problems);
+          const thread = finishedThread(event as RunEvent);
+          const at = "processed_at" in event && event.processed_at ? Date.parse(event.processed_at) : NaN;
+          // Not for an old chat being opened again (its problems were reported when it ran)
+          if (thread && !(Date.now() - at > PROBLEM_MAX_AGE_MS)) {
+            void checkThread(thread).catch((error) => console.warn(`[${logName}] couldn't check ${thread.agent}'s steps:`, errorMessage(error)));
+          }
+        }
         if (runTools) await onCustomTool(event);
       }
       return result;

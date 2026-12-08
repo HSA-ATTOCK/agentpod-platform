@@ -26,7 +26,7 @@ const sentryThrottle = (store.__babaSentryThrottle ??= createThrottle({ windowMs
 const SOURCE_LABEL: Record<ErrorReport["source"], string> = {
   server: "Server error",
   browser: "Browser error",
-  "baba-task": "Baba task failed",
+  "baba-task": "Baba task",
 };
 
 export function errorAlertsOn() {
@@ -108,13 +108,17 @@ export async function reportError(report: ErrorReport): Promise<void> {
     if (!allowed) return;
 
     const where = report.route ?? (report.url ? redactUrl(report.url) : undefined);
-    const subject = `[Baba error] ${SOURCE_LABEL[report.source]}${where ? ` on ${where}` : ""}: ${message.slice(0, 90)}`;
+    // A task's errors say what failed ("Baba task · A tool failed: web_fetch")
+    const label = report.source === "baba-task" && report.name ? `${SOURCE_LABEL[report.source]} · ${report.name}` : SOURCE_LABEL[report.source];
+    const subject = `[Baba error] ${label}${report.source === "baba-task" ? "" : where ? ` on ${where}` : ""}: ${message.slice(0, 90)}`;
     const summary =
       report.source === "browser"
         ? "A page in Baba had an error in someone's browser. These details were sent by that browser."
-        : report.source === "baba-task"
+        : report.source === "baba-task" && report.name === "Task failed"
           ? "A Baba task ended with an error. The person who asked was also told by email (if their notifications are on)."
-          : "Baba's server had an error while handling a request.";
+          : report.source === "baba-task"
+            ? "Something went wrong inside a Baba task (a tool, a website it tried to open, a specialist, or Claude itself). The task may have carried on, so the person who asked may not have noticed. Open the chat to see what happened."
+            : "Baba's server had an error while handling a request.";
     // A button to open the page (not for API calls other than GET: opening those shows nothing useful)
     const openable = report.method === undefined || report.method === "GET";
     const url = !openable
@@ -127,7 +131,7 @@ export async function reportError(report: ErrorReport): Promise<void> {
     const email = errorReportEmail({
       to: to.join(", "),
       subject,
-      heading: `${SOURCE_LABEL[report.source]}: ${message.slice(0, 140)}`,
+      heading: `${label}: ${message.slice(0, 140)}`,
       summary,
       rows: rowsFor({ ...report, message }, allowed.repeats, allowed.dropped),
       stack: report.stack ? redactText(trimStack(report.stack, 60) ?? "") : undefined,

@@ -16,6 +16,7 @@ import { taskCentsSince } from "@/lib/data/all-rows";
 import { reportErrorLater } from "@/lib/monitoring/report-error";
 import { storedFileKind } from "./client";
 import type { BabaStreamEvent } from "./protocol";
+import type { RunProblem } from "./run-problems";
 import { babaUnavailable } from "./server";
 
 /** One step of a task as saved in tasks.steps (shown on the Activity page). */
@@ -277,6 +278,30 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
           });
         })().catch((error) => console.error("[baba/track] approval email", error));
       }
+    },
+
+    /** Something went wrong inside the task, even if it carried on: tell the platform owner (Admin → Errors and email). */
+    problem(problem: RunProblem) {
+      void (async () => {
+        const task = await currentTaskId().catch(() => undefined);
+        const { data } = task ? await supabase.from("tasks").select("request").eq("id", task).maybeSingle() : { data: null };
+        reportErrorLater({
+          source: "baba-task",
+          name: problem.name,
+          message: problem.message,
+          kind: `Inside a task · ${problem.agent}`,
+          url: chatUrl ?? undefined,
+          route: routes.ask,
+          user: { id: ctx.user.id, email: ctx.user.email, name: ctx.user.fullName },
+          workspace: { id: ctx.workspace.id, name: ctx.workspace.name },
+          extra: {
+            ...problem.extra,
+            ...(data?.request ? { "What they asked": data.request.slice(0, 500) } : {}),
+            ...(task ? { "Task id": task } : {}),
+            "Conversation id": conversation.id,
+          },
+        });
+      })().catch((error) => console.error("[baba/track] problem", error));
     },
 
     async finish(reason: Extract<BabaStreamEvent, { type: "done" }>["reason"], endedAt?: number) {

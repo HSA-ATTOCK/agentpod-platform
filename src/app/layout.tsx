@@ -26,7 +26,9 @@ export const metadata: Metadata = {
   applicationName: siteConfig.name,
   // Added to the Home Screen on iPhone / iPad: opens full screen like an app
   appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "black", startupImage: appleStartupImages },
-  icons: { apple: "/icons/apple-touch-icon.png" },
+  // favicon.ico is added by Next.js; the sharp SVG logo is listed here because setting `icons` turns off
+  // the automatic link for src/app/icon.svg
+  icons: { icon: [{ url: "/icon.svg", type: "image/svg+xml", sizes: "any" }], apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
   // Next.js writes the newer "mobile-web-app-capable"; iPhones on older iOS still read only Apple's name
   other: { "apple-mobile-web-app-capable": "yes" },

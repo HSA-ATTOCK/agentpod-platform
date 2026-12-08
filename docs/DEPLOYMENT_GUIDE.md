@@ -150,6 +150,8 @@ Supabase sends the sign-up, password-reset, email-change and security emails, so
 
 This also turns on the security emails (password changed, sign-in email changed, two-step verification on or off). Without a token you can still run `npm run auth-emails` and paste each file in `supabase/templates/` into Supabase → Authentication → **Emails** by hand.
 
+The emails show Baba's logo from `<Site URL>/icons/email-logo.png`, so the **Site URL** in Supabase → Authentication → URL configuration must be the app's public `https://` address (not `localhost`), or the logo shows as a broken image. Baba's own emails (task updates, invites, error alerts) use the logo only when `NEXT_PUBLIC_SITE_URL` is an `https://` address, and a plain "B" otherwise.
+
 ### C6. Baba as a phone app, with notifications
 
 Baba can be installed on phones and computers like an app (its own icon, full screen, no browser bars) and can send notifications when a task finishes, fails, or needs an OK.
@@ -254,7 +256,7 @@ Notes:
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).
 - Server errors are logged as one JSON line each (`"level":"error"`); CloudWatch counts them and alarms above 10 in 5 minutes. Set `ALERT_WEBHOOK_URL` (e.g. a Slack incoming webhook) to get a message for each error.
-- Error emails: every server error, browser error, error the app catches and logs, and failed Baba task is emailed to `ERROR_ALERT_EMAIL` (or `GMAIL_USER`) with what happened, the page, the user and workspace, the browser, the time, the app version and the stack trace. Repeats are grouped (one email per error every 30 minutes, at most 30 an hour). Secrets in addresses and messages are hidden. Code: `src/lib/monitoring/`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `/api/errors`.
+- Error emails: every server error, browser error, error or warning the app catches and logs, refused database write from a page, failed Baba task, and problem inside a task that carried on (a tool or website the agent couldn't use, a specialist's failed step, an error Claude reported) is recorded in **Admin → Errors** and emailed to `ERROR_ALERT_EMAIL` (or `GMAIL_USER`) with what happened, the page, the user and workspace, the browser, the time, the app version and the stack trace. Repeats are grouped (one email per error every 30 minutes, at most 30 an hour). Secrets in addresses and messages are hidden. Code: `src/lib/monitoring/`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `/api/errors`.
 - Admin → System health shows the state of every dependency, and which version is live (see C3).
 
 ## Load testing

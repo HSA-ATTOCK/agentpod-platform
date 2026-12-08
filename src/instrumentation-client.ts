@@ -18,7 +18,8 @@ if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ERROR_ALERT
     });
     // Failed answers from the servers that a page caught and showed as a message (e.g. Supabase's
     // "Error sending confirmation email" on sign-up), which never become a crash or a log line.
-    // Reported: Supabase answering 5xx, or 429 for sign-in and email limits; Baba's own API answering 5xx
+    // Reported: Supabase answering 5xx, or 429 for sign-in and email limits, or refusing a database
+    // read or write (400 or 403, e.g. "permission denied for table …"); Baba's own API answering 5xx
     // with a handled message (a 5xx without one was thrown on the server, which has emailed it already).
     // Never the request body (it can hold passwords).
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
@@ -34,6 +35,7 @@ if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ERROR_ALERT
         const status = response.status;
         const worthReporting =
           (fromSupabase && (status >= 500 || (status === 429 && url.pathname.startsWith("/auth/")))) ||
+          (fromSupabase && url.pathname.startsWith("/rest/") && (status === 400 || status === 403)) ||
           (ownApi && status >= 500 && (response.headers.get("content-type") ?? "").includes("json"));
         if (worthReporting) {
           void response
@@ -47,7 +49,13 @@ if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ERROR_ALERT
               } catch {
                 // not JSON: keep the text
               }
-              const service = fromSupabase ? (url.pathname.startsWith("/auth/") ? "Supabase sign-in service" : "Supabase") : "Baba API";
+              const service = fromSupabase
+                ? url.pathname.startsWith("/auth/")
+                  ? "Supabase sign-in service"
+                  : url.pathname.startsWith("/rest/")
+                    ? `Supabase database (${url.pathname.split("/").pop()})`
+                    : "Supabase"
+                : "Baba API";
               sendBrowserError(`${service} failed: ${status} ${detail || response.statusText}`.trim(), "A request failed and the page showed a message", {
                 Request: `${method} ${url.pathname}`,
                 "HTTP status": status,

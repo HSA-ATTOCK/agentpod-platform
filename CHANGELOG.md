@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-15
+- **Fix: "permission denied for table tasks" when continuing in a fresh chat.** The summary step saved its cost and status through the person's own connection, which the security rules don't allow (only the server may set a task's cost or status). It now saves through the server's connection. A second hidden bug of the same kind was found and fixed: creating a workflow from inside a chat set a field only the server may set, so it would have failed with "permission denied for table workflows". A new unit test reads the database permissions from the migration files and checks every write made through a person's connection, so this kind of bug is caught before it ships.
+- **Baba's real logo in emails and the browser tab.** Emails showed a plain "B" and the browser tab showed the Next.js logo. Now:
+  - the browser tab, bookmarks and the address bar show Baba's chip logo (`favicon.ico` plus a sharp `icon.svg`);
+  - every email from Baba (task updates, invites, error alerts) shows the logo when `NEXT_PUBLIC_SITE_URL` is the app's `https://` address (a plain "B" otherwise, e.g. on localhost, where email apps can't load pictures);
+  - the sign-up and password emails sent by Supabase use the logo too. **Upload them again** (`npm run auth-emails -- --upload`, or paste the files in `supabase/templates/`), and make sure the Site URL in Supabase → Authentication → URL configuration is the public `https://` address.
+- **Every error is now recorded and emailed, including ones that don't stop a task.** Before, a problem the agents worked around (for example, a website Baba was asked to read but couldn't open) only showed in the chat. Now these also go to **Admin → Errors** and to the error email:
+  - **inside a task**: a tool that failed (a web page that couldn't be opened, a command that errored, a connected app that refused), a step that failed in a specialist's own workspace (checked when the specialist finishes), and errors Claude reported, with whether it retried by itself. Each shows the agent, the tool, the web address or command, what the person asked and a link to the chat. A person declining an approval is not counted;
+  - **warnings the server logs** when it works around a problem (e.g. "website import: browser couldn't read …", "reconnecting to Claude"), not only errors;
+  - **database reads or writes a page tried and was refused** (e.g. "permission denied for table …"), which before only showed as a message on the page.
+  - Repeats are grouped as before (one email per kind every 30 minutes, at most 30 an hour). Admin → Errors shows what failed in a task next to its badge, and the chat's address in the details opens the chat.
+
 ## 2026-12-14
 - **A video guide: a short video of every specialist and every part of the app.** A new public page, **Videos** (`/videos`), has about 9 minutes of video in three parts:
   - **Start here**: the 1 min 19 s demo from the home page;
