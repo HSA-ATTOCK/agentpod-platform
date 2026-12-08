@@ -17,17 +17,17 @@
     },
     "qa_reviewer": {
       "id": "agent_01TdQFZ7gCpT6hFzdHnzLD8F",
-      "version": 7,
+      "version": 8,
       "name": "QA Reviewer"
     },
     "website_builder": {
       "id": "agent_013DdbHeNH7xDFKgiG9nZUUm",
-      "version": 9,
+      "version": 10,
       "name": "Website Builder"
     },
     "mobile_app_builder": {
       "id": "agent_015iJ2bJUamjJLjPG5eDCQZL",
-      "version": 3,
+      "version": 4,
       "name": "Mobile App Builder"
     },
     "designer": {
@@ -37,7 +37,7 @@
     },
     "marketing_seo": {
       "id": "agent_017g2tYJcv9pwPiTaU34pEA3",
-      "version": 3,
+      "version": 4,
       "name": "Marketing & SEO"
     },
     "finance_analyst": {
@@ -47,7 +47,7 @@
     },
     "baba": {
       "id": "agent_019oDYadKY7LjS8jASKfkP8G",
-      "version": 12,
+      "version": 13,
       "name": "Baba"
     }
   },
