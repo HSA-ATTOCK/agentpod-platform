@@ -3,6 +3,7 @@ import { babaGate, loadConversation, notFound } from "@/lib/baba/conversations";
 import { INLINE_IMAGE_TYPES } from "@/lib/baba/client";
 import { fileUnavailableReason } from "@/lib/baba/files";
 import { errorMessage, getClaude, listSessionFiles } from "@/lib/baba/server";
+import { sessionCarry } from "@/lib/baba/model-switch";
 
 /**
  * GET /api/baba/files/[fileId]?conversation=<id>
@@ -24,7 +25,14 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/baba/fil
 
   try {
     const claude = getClaude();
-    const file = (await listSessionFiles(conversation.claude_session_id)).find((f) => f.id === fileId);
+    let file = (await listSessionFiles(conversation.claude_session_id)).find((f) => f.id === fileId);
+    // A chat that changed model carries on in a new session: its earlier files are in the earlier ones
+    if (!file) {
+      for (const earlier of (await sessionCarry(conversation.claude_session_id)).earlierSessions.reverse()) {
+        file = (await listSessionFiles(earlier).catch(() => [])).find((f) => f.id === fileId);
+        if (file) break;
+      }
+    }
     const reason = fileUnavailableReason(file);
     if (check) return Response.json(reason ? { ok: false, reason } : { ok: true });
     const inline = params.get("inline") === "1";

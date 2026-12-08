@@ -35,6 +35,12 @@ export type ConversationRow = {
   /** The spending cap the chat's Claude session has (null on older chats). */
   cap_cents: number | null;
   paused: boolean;
+  /**
+   * What the chat's earlier Claude sessions spent (a chat that changed model carries on in a new
+   * session, see lib/baba/model-switch). cost_cents and cap_cents are the whole chat's; the session's
+   * own spend and budget are these minus this. Filled in by the follower; undefined means not known yet.
+   */
+  earlier_cents?: number;
 };
 
 type Gate = { ok: true; ctx: AppContext } | { ok: false; response: Response };
@@ -89,7 +95,7 @@ export async function loadConversation(ctx: AppContext, conversationId: unknown)
     // Only conversations in the workspace whose role and limits were just checked
     .eq("workspace_id", ctx.workspace.id)
     .maybeSingle();
-  return data satisfies ConversationRow | null;
+  return (data satisfies ConversationRow | null) as ConversationRow | null;
 }
 
 export function notFound() {
@@ -277,14 +283,17 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       const stale = endedAt !== undefined && Date.now() - endedAt > STALE_ENDING_MS;
       const status = STATUS_FOR[reason];
       const task = await currentTaskId();
-      const spent = costCents !== undefined ? Math.max(0, Math.round(costCents)) : undefined;
+      // The session reports its own spend and budget; the chat's include its earlier sessions
+      const earlier = conversation.earlier_cents ?? 0;
+      const spent = costCents !== undefined ? earlier + Math.max(0, Math.round(costCents)) : undefined;
+      const chatCap = capCents ? earlier + capCents : capCents;
 
       const conversationUpdate = supabase
         .from("conversations")
         .update({
           paused: status === "paused",
           ...(spent !== undefined ? { cost_cents: spent } : {}),
-          ...(capCents ? { cap_cents: Math.round(capCents) } : {}),
+          ...(chatCap ? { cap_cents: Math.round(chatCap) } : {}),
         })
         .eq("id", conversation.id);
 
@@ -327,7 +336,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
             steps: [...merged.values()].slice(-100) as unknown as Json,
             error: status === "failed" ? (lastError ?? "The task didn't finish.") : null,
             finished_at: status === "paused" || status === "needs_approval" ? null : new Date().toISOString(),
-            ...(capCents ? { cap_cents: Math.round(capCents) } : {}),
+            ...(chatCap ? { cap_cents: Math.round(chatCap) } : {}),
           })
           .eq("id", task);
       }

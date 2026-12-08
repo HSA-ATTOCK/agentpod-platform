@@ -88,4 +88,6 @@ export type BabaChatRequest = {
   attachments?: BabaAttachment[];
   /** The model and effort picked for a new chat. Only used when the chat's first message starts its session. */
   model?: ChatModelChoice | null;
+  /** The model was changed in a chat that has started: carry on in a new session on `model` (null: Baba's usual setting). */
+  switchModel?: boolean;
 };

@@ -68,8 +68,11 @@ export type ChatItem =
       attachments: ChatAttachment[];
       /** When it was sent (ms since 1970). Missing on messages from before task times were added. */
       sentAt?: number;
-      /** The model picked for the chat, on messages sent before its session started (the last one is the chat's model). */
-      model?: ChatModelChoice;
+      /**
+       * The model picked for the chat (null: Baba's usual setting), on the message that started it or
+       * switched it to another model. The last message that has one says what the chat runs on.
+       */
+      model?: ChatModelChoice | null;
     }
   | { id: string; type: "progress"; title: string; steps: TaskStep[] }
   | { id: string; type: "sources"; sources: ChatSource[]; totalCount: number }

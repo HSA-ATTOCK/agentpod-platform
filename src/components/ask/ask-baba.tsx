@@ -17,7 +17,7 @@ import {
   type StreamOptions,
 } from "@/lib/baba/client";
 import type { BabaStreamEvent } from "@/lib/baba/protocol";
-import { parseChatModel, type ChatModelChoice } from "@/lib/baba/chat-models";
+import { parseChatModel, sameChoice, type ChatModelChoice } from "@/lib/baba/chat-models";
 import {
   createConversation,
   deleteConversation,
@@ -151,6 +151,8 @@ export function AskBaba({
   );
   const [draft, setDraft] = useState(initialPrompt ?? "");
   const [modelChoice, setModelChoice] = useState<ChatModelChoice | null>(null);
+  // A model picked for a chat that has started, by chat: used from its next message
+  const [nextModel, setNextModel] = useState<Record<string, ChatModelChoice | null>>({});
   // Read after the first render, so the server's page and the browser's first render match
   useEffect(() => {
     const timer = setTimeout(() => setModelChoice(readModelChoice()), 0);
@@ -192,12 +194,12 @@ export function AskBaba({
   const active = conversations.find((c) => c.id === activeId) ?? null;
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
-  // A chat that has started (or is starting) keeps its model: the one on its last message sent
-  // before its session began. A chat whose first message never reached Claude can still change.
-  const chatStarted =
-    active && (active.sessionId || working)
-      ? { choice: ([...active.items].reverse().find((i) => i.type === "user" && i.model) as { model?: ChatModelChoice } | undefined)?.model ?? null }
-      : null;
+  // A chat that has started (or is starting) runs on the model of its last message that set one
+  // (null: Baba's usual setting). A model picked for it here is used from its next message.
+  const chatModel = active
+    ? ((([...active.items].reverse().find((i) => i.type === "user" && i.model !== undefined) as { model?: ChatModelChoice | null } | undefined)?.model) ?? null)
+    : null;
+  const chatStarted = active && (active.sessionId || working) ? { choice: chatModel, next: active.id in nextModel ? nextModel[active.id] : undefined } : null;
   // While a chat's messages load, this device's copy of them (read-only until the real ones arrive)
   const preview = active && !active.loaded ? previews.get(active.id) : undefined;
   const shownItems = active ? (preview ? [...preview, ...active.items] : active.items) : [];
@@ -708,6 +710,9 @@ export function AskBaba({
 
   async function send(text: string, attachments: ChatAttachment[]) {
     if (!canWrite) return;
+    // A different model picked for this chat after it started: this message switches it
+    const picked = active?.sessionId && active.id in nextModel ? nextModel[active.id] : undefined;
+    const switchTo = picked !== undefined && !sameChoice(picked, chatModel) ? picked : undefined;
     // What's saved in the chat: name and size only
     const userItem: ChatItem = {
       id: crypto.randomUUID(),
@@ -715,10 +720,10 @@ export function AskBaba({
       text,
       attachments: attachments.map(({ id, name, sizeLabel }) => ({ id, name, sizeLabel })),
       sentAt: Date.now(),
-      // The chat's model is set when its session starts (with this message, unless it already has one)
-      ...(!active?.sessionId && modelChoice ? { model: modelChoice } : {}),
+      // The model this message starts the chat on, or switches it to
+      ...(switchTo !== undefined ? { model: switchTo } : !active?.sessionId && modelChoice ? { model: modelChoice } : {}),
     };
-    const model = active?.sessionId ? null : modelChoice;
+    const model = switchTo !== undefined ? switchTo : active?.sessionId ? null : modelChoice;
     const files = attachments.flatMap((a) =>
       a.upload ? [{ fileId: a.upload.fileId, token: a.upload.token, name: a.name, mimeType: a.upload.mimeType }] : [],
     );
@@ -749,6 +754,14 @@ export function AskBaba({
     }
 
     setDraft("");
+    if (switchTo !== undefined && active) {
+      const chatId = active.id;
+      setNextModel((prev) => {
+        const next = { ...prev };
+        delete next[chatId];
+        return next;
+      });
+    }
 
     if (!conversationId) {
       const id = crypto.randomUUID();
@@ -782,7 +795,7 @@ export function AskBaba({
       const workflow = pendingWorkflow;
       setPendingWorkflow(undefined);
       void runBaba(id, active?.sessionId, (options) =>
-        streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files, model }, options),
+        streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files, model, ...(switchTo !== undefined ? { switchModel: true } : {}) }, options),
       );
     }
   }
@@ -1076,7 +1089,7 @@ export function AskBaba({
               onChange={changeModel}
               defaultLabel={defaultModel}
               started={chatStarted}
-              onNewChat={startNewChat}
+              onChangeStarted={(choice) => active && setNextModel((prev) => ({ ...prev, [active.id]: choice }))}
             />
           }
         />

@@ -2,7 +2,10 @@
 
 ## 2026-12-09
 - **Pick the model and effort for a chat.** Under the Ask Baba message box, tap the model (it shows "Default (Sonnet 5.5 · Medium)" at first) to choose **Opus 5.5**, **Sonnet 5.5** or **Haiku 5.5**, and **Low**, **Medium** or **High** effort. Your pick is remembered in this browser for your next chats.
-  - It's set when a chat starts and stays for that chat: Claude can't switch a running chat's model. In a chat that has started, the button shows its model with a lock, and offers to start a new chat.
+  - **You can change it part-way through a chat too.** In a chat that has started, the button shows the chat's model; pick another and it shows "old → new". The change happens with your next message.
+  - How it works: Claude fixes a session's model when it starts, so Baba carries on in a new Claude session on the new model. It gets the conversation so far (the newest 40,000 characters if it's long) and the files it made earlier (up to 40), so you carry on where you left off. To the person it's the same chat.
+  - The chat's spending carries on: the cost keeps counting from what was spent before the switch, and the chat's cap stays the same. Files made before the switch can still be downloaded.
+  - You can't switch while Baba is still working on a message: wait for it to finish (or press Stop) first.
   - It changes Baba itself. Specialists (Website Builder, Writer…) keep the models set in Admin → Agents.
   - The chat's spending cap still applies; Opus and High effort reach it sooner.
 - **Deleting a workspace.**

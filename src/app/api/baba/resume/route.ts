@@ -9,6 +9,7 @@ import {
 import { follow, followerResponse } from "@/lib/baba/follower";
 import { memberContext } from "@/lib/baba/member-context";
 import { errorMessage, getClaude } from "@/lib/baba/server";
+import { carryFrom } from "@/lib/baba/model-switch";
 
 import { appOrigin } from "@/lib/email/mailer";
 
@@ -39,6 +40,8 @@ export async function POST(request: Request) {
 
   // Work out the new cap before streaming, so problems come back as a normal error
   let newCapCents: number;
+  // What the chat's earlier sessions spent (after a model switch): the chat's cap includes it
+  let earlierCents = 0;
   try {
     const session = await claude.beta.sessions.retrieve(sessionId);
     if (session.status === "terminated") {
@@ -50,13 +53,15 @@ export async function POST(request: Request) {
     // The new cap must be above what's been spent so far (which can be a little over the old cap)
     const spentCents = Number(session.usage.list_cost?.amount ?? session.budget?.max_list_cost.amount ?? "0");
     newCapCents = Math.ceil(spentCents) + conversationCapCents(ctx);
+    earlierCents = carryFrom(session.metadata as Record<string, string> | undefined).earlierCents;
+    conversation.earlier_cents = earlierCents;
   } catch (error) {
     return Response.json({ error: errorMessage(error) }, { status: 502 });
   }
 
   // Mark the paused task as running again
   const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
-  await db.from("conversations").update({ paused: false, cap_cents: newCapCents }).eq("id", conversation.id);
+  await db.from("conversations").update({ paused: false, cap_cents: earlierCents + newCapCents }).eq("id", conversation.id);
   const { data: task } = await ctx.supabase
     .from("tasks")
     .select("id")
@@ -64,7 +69,7 @@ export async function POST(request: Request) {
     .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle();
-  if (task) await db.from("tasks").update({ status: "running", cap_cents: newCapCents }).eq("id", task.id);
+  if (task) await db.from("tasks").update({ status: "running", cap_cents: earlierCents + newCapCents }).eq("id", task.id);
 
   const owner = (await memberContext(conversation.workspace_id, ctx.user.id)) ?? ctx;
   const follower = await follow(

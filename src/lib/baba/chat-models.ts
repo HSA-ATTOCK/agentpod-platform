@@ -31,6 +31,11 @@ export function parseChatModel(value: unknown): ChatModelChoice | null {
   return m && e ? { model: m.id, effort: e.id } : null;
 }
 
+/** Same model and effort (null: Baba's usual setting). */
+export function sameChoice(a: ChatModelChoice | null | undefined, b: ChatModelChoice | null | undefined) {
+  return a === b || (a != null && b != null && a.model === b.model && a.effort === b.effort);
+}
+
 /** "Sonnet 5.5 · Medium" */
 export function chatModelLabel(choice: ChatModelChoice) {
   const m = CHAT_MODELS.find((x) => x.id === choice.model)?.label ?? choice.model;

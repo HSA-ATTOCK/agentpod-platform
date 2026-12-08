@@ -14,6 +14,7 @@ import type { BabaChatRequest } from "@/lib/baba/protocol";
 import { babaConfig, errorMessage, getClaude } from "@/lib/baba/server";
 import { raiseSessionBudget } from "@/lib/baba/session-budget";
 import { parseChatModel } from "@/lib/baba/chat-models";
+import { sessionCarry, switchChatModel } from "@/lib/baba/model-switch";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
@@ -123,6 +124,8 @@ export async function POST(request: Request) {
   const claude = getClaude();
   const { agentId, environmentId } = babaConfig();
   let isFirstMessage = false;
+  // Set when this message moves the chat to another model (a new session that needs the conversation so far)
+  let switchPreamble: string | null = null;
 
   const blockedAgents = await blockedAgentNames(ctx.supabase, ctx.workspace.limits);
   // The person's own background identity: a browser sign-in expires after an hour, tasks run longer
@@ -137,7 +140,27 @@ export async function POST(request: Request) {
       async prepare(emit) {
         // One Claude session per conversation, with a spending cap
         let sessionId = conversation.claude_session_id;
-        if (!sessionId) {
+        if (sessionId && body.switchModel === true) {
+          // The model was changed part-way through the chat: carry on in a new session on that model
+          const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
+          const switched = await switchChatModel({
+            ctx,
+            db,
+            conversation: { ...conversation, claude_session_id: sessionId },
+            picked: parseChatModel(body.model),
+            agentId: agentId!,
+            environmentId: environmentId!,
+            capCents,
+            title: sessionTitle(text),
+            text,
+          });
+          sessionId = switched.sessionId;
+          switchPreamble = switched.preamble;
+          conversation.claude_session_id = sessionId;
+          conversation.earlier_cents = switched.carry.earlierCents;
+          conversation.cost_cents = switched.carry.earlierCents;
+          conversation.cap_cents = switched.carry.earlierCents + switched.budgetCents;
+        } else if (!sessionId) {
           isFirstMessage = true;
           // The model and effort picked under the message box, if any; otherwise Baba's usual setting
           const picked = parseChatModel(body.model);
@@ -163,13 +186,16 @@ export async function POST(request: Request) {
           // (workflow runs keep their own cap, which is set when they start)
           if (!workflowId) {
             const existing = sessionId;
-            const raised = await raiseSessionBudget(claude.beta.sessions, existing, capCents, conversation.cap_cents).catch((error) => {
+            // After a model switch the session's budget is the chat's cap minus what earlier sessions spent
+            const earlier = (await sessionCarry(existing)).earlierCents;
+            const known = conversation.cap_cents === null ? null : conversation.cap_cents - earlier;
+            const raised = await raiseSessionBudget(claude.beta.sessions, existing, capCents - earlier, known).catch((error) => {
               console.error("[baba/chat] raising the cap", errorMessage(error));
               return null; // the chat still runs, with the cap it had
             });
             if (raised !== null) {
               const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
-              await db.from("conversations").update({ cap_cents: raised }).eq("id", conversation.id);
+              await db.from("conversations").update({ cap_cents: earlier + raised }).eq("id", conversation.id);
             }
           }
         }
@@ -178,7 +204,12 @@ export async function POST(request: Request) {
       },
       async kickoff(sessionId) {
         // The first message of a conversation carries the workspace's "About your business" notes
-        let message = isFirstMessage ? await withBusinessContext(ctx.supabase, conversation.workspace_id, text) : text;
+        let message = isFirstMessage
+          ? await withBusinessContext(ctx.supabase, conversation.workspace_id, text)
+          : switchPreamble
+            ? // A new session after a model switch: the business notes and the conversation so far come first
+              await withBusinessContext(ctx.supabase, conversation.workspace_id, `${switchPreamble}\n\n---\n\nMy new message:\n${text}`)
+            : text;
         // Attached files: mounted in the agents' workspace (for code and the specialists),
         // and images/PDFs also shown to Baba directly
         type Block = { type: "text"; text: string } | { type: "image" | "document"; source: { type: "file"; file_id: string } };

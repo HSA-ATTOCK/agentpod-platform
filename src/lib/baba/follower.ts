@@ -7,6 +7,7 @@ import { trackTurn, type ConversationRow } from "./conversations";
 import { createCustomToolHandler } from "./custom-tools";
 import { memberContext } from "./member-context";
 import type { BabaStreamEvent } from "./protocol";
+import { sessionCarry } from "./model-switch";
 import { babaUnavailable } from "./server";
 import { runTurn } from "./stream-turn";
 
@@ -165,8 +166,12 @@ function startFollower(spec: FollowSpec, holder: string, blockedAgents: string[]
   const follower: Follower = { conversationId: id, buffer: [], listeners: new Set(), ended: false, controller, done: Promise.resolve() };
   followers.set(id, follower);
 
-  const emit = (event: BabaStreamEvent) => {
-    if (event.type === "ping") return;
+  const emit = (raw: BabaStreamEvent) => {
+    if (raw.type === "ping") return;
+    // The session reports its own spend; the chat's includes its earlier sessions (after a model switch)
+    const earlier = spec.conversation.earlier_cents ?? 0;
+    const event: BabaStreamEvent =
+      raw.type === "usage" && earlier > 0 ? { ...raw, costCents: raw.costCents + earlier, capCents: raw.capCents === null ? null : raw.capCents + earlier } : raw;
     remember(follower.buffer, event);
     follower.listeners.forEach((listener) => {
       try {
@@ -188,6 +193,8 @@ function startFollower(spec: FollowSpec, holder: string, blockedAgents: string[]
 
   follower.done = (async () => {
     try {
+      // What the chat's earlier sessions spent, if it ever changed model (none for a new chat)
+      if (spec.conversation.earlier_cents === undefined && sessionId) spec.conversation.earlier_cents = (await sessionCarry(sessionId)).earlierCents;
       await runTurn({
         logName: spec.logName,
         blockedAgents,
