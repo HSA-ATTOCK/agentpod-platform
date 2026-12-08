@@ -1,7 +1,7 @@
 # Changelog
 
 ## 2026-12-12
-- **Fix: three database files failed in Supabase** with `function public.is_workspace_member(uuid) does not exist` (`20261210090000_chat_model_picks.sql`, `20261210100000_trusted_actions.sql`, `20261211090000_websites_and_waitlist.sql`). The function moved to the `private` schema long ago and these files used its old name. Fixed. Nothing was changed by the failed runs, so just run the fixed files. All 40 database files were then run in order on a local Postgres with stand-ins for Supabase's own parts, and the newest seven a second time; the new tables' access rules and the waitlist's automatic approval were checked there. A new unit test stops a file from using the old names again.
+- **Fix: three database files failed in Supabase** with `function public.is_workspace_member(uuid) does not exist` (`20261210090000_chat_model_picks.sql`, `20261210100000_trusted_actions.sql`, `20261211090000_websites_and_waitlist.sql`). The function moved to the `private` schema long ago and these files used its old name. Fixed. The files are safe to run again even if a failed run got part of the way, so just run the fixed files. All 40 database files were then run in order on a local Postgres with stand-ins for Supabase's own parts, and the newest seven a second time; the new tables' access rules and the waitlist's automatic approval were checked there. A new unit test stops a file from using the old names again.
 
 ## 2026-12-11
 - **Websites in one place.** **Websites** now lists every website and app Baba made, each with its own page, instead of the details being spread across chats. A website's page shows:
