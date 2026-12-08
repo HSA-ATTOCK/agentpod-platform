@@ -3,7 +3,8 @@ import type { BetaManagedAgentsStreamSessionEvents } from "@anthropic-ai/sdk/res
 import { googleTools } from "../../../baba/google-tools.mjs";
 import { workspaceTools } from "../../../baba/workspace-tools.mjs";
 import { chat, costCents as modelCost, parseExternalModels, ProviderError, providerConfigured, type ExternalModel, type Turn } from "@/lib/ai/gateway";
-import { monthlyLimitReached } from "@/lib/baba/conversations";
+import { conversationCapCents, monthlyLimitReached } from "@/lib/baba/conversations";
+import { customRunCapCents } from "@/lib/baba/session-budget";
 import { GOOGLE_TOOL_NAMES, runGoogleTool } from "@/lib/integrations/google/tools";
 import { runWorkspaceTool } from "@/lib/workspace-tools/tools";
 import { canDownload } from "@/lib/baba/files";
@@ -270,6 +271,39 @@ async function chargeRun(conversationId: string, agent: { id: string; name: stri
   await db.from("custom_agents").update({ runs: (current?.runs ?? 0) + 1, last_run_at: new Date().toISOString() }).eq("id", agent.id);
 }
 
+/** What one run may spend, in cents: the agent's own limit, but never more than the conversation has left. */
+async function runCapCents(ctx: AppContext, scope: { sessionId: string; conversationId: string }, agentMaxUsd: number) {
+  const db = getSupabaseAdmin();
+  const [{ data: conversation }, { data: tasks }] = await Promise.all([
+    db.from("conversations").select("cost_cents, cap_cents").eq("id", scope.conversationId).eq("workspace_id", ctx.workspace.id).maybeSingle(),
+    db.from("tasks").select("cost_cents").eq("conversation_id", scope.conversationId).eq("workspace_id", ctx.workspace.id),
+  ]);
+  // The conversation's tasks hold Baba's spending plus every custom-agent run (chargeRun adds those);
+  // the conversation itself only holds Baba's spending. The difference is what earlier runs cost.
+  const tasksCents = (tasks ?? []).reduce((sum, t) => sum + Number(t.cost_cents ?? 0), 0);
+  const earlierRunsCents = Math.max(0, tasksCents - Number(conversation?.cost_cents ?? 0));
+  // Baba's session right now: its budget and what it has spent so far (this turn included)
+  let sessionCapCents = conversation?.cap_cents ?? null;
+  let sessionSpentCents = Number(conversation?.cost_cents ?? 0);
+  try {
+    const session = await getClaude().beta.sessions.retrieve(scope.sessionId);
+    const cap = Number(session.budget?.max_list_cost.amount ?? NaN);
+    const spent = Number(session.usage.list_cost?.amount ?? NaN);
+    if (Number.isFinite(cap)) sessionCapCents = cap;
+    if (Number.isFinite(spent)) sessionSpentCents = spent;
+  } catch (error) {
+    // The saved numbers above are a little older, but still a safe limit
+    console.error("[custom-agents] couldn't read the conversation's budget:", error instanceof Error ? error.message : error);
+  }
+  return customRunCapCents({
+    agentMaxCents: agentMaxUsd * 100,
+    conversationCapCents: conversationCapCents(ctx),
+    sessionCapCents,
+    sessionSpentCents,
+    earlierRunsCents,
+  });
+}
+
 const MAX_STEPS = 15;
 
 /**
@@ -353,8 +387,11 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   if (agent.claude_agent_id) requireClaude();
   if (await monthlyLimitReached(ctx)) throw new CustomAgentError("The workspace has reached its spending limit, so the agent can't run.");
 
-  // Never more than the agent's own limit or the workspace's cap per conversation
-  const capCents = Math.max(1, Math.min(Math.round(Number(agent.max_cost_usd) * 100), Math.round(ctx.workspace.taskCapUsd * 100)));
+  // Never more than the agent's own limit, the workspace's cap per conversation, or what this conversation has left
+  const capCents = await runCapCents(ctx, scope, Number(agent.max_cost_usd));
+  if (capCents < 1) {
+    throw new CustomAgentError("This conversation has used up its spending cap, so the agent can't run. An owner or admin can raise the cap per conversation in Settings → AI & spending.");
+  }
   // Models from other providers run through the gateway (same tools, limits and audit)
   if (!agent.claude_agent_id) return runExternalAgent(ctx, scope, agent, task, capCents);
   const claude = getClaude();
@@ -443,7 +480,10 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   const answer = messages.join("\n\n").slice(-MAX_RESULT) || "(The agent didn't reply.)";
   return [
     `${agent.name} ${outcome} (cost $${(cents / 100).toFixed(2)}).`,
-    copied.length ? `Files it made (copy the ones the user should get into /mnt/session/outputs/):\n${copied.map((p) => `- ${p}`).join("\n")}` : "",
+    // Files mounted in uploads can't be downloaded by the user: Baba copies them into the outputs folder
+    copied.length
+      ? `Files it made (the user can only download them from /mnt/session/outputs/, so copy them there now with bash, then check with ls):\n${copied.map((p) => `- ${p}`).join("\n")}\nCopy command: mkdir -p /mnt/session/outputs && cp ${copied.map((p) => `'${p.replace(/'/g, "'\\''")}'`).join(" ")} /mnt/session/outputs/`
+      : "",
     "",
     "Its reply:",
     answer,

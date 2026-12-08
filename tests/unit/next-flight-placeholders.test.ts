@@ -129,3 +129,21 @@ test("files that aren't page data are filled as before", () => {
   assert.equal(fillPlaceholders("face: /__baba_base__/a\nnote https://__baba_site__", preview), `face: ${preview.basePath}/a\nnote ${preview.siteUrl}`);
   assert.equal(fillPlaceholders(".a{background:url(/__baba_base__/bg.png)}", preview), `.a{background:url(${preview.basePath}/bg.png)}`);
 });
+
+test("share-image addresses (site address + base path) aren't doubled on a preview", () => {
+  // Next.js writes og:image as metadataBase + basePath + file; a preview's siteUrl already ends in the base path
+  const meta = '<meta property="og:image" content="https://__baba_site__/__baba_base__/opengraph-image.png"/>';
+  assert.equal(fillPlaceholders(meta, preview), `<meta property="og:image" content="${preview.siteUrl}/opengraph-image.png"/>`);
+  assert.equal(fillPlaceholders(meta, live), '<meta property="og:image" content="https://cafe.com/opengraph-image.png"/>');
+  // The address on its own and the base path on its own are filled as before
+  assert.equal(fillPlaceholders("https://__baba_site__/menu /__baba_base__/menu", preview), `${preview.siteUrl}/menu ${preview.basePath}/menu`);
+  // Inside Next.js page data the text row's byte length still matches after the replacement
+  const text = "og https://__baba_site__/__baba_base__/opengraph-image.png and https://__baba_site__/__baba_base__";
+  const data = `1:"$Sreact.fragment"\n${textRow("5", text)}6:["$","meta",null,{"content":"https://__baba_site__/__baba_base__/opengraph-image.png"}]\n`;
+  for (const opts of [preview, live]) {
+    const rows = readRows(fillFlightData(data, opts));
+    assert.equal(rows.get("5"), `og ${opts.siteUrl}/opengraph-image.png and ${opts.siteUrl}`);
+    assert.equal(rows.get("6"), `["$","meta",null,{"content":"${opts.siteUrl}/opengraph-image.png"}]`);
+    assert.equal(rows.size, 3);
+  }
+});

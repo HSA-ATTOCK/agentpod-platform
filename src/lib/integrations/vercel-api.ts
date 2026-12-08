@@ -428,6 +428,32 @@ export function vercelEnvRequest(input: Record<string, unknown>): { project: str
 }
 
 
+/** "https://acme.vercel.app/x" -> "https://acme.vercel.app" (the form of a browser's Origin header); null if it isn't an address. */
+export function originOf(address: string) {
+  try {
+    const url = new URL(address);
+    return url.protocol === "https:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The addresses where a Baba website is on Vercel (its .vercel.app address and any own domain), from
+ * the deployments Baba recorded. After a form is sent, the visitor may be sent back to one of these.
+ */
+export function vercelSiteOrigins(deployments: { siteId?: string; url: string; origins?: string[] }[] | undefined, siteId: string) {
+  const origins = new Set<string>();
+  for (const d of deployments ?? []) {
+    if (d.siteId !== siteId) continue;
+    for (const address of [d.url, ...(d.origins ?? [])]) {
+      const origin = originOf(address);
+      if (origin) origins.add(origin);
+    }
+  }
+  return [...origins];
+}
+
 /** Adds clean addresses (/about serves about.html, as Next.js static exports link) unless the site has its own vercel.json. */
 export function withStaticConfig(files: DeployFile[]) {
   if (files.some((f) => f.path === "vercel.json")) return files;

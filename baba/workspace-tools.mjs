@@ -50,11 +50,11 @@ export const workspaceTools = [
   ),
   tool(
     "site_publish_preview",
-    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top (static files only, max 400 files and 25 MB; a source zip or an app package can't be published). Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. Returns the preview URL and site_id.",
+    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top (static files only, max 400 files and 25 MB; a source zip or an app package can't be published). Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. In a new conversation, call site_list first and pass the existing site's site_id: without it a second, separate website is created. Returns the preview URL and site_id.",
     {
       zip_file_name: { type: "string", description: "e.g. acme-site.zip" },
       site_name: { type: "string", description: "Human name for the site, e.g. Acme Dental." },
-      site_id: { type: "string", description: "To publish a new version of a site from another conversation (from site_list)." },
+      site_id: { type: "string", description: "To publish a new version of a site from another conversation (from site_list). Always give it when the site already exists." },
       note: { type: "string", description: "What changed in this version." },
     },
     ["zip_file_name"],
@@ -107,7 +107,8 @@ export const workspaceTools = [
 export const WORKSPACE_RULES = `
 CUSTOM AGENTS: the business may have created its own specialists. If the first message lists them, or the user
 mentions one, use run_custom_agent when a task matches what that agent is for (the user created it for a reason).
-Check its reply like any specialist's work before you use it.
+Check its reply like any specialist's work before you use it. Files it made arrive in /mnt/session/uploads/<agent>/,
+where the user can't download them: copy them into /mnt/session/outputs/ (the result gives the cp command) and check with ls that it's there before you mention it.
 
 MEMORY & KNOWLEDGE: the first message of a conversation includes the business memory. Reuse it instead of asking
 again. When the user tells you a lasting fact about their business (brand, audience, products, tone, policies),
@@ -123,6 +124,9 @@ to edit the existing project (same folder, same <name>), rebuild, test and packa
 send changes that affect several pages to the QA Reviewer; then call site_publish_preview with the site_id from the
 first publish. Tell the user the same link now shows the update (ask them to refresh) and list what changed. Real-domain/production publishing
 needs site_publish_production (approval), only once the user is happy with the preview; it may say it isn't set up yet. Restoring an older version uses site_restore_version (needs approval).
+CHANGES TO A WEBSITE from an earlier conversation: call site_list first, find the site (by name or link) and
+publish with its site_id, so the same link shows the update. Never publish it without the site_id: that makes a
+duplicate website with a new link.
 
 DATABASES: for data in the user's database, check list_connections; if none, call request_database_connection
 (secure form; never ask for passwords in chat). Then use db_query. Access is read-only by design. Show the

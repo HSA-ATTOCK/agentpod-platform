@@ -2,6 +2,7 @@ import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
 import { formSubmissionEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
+import { vercelOriginsForSite } from "@/lib/integrations/vercel";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
@@ -55,7 +56,16 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   // Send the visitor back to the address they came from: the live site, its own domain, or the preview
   const origin = request.headers.get("origin") ?? "";
   const ownDomain = site.custom_domain && site.domain_status === "live" ? `https://${site.custom_domain}` : null;
-  const back = ownDomain && origin === ownDomain ? ownDomain : site.production_url && origin && site.production_url.startsWith(origin) ? site.production_url : previewUrl(slug);
+  // A site put on the workspace's Vercel account: its Vercel address or own domain there, as saved when it was deployed
+  const onVercel = async () => Boolean(origin) && (await vercelOriginsForSite(site.workspace_id, site.id)).includes(origin);
+  const back =
+    ownDomain && origin === ownDomain
+      ? ownDomain
+      : site.production_url && origin && site.production_url.startsWith(origin)
+        ? site.production_url
+        : (await onVercel())
+          ? origin
+          : previewUrl(slug);
   const done = (reference?: string) => {
     if (nextPage) return Response.redirect(`${back}/${nextPage}${reference ? `?ref=${reference}` : ""}`, 303);
     return thanks(`Thank you! Your message was sent.${reference ? ` Your reference is <strong>${reference}</strong>.` : ""}`);

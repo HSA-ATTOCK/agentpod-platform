@@ -19,6 +19,7 @@ import {
   readSourceZip,
   runDeployment,
   VercelError,
+  vercelSiteOrigins,
   withStaticConfig,
   type DeployFile,
   type FrameworkChoice,
@@ -41,7 +42,8 @@ export { vercelEnvRequest };
 
 export const VERCEL_PROVIDER = "vercel";
 
-type DeploymentRecord = { project: string; url: string; id: string; at: string; siteId?: string; production: boolean };
+/** `origins`: the addresses a Baba website has on Vercel (e.g. https://acme.vercel.app, its own domain), for its forms. */
+type DeploymentRecord = { project: string; url: string; id: string; at: string; siteId?: string; production: boolean; origins?: string[] };
 export type VercelConfig = {
   username: string;
   email: string;
@@ -79,6 +81,27 @@ export async function vercelSummary(workspaceId: string) {
   if (!conn) return null;
   const { username, email, teamId, teamName, teams, deployments = [] } = conn.config;
   return { username, email, teamId, teamName, teams, deployments: deployments.slice(0, 10) };
+}
+
+/**
+ * The addresses a Baba website has on the workspace's Vercel account (its .vercel.app address, its own
+ * domain), as origins like "https://acme.vercel.app". The form endpoint uses them to send visitors back
+ * to the address they came from. Never throws: on a problem the list is just empty.
+ */
+export async function vercelOriginsForSite(workspaceId: string, siteId: string) {
+  try {
+    const { data } = await getSupabaseAdmin()
+      .from("integrations")
+      .select("config")
+      .eq("workspace_id", workspaceId)
+      .eq("provider", VERCEL_PROVIDER)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    return vercelSiteOrigins((data?.config as unknown as VercelConfig | null)?.deployments, siteId);
+  } catch {
+    return [];
+  }
 }
 
 export function cleanToken(raw: string) {
@@ -244,7 +267,7 @@ export async function runVercelTool(name: string, input: Input, scope: { ctx: Ap
       case "vercel_deployment_status":
         return await deploymentStatus(api, str(input, "deployment_id"));
       case "vercel_add_domain":
-        return await addDomain(api, ctx, input);
+        return await addDomain(api, conn, ctx, input);
       case "vercel_check_domain":
         return await checkDomain(api, input);
       default:
@@ -308,11 +331,14 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
   let framework: FrameworkChoice;
   const notes: string[] = [];
   let site: { id: string; name: string } | null = null;
+  // The site's addresses on Vercel, saved with the deployment so its forms send visitors back there
+  const siteAddresses: string[] = [];
 
   if (siteId) {
     // The address it will have, for the sitemap and share links: the project's own domain if it has one
     const existing = await api.project(project);
     const domain = existing?.targets?.production?.alias?.find((a) => !a.endsWith(".vercel.app")) ?? existing?.targets?.production?.alias?.[0] ?? `${project}.vercel.app`;
+    siteAddresses.push(`https://${domain}`, ...(existing?.targets?.production?.alias ?? []).map((a) => `https://${a}`));
     const built = await siteFiles(ctx, siteId, `https://${domain}`);
     files = built.files;
     framework = "static";
@@ -356,8 +382,12 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
   if (!run.ready) return { text: run.text, isError: run.failed };
   const { url, deploymentId } = run;
 
-  // Remember it (the latest 20) for vercel_status and the Integrations page
-  const record: DeploymentRecord = { project, url, id: deploymentId, at: new Date().toISOString(), production, ...(site ? { siteId: site.id } : {}) };
+  // Remember it (the latest 20) for vercel_status, the Integrations page and the site's forms.
+  // A website keeps the addresses it had before on this project (e.g. an own domain added since).
+  const babaSiteId = site?.id;
+  const earlierAddresses = babaSiteId ? (conn.config.deployments ?? []).filter((d) => d.project === project && d.siteId === babaSiteId).flatMap((d) => d.origins ?? []) : [];
+  const origins = babaSiteId ? vercelSiteOrigins([{ siteId: babaSiteId, url, origins: [...siteAddresses, ...earlierAddresses] }], babaSiteId) : [];
+  const record: DeploymentRecord = { project, url, id: deploymentId, at: new Date().toISOString(), production, ...(babaSiteId ? { siteId: babaSiteId, origins } : {}) };
   const deployments = [record, ...(conn.config.deployments ?? []).filter((d) => d.project !== project || d.production !== production)].slice(0, 20);
   await getSupabaseAdmin()
     .from("integrations")
@@ -387,7 +417,7 @@ async function deploymentStatus(api: VercelApi, id: string): Promise<Result> {
   return { text: `Still ${d.readyState.toLowerCase()} (it'll be at ${url}). Check again in a minute or two.`, isError: false };
 }
 
-async function addDomain(api: VercelApi, ctx: AppContext, input: Input): Promise<Result> {
+async function addDomain(api: VercelApi, conn: VercelConnection, ctx: AppContext, input: Input): Promise<Result> {
   if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can connect a domain.", isError: true };
   const project = projectName(str(input, "project_name"));
   const domain = cleanDomain(str(input, "domain"));
@@ -401,6 +431,15 @@ async function addDomain(api: VercelApi, ctx: AppContext, input: Input): Promise
         throw new Error(`${domain} is already used by another Vercel project or account. Remove it there first (or verify ownership in Vercel), then try again.`);
       });
     } else throw error;
+  }
+  // A Baba website on this project: save the domain with it, so its forms send visitors back to the domain
+  const deployments = conn.config.deployments ?? [];
+  if (deployments.some((d) => d.project === project && d.siteId)) {
+    const updated = deployments.map((d) => (d.project === project && d.siteId ? { ...d, origins: [...new Set([...(d.origins ?? []), `https://${domain}`])] } : d));
+    await getSupabaseAdmin()
+      .from("integrations")
+      .update({ config: { ...conn.config, deployments: updated } as unknown as Json })
+      .eq("id", conn.id);
   }
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "integration.vercel_domain_added", targetType: "vercel_project", targetId: project, details: { domain } });
   return { text: await domainAddedText(api, project, domain, added), isError: false };

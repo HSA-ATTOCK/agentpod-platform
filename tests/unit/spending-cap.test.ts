@@ -1,7 +1,7 @@
 /** The spending cap per conversation: the platform admin's per-workspace limit, and raising it for older chats. */
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { raiseSessionBudget } from "../../src/lib/baba/session-budget";
+import { customRunCapCents, raiseSessionBudget } from "../../src/lib/baba/session-budget";
 import { platformLimits, stricter } from "../../src/lib/platform/limits";
 
 function fakeDb(rows: { workspace_limits?: object | null; subscription_plans?: object | null; platform_settings?: object | null }) {
@@ -61,4 +61,21 @@ test("a budget is never lowered, and isn't touched when already high enough", as
   const uncapped = fakeSessions(null);
   assert.equal(await raiseSessionBudget(uncapped, "s", 1000, null), null);
   assert.deepEqual(uncapped.updates, []);
+});
+
+test("a custom-agent run never spends more than the conversation has left", () => {
+  const base = { agentMaxCents: 500, conversationCapCents: 1000, sessionCapCents: 1000, sessionSpentCents: 0, earlierRunsCents: 0 };
+  // Plenty left: the agent's own limit
+  assert.equal(customRunCapCents(base), 500);
+  // Baba already spent $8 of $10: only $2 left
+  assert.equal(customRunCapCents({ ...base, sessionSpentCents: 800 }), 200);
+  // Earlier custom-agent runs count too (they run outside Baba's session budget)
+  assert.equal(customRunCapCents({ ...base, sessionSpentCents: 600, earlierRunsCents: 350 }), 50);
+  // Nothing left (or already over): 0, so the run doesn't start
+  assert.equal(customRunCapCents({ ...base, sessionSpentCents: 1000 }), 0);
+  assert.equal(customRunCapCents({ ...base, sessionSpentCents: 900, earlierRunsCents: 300 }), 0);
+  // After Continue the session's budget is higher: what's left of it counts, never above the workspace cap
+  assert.equal(customRunCapCents({ ...base, agentMaxCents: 5000, sessionCapCents: 3000, sessionSpentCents: 1500 }), 1000);
+  // A session without a budget: the workspace's cap per conversation is used instead
+  assert.equal(customRunCapCents({ ...base, sessionCapCents: null, sessionSpentCents: 700 }), 300);
 });

@@ -119,7 +119,12 @@ async function main() {
 
   // 3. Baba, the main agent
   const { key, ...babaConfig } = baba;
-  const main = await syncAgent(key, withModel(key, { ...babaConfig, multiagent: babaMultiagent(specialistIds) }));
+  // Baba's instructions name every specialist, so tell it which ones are switched off (not on its team)
+  const switchedOff = specialists.filter((s) => disabled.has(s.key)).map((s) => s.name);
+  const system = switchedOff.length
+    ? `${babaConfig.system}\n\nSWITCHED OFF: these specialists are turned off by the platform admin and are NOT on your team: ${switchedOff.join(", ")}. Never try to delegate to them, even where these instructions mention them. Do that part yourself if you can, otherwise tell the user it isn't available right now.`
+    : babaConfig.system;
+  const main = await syncAgent(key, withModel(key, { ...babaConfig, system, multiagent: babaMultiagent(specialistIds) }));
   await registerAgent(key, babaConfig, main, "orchestrator", 0);
   if (!db) console.log("  (Add SUPABASE_SECRET_KEY to .env.local to list the agents on the admin page.)");
 

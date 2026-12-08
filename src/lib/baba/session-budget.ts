@@ -32,3 +32,25 @@ export async function raiseSessionBudget(
   await sessions.update(sessionId, { budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } } });
   return capCents;
 }
+
+/**
+ * The most one custom-agent run may spend, in cents. A custom agent runs in its own session, so its
+ * cost doesn't count against Baba's session budget: without this, every run could spend its full
+ * limit even when the conversation had almost nothing left. The run gets the smallest of:
+ * - the agent's own limit per run,
+ * - the workspace's cap per conversation,
+ * - what is left of this conversation's budget: the cap on Baba's session (or the workspace's cap
+ *   when the session has none), minus what Baba's session spent, minus earlier custom-agent runs.
+ * Returns 0 when nothing is left.
+ */
+export function customRunCapCents(input: {
+  agentMaxCents: number;
+  conversationCapCents: number;
+  sessionCapCents: number | null;
+  sessionSpentCents: number;
+  earlierRunsCents: number;
+}): number {
+  const cap = input.sessionCapCents ?? input.conversationCapCents;
+  const left = Math.floor(cap - Math.max(0, input.sessionSpentCents) - Math.max(0, input.earlierRunsCents));
+  return Math.max(0, Math.min(Math.round(input.agentMaxCents), input.conversationCapCents, left));
+}

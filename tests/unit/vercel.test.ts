@@ -14,6 +14,7 @@ import {
   skipSourcePath,
   vercelEnvRequest,
   VercelError,
+  vercelSiteOrigins,
   withStaticConfig,
 } from "../../src/lib/integrations/vercel-api";
 
@@ -390,4 +391,18 @@ test("vercel: the settings box treats everything as secret unless it's clearly p
   assert.match((vercelEnvRequest({ project_name: "x", variables: [{ key: "BAD KEY" }] }) as { error: string }).error, /isn't a valid setting name/);
   assert.match((vercelEnvRequest({ project_name: "x", variables: [] }) as { error: string }).error, /List the settings/);
   assert.match((vercelEnvRequest({ project_name: "!!", variables: [{ key: "A" }] }) as { error: string }).error, /name with letters/);
+});
+
+test("vercel: a website's addresses on Vercel, for sending form visitors back", () => {
+  const deployments = [
+    { siteId: "site-1", url: "https://acme.vercel.app", origins: ["https://acme.vercel.app", "https://www.acme.com/", "https://acme-team.vercel.app/about"] },
+    { siteId: "site-1", url: "https://acme-abc123.vercel.app" }, // an older record without saved addresses
+    { siteId: "site-2", url: "https://other.vercel.app", origins: ["https://other.com"] },
+    { url: "https://some-app.vercel.app" }, // an app, not a Baba website
+    { siteId: "site-1", url: "not an address", origins: ["http://insecure.example", "javascript:alert(1)"] },
+  ];
+  assert.deepEqual(vercelSiteOrigins(deployments, "site-1"), ["https://acme.vercel.app", "https://www.acme.com", "https://acme-team.vercel.app", "https://acme-abc123.vercel.app"]);
+  assert.deepEqual(vercelSiteOrigins(deployments, "site-2"), ["https://other.vercel.app", "https://other.com"]);
+  assert.deepEqual(vercelSiteOrigins(deployments, "site-3"), []);
+  assert.deepEqual(vercelSiteOrigins(undefined, "site-1"), []);
 });

@@ -31,8 +31,15 @@ export type PlaceholderValues = {
 /** The plain text replacement (for anything that isn't Next.js page data). */
 function fillText(text: string, { basePath, formEndpoint, siteUrl }: PlaceholderValues) {
   let out = text;
-  // First, so the address isn't touched by the base path replacement below
-  if (siteUrl) out = out.split(SITE_URL_TOKEN).join(siteUrl.replace(/\/+$/, ""));
+  if (siteUrl) {
+    const site = siteUrl.replace(/\/+$/, "");
+    // Next.js writes share-image addresses as metadataBase + basePath: "https://__baba_site__/__baba_base__/...".
+    // siteUrl already includes the base path (a preview's address ends in /p/<slug>), so this pair becomes
+    // just siteUrl. Done first: replacing the two parts one by one would put the base path in twice.
+    out = out.split(SITE_URL_TOKEN + BASE_PATH_TOKEN).join(site);
+    // Then the address on its own, so it isn't touched by the base path replacement below
+    out = out.split(SITE_URL_TOKEN).join(site);
+  }
   // A link to the home page is written as href="/__baba_base__"; with an empty base path it must stay "/", not ""
   // (only in HTML attributes: in scripts, "" is the right value for "no base path")
   if (basePath === "") out = out.replace(/(<[^<>]*\s(?:href|src|action)=)(["'])\/__baba_base__(?=[?#"'])/gi, "$1$2/");
