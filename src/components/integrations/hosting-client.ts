@@ -35,3 +35,9 @@ export const connectCloudflare = (token: string, accountId?: string) => call<Clo
 export const chooseCloudflareAccount = (accountId: string) => call<{ accountId: string; accountName: string; subdomain: string | null }>("PATCH", "/api/integrations/cloudflare", { accountId });
 export const disconnectCloudflare = () => call<{ ok: true }>("DELETE", "/api/integrations/cloudflare");
 export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-tokens";
+
+// ---- HeyReach (same secure-box pattern) ----
+export const connectHeyReach = (key: string) => call<{ accounts: string[]; total: number }>("POST", "/api/integrations/heyreach", { key });
+export const disconnectHeyReach = () => call<{ ok: true }>("DELETE", "/api/integrations/heyreach");
+/** HeyReach itself; the key is under Settings → Integrations → Public API (the exact page address isn't documented). */
+export const HEYREACH_APP_URL = "https://app.heyreach.io";

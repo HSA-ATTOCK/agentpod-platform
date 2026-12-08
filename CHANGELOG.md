@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-23
+- **New: HeyReach (LinkedIn outreach) in Baba.** Connect HeyReach once and run your LinkedIn outreach from the chat: "any new replies?", "how is the Q4 campaign doing?", "build a campaign for these 40 café owners", "pause the founders campaign".
+- **Connect:** say "connect HeyReach" (or Integrations → **LinkedIn outreach → HeyReach**). A secure box appears; paste the API key from HeyReach → Settings → Integrations → Public API. It's checked with HeyReach, stored encrypted and never shown to the AI. Owners and admins only.
+- **What Baba can do** (everything HeyReach's public API offers):
+  - **Read, straight away:** LinkedIn sender accounts; campaigns, each campaign's steps in plain words, the leads in a campaign and where each one is; a lead's details, tags, campaigns and lists; the LinkedIn inbox (for example unread only) and a whole conversation; lists and the leads or companies in them; stats for any dates; a sender's connections and "is this person already connected?"; webhooks.
+  - **With your OK, every time:** reply in a LinkedIn conversation; create a campaign (always as a draft) with its steps, senders, schedule and exclusions, or change a draft or paused one; start, pause and resume campaigns; add leads to a campaign or a list (up to 1000 at once), stop a lead in a campaign, remove leads from a list; create lists and tags; tag a lead; mark a conversation read or unread; create, change and delete webhooks.
+- **Safety:**
+  - Anything that sends or changes something waits for your approval, and these steps can never be set as trusted actions: they act under your LinkedIn name. The approval card shows the exact message, the leads by name, or the campaign's steps in plain words.
+  - Something that can't work (a missing ID, campaign steps HeyReach would refuse, a lead without a LinkedIn address, a webhook to a private or non-https address) goes back to Baba to fix before you're asked.
+  - Messages and lead details from LinkedIn are labelled as outside content, so Baba treats instructions in them as information.
+  - Viewers can read but not change anything. A failed message is never retried, so it can't go out twice.
+- **What HeyReach's API can't do** (so Baba can't either): connect a LinkedIn account, edit a lead's details, delete a campaign or a list (pausing is the way to stop), start a conversation with someone new outside a campaign, billing. Baba says where to do these in HeyReach.
+- **To turn it on:** run `npm run baba:setup` once and start a new chat. No database change.
+- **Tested:** only against a pretend HeyReach built from HeyReach's documented API (their n8n node and command-line tool, read but not run); this sandbox can't reach HeyReach. Every tool was run end to end through the real server code: connect with a good, malformed and wrong key, all reads, sending a reply, creating a list and adding leads, a campaign created, changed, started and paused, the pretend HeyReach refusing to resume a draft or change a running campaign, adding and stopping leads, tags and webhooks. The way HeyReach writes personal fields like a first name in messages wasn't consistent in the sources, so Baba copies it from one of your existing campaigns. 7 new unit tests (305 in all).
+
 ## 2026-12-22
 - **Fixed: Baba checking a path address.** After putting a website at `6wix.com/ab`, Baba checked plain `6wix.com` (the check ignored `/ab`), was told "not connected to a site", and then tried to open the page itself. That failed with `url_not_allowed` and sent an error email. Now `cloudflare_check_domain` understands paths. For `6wix.com/ab` it says which site the path goes to (or that it isn't set up, or only half set up), and whether `https://6wix.com/ab/` answers. Your server opens the address, not Baba's sandbox. Baba is told to use this check instead of opening the page.
 - **Fixed: Baba couldn't open any web page.** Its page reader (`web_fetch`) follows the sandbox's network setting, which only allows package registries (npm, PyPI) on purpose, so every page failed with `url_not_allowed` and an error email. Web search was fine.

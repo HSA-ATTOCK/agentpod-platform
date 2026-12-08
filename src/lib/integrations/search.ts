@@ -68,6 +68,12 @@ export const pageEntries: SearchEntry[] = [
     category: "hosting",
     keywords: ["hosting", "host", "deploy", "website", "site", "publish", "live", "domain", "domains", "dns", "nameservers", "workers", "pages", "cdn", "ssl"],
   },
+  {
+    id: "heyreach",
+    name: "HeyReach",
+    category: "crm",
+    keywords: ["linkedin", "outreach", "campaigns", "leads", "prospecting", "sales", "connection requests", "inbox", "messages", "lead generation", "cold outreach"],
+  },
 ];
 
 /** Lower case, no accents, only letters, digits and single spaces. */

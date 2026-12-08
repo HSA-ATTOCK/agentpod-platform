@@ -1,4 +1,4 @@
-import { KeyRound, Webhook } from "lucide-react";
+import { KeyRound, Send, Webhook } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -30,9 +30,9 @@ const ICONS = {
 /** Slack's mark in its four colours (each colour is a dot and a bar, in the order the path draws them). */
 const SLACK_COLORS = ["#E01E5A", "#E01E5A", "#36C5F0", "#36C5F0", "#2EB67D", "#2EB67D", "#ECB22E", "#ECB22E"];
 
-export type BrandId = keyof typeof ICONS | "google" | "microsoft" | "webhooks" | "apikey";
+export type BrandId = keyof typeof ICONS | "google" | "microsoft" | "webhooks" | "apikey" | "heyreach";
 
-const DRAWN = new Set<string>(["google", "microsoft", "webhooks", "apikey"]);
+const DRAWN = new Set<string>(["google", "microsoft", "webhooks", "apikey", "heyreach"]);
 
 export function isBrand(id: string): id is BrandId {
   return id in ICONS || DRAWN.has(id);
@@ -63,6 +63,9 @@ function Mark({ brand }: { brand: BrandId }) {
       return <Webhook aria-hidden="true" className="size-5 text-[#C73A63]" />;
     case "apikey":
       return <KeyRound aria-hidden="true" className="size-5 text-[#374151]" />;
+    case "heyreach":
+      // A plain "send" mark in HeyReach's blue (not their logo)
+      return <Send aria-hidden="true" className="size-5 text-[#00A0E8]" />;
     case "slack":
       return (
         <svg {...svg}>

@@ -196,6 +196,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `Cloudflare (hosting and domains): connected, account "${(cloudflareRow.config as { accountName?: string } | null)?.accountName ?? "?"}". Use cloudflare_status, cloudflare_deploy, cloudflare_add_domain and cloudflare_add_path (a path like example.com/shop).`
       : "Cloudflare (hosting and domains): not connected. Use cloudflare_connect: it shows a secure box for a Cloudflare API token.",
   );
+  const { data: heyreachRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "heyreach")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    heyreachRow
+      ? `HeyReach (LinkedIn outreach): connected (${(heyreachRow.config as { accounts?: number } | null)?.accounts ?? 0} LinkedIn senders). Use heyreach_status, heyreach_read, and for changes heyreach_send_message, heyreach_campaign_build, heyreach_campaign_control, heyreach_leads and heyreach_manage. Don't use request_api_key for HeyReach.`
+      : "HeyReach (LinkedIn outreach): not connected. Use heyreach_connect: it shows a secure box for a HeyReach API key. Don't use request_api_key for HeyReach.",
+  );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
   return lines.join("\n\n");
 }

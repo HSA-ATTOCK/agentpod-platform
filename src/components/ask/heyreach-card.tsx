@@ -1,0 +1,102 @@
+"use client";
+
+import { CircleCheck, ExternalLink, Lock, Send } from "lucide-react";
+import { useState, type FormEvent } from "react";
+import { Alert } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { PasswordInput } from "@/components/ui/password-input";
+import { connectHeyReach, HEYREACH_APP_URL } from "@/components/integrations/hosting-client";
+import type { ChatItem } from "@/types/chat";
+
+type HeyReachItem = Extract<ChatItem, { type: "heyreach_request" }>;
+
+/** Secure box for a HeyReach API key. It goes to Baba's server only, never into the chat or to the AI. */
+export function HeyReachRequestCard({
+  item,
+  canManage,
+  onUpdate,
+  onSend,
+  busy,
+}: {
+  item: HeyReachItem;
+  canManage: boolean;
+  conversationId: string;
+  onUpdate: (patch: Partial<ChatItem>) => void;
+  onSend: (text: string) => void;
+  busy: boolean;
+}) {
+  const [key, setKey] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function save(event: FormEvent) {
+    event.preventDefault();
+    if (!key.trim()) {
+      setError("Paste the API key first.");
+      return;
+    }
+    setSaving(true);
+    setError(null);
+    try {
+      const result = await connectHeyReach(key);
+      setKey("");
+      onUpdate({ status: "saved", accounts: result.accounts.slice(0, 20) } as Partial<ChatItem>);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't connect HeyReach.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <section aria-label="Connect HeyReach" className="rounded-card border border-border bg-surface-raised p-4">
+      <div className="flex items-start gap-3">
+        <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-accent/20 bg-accent/10 text-accent">
+          <Send aria-hidden="true" className="size-4" />
+        </span>
+        <div className="min-w-0 flex-1 space-y-3">
+          <div>
+            <h3 className="text-sm font-semibold text-foreground">Connect HeyReach</h3>
+            <p className="text-xs text-muted">{item.reason || "So Baba can run your LinkedIn outreach in HeyReach (anything it sends or changes needs your OK)."}</p>
+          </div>
+          {item.status === "saved" ? (
+            <div className="space-y-3">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-success">
+                <CircleCheck aria-hidden="true" className="size-4" /> HeyReach connected
+                {item.accounts?.length ? <span className="font-normal text-muted">: {item.accounts.join(", ")}</span> : null}
+              </p>
+              <Button size="sm" disabled={busy} onClick={() => onSend("I've connected HeyReach. Please continue.")}>
+                Continue
+              </Button>
+            </div>
+          ) : canManage ? (
+            <form noValidate onSubmit={save} className="space-y-3">
+              <ol className="list-decimal space-y-1 pl-4 text-xs text-muted">
+                <li>
+                  Open{" "}
+                  <a href={HEYREACH_APP_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-accent underline">
+                    HeyReach <ExternalLink aria-hidden="true" className="size-3" />
+                  </a>{" "}
+                  and sign in.
+                </li>
+                <li>Go to Settings → Integrations → Public API and create (or copy) an API key.</li>
+                <li>Paste it below.</li>
+              </ol>
+              {error && <Alert variant="error">{error}</Alert>}
+              <PasswordInput id={`heyreach-key-${item.id}`} label="HeyReach API key" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
+              <Button type="submit" size="sm" loading={saving} loadingText="Checking with HeyReach…">
+                Connect
+              </Button>
+              <p className="flex items-start gap-1.5 text-[11px] text-subtle">
+                <Lock aria-hidden="true" className="mt-0.5 size-3 shrink-0" /> The key is checked with HeyReach, encrypted, and only used by Baba&rsquo;s server. It&rsquo;s never shown in the chat or sent to the AI. Baba
+                reads freely, but asks you before every message, campaign or lead change.
+              </p>
+            </form>
+          ) : (
+            <p className="text-sm text-muted">Only workspace owners and admins can connect HeyReach. Ask one of them to continue.</p>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

@@ -32,6 +32,16 @@ import {
   runHostingerTool,
 } from "@/lib/integrations/hostinger";
 import {
+  HEYREACH_CARD_TOOLS,
+  HEYREACH_NEEDS_APPROVAL,
+  HEYREACH_TOOL_NAMES,
+  heyreachApprovalSummary,
+  heyreachLabel,
+  heyreachPrecheck,
+  heyreachSummary,
+  runHeyReachTool,
+} from "@/lib/integrations/heyreach";
+import {
   CLOUDFLARE_CARD_TOOLS,
   CLOUDFLARE_LABELS,
   CLOUDFLARE_LONG_RUNNING,
@@ -88,7 +98,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -104,6 +114,7 @@ function label(name: string, input: Input) {
     case "run_custom_agent":
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
+      if (name.startsWith("heyreach_")) return heyreachLabel(name, input) ?? name;
       return VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
@@ -116,6 +127,7 @@ function summary(name: string, input: Input) {
   if (VERCEL_TOOL_NAMES.has(name)) return vercelApprovalSummary(name, input);
   if (HOSTINGER_TOOL_NAMES.has(name)) return hostingerApprovalSummary(name, input);
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return cloudflareApprovalSummary(name, input);
+  if (HEYREACH_TOOL_NAMES.has(name)) return heyreachApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
 }
 
@@ -125,7 +137,7 @@ function summary(name: string, input: Input) {
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -158,6 +170,7 @@ async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
+  if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
@@ -314,7 +327,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     const stepLabel = label(event.name, input);
     const stepId = `custom-${event.id}`;
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -484,6 +497,27 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
+    if (event.name === "heyreach_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect HeyReach. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await heyreachSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(sessionId, event.id, "HeyReach is already connected. Carry on (heyreach_status shows the LinkedIn senders). Only if the key stopped working, call heyreach_connect with reconnect: true.", false);
+        return "handled";
+      }
+      emit({ type: "heyreach_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect HeyReach' box is now shown in the chat. It explains where to find the API key in HeyReach (Settings → Integrations → Public API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
     if (event.name === "cloudflare_connect") {
       if (!canManageWorkspace(scope.ctx)) {
         await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect Cloudflare. Tell the user to ask one of them.", true);
@@ -535,6 +569,13 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       await sendResult(sessionId, event.id, "Changes that need approval can't be made on this server yet (SUPABASE_SECRET_KEY is missing). This is a one-time setup by the platform owner.", true);
       return "handled";
     }
+    // Something that can't work is sent back to Baba to fix, rather than shown for approval first
+    const early = approval && HEYREACH_TOOL_NAMES.has(event.name) ? heyreachPrecheck(event.name, input) : null;
+    if (early) {
+      await sendResult(sessionId, event.id, early, true);
+      return "handled";
+    }
+
     if (approval) {
       const admin = getSupabaseAdmin();
       const { data: inserted } = await admin

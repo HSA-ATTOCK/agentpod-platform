@@ -280,6 +280,24 @@ What Baba can then do (each **deploy** and **domain change** needs a person's ap
 - Audit log actions: `integration.cloudflare_connected`, `integration.cloudflare_deployed`, `integration.cloudflare_domain_added`, `integration.cloudflare_path_added`, `integration.cloudflare_path_removed`, `integration.cloudflare_zone_added`, `integration.cloudflare_disconnected`.
 - Troubleshooting: "didn't accept the token" = expired, deleted or mistyped; "doesn't allow" = a permission from step 2 is missing; a new domain stays "pending" until its nameservers point to Cloudflare (usually within an hour, up to a day); the https certificate for a Custom Domain usually works within a few minutes.
 
+### C15. HeyReach (LinkedIn outreach) (2026-12-23)
+
+Nothing to set up on the server: deploy, run `npm run baba:setup` once (so Baba gets the HeyReach tools) and start a new chat. No database change. Each workspace connects its own HeyReach account:
+
+1. In Baba, say "connect HeyReach" (or Integrations → **LinkedIn outreach → HeyReach**). A secure box appears.
+2. In HeyReach (app.heyreach.io): **Settings → Integrations → Public API**, create or copy the API key and paste it into the box, never into the chat. Baba checks it with HeyReach (`GET /auth/CheckApiKey`) and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
+
+What Baba can then do (code: `src/lib/integrations/heyreach.ts` and `heyreach-api.ts`; tool definitions: `baba/heyreach-tools.mjs`):
+
+- **`heyreach_status`** and **`heyreach_read`** only read (no approval): sender accounts, campaigns (with their sequence), campaign leads, a lead's details/tags/campaigns/lists, the inbox and a conversation, lists and their leads or companies, stats, a sender's network and connection checks, webhooks.
+- **Need a person's approval every time, never trusted:** `heyreach_send_message` (reply in an existing conversation), `heyreach_campaign_build` (create a draft, or change settings, steps, schedule and senders of a draft, scheduled or paused campaign), `heyreach_campaign_control` (start, pause, resume), `heyreach_leads` (add to a campaign or list in batches of 100, stop in a campaign, remove from a list), `heyreach_manage` (create lists and tags, tag a lead, mark read or unread, create, change and delete webhooks).
+- Before the approval card is shown, `heyreachPrecheck` sends impossible requests back to Baba (missing IDs, sequences HeyReach would refuse, leads without a LinkedIn address, webhooks to anything but a public https address).
+- HeyReach allows 300 requests a minute per key. Reads are retried once on a 429 or 5xx; changes never are.
+- HeyReach's API can't connect LinkedIn accounts, edit leads, delete campaigns or lists, or start new conversations outside a campaign; the organisation-level (agency) API isn't used.
+- `HEYREACH_API_URL` (optional, normally unset) points Baba at a different HeyReach API address, for tests.
+- Audit log actions: `integration.heyreach_connected`, `integration.heyreach_disconnected`, and one per change (`integration.heyreach_send_message`, `…_campaign_build`, `…_campaign_control`, `…_leads`, `…_manage`).
+- Troubleshooting: "didn't accept the API key" = deleted or mistyped (Baba asks to reconnect); "LinkedIn login needs fixing" in `heyreach_status` = reconnect that LinkedIn account inside HeyReach; "can't be changed while it's active" = pause the campaign first.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

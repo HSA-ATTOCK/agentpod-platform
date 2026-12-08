@@ -160,6 +160,8 @@ export type ChatItem =
   | { id: string; type: "hostinger_request"; reason: string; status: "pending" | "saved"; domains?: string[] }
   /** A secure box for a Cloudflare API token (and, optionally, the account ID). */
   | { id: string; type: "cloudflare_request"; reason: string; status: "pending" | "saved"; account?: string }
+  /** A secure box for a HeyReach API key. */
+  | { id: string; type: "heyreach_request"; reason: string; status: "pending" | "saved"; accounts?: string[] }
   /** A secure box for a Vercel token (mode "connect") or an app's settings on Vercel (mode "env"). */
   | {
       id: string;
