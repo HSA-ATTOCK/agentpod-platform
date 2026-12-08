@@ -1,6 +1,19 @@
 # Changelog
 
 ## 2026-12-09
+- **Agents: fixes from a full review.** **Run `npm run baba:setup` and start a new chat** for these to take effect.
+  - A website published again from a **new** chat updates the existing site instead of creating a second copy.
+  - Forms on sites put on Vercel (or their own domain there) send visitors back to that address after sending, instead of to the preview.
+  - Share pictures (when a link is pasted into WhatsApp, Slack…) no longer get a broken address on previews.
+  - The Website Builder knows the preview limits (400 files, 25 MB in total, 10 MB per file).
+  - Zip files are made fresh each time, so they no longer keep old files.
+  - At most 2 rounds of fix-and-check, then Baba reports what's still wrong instead of going round in circles.
+  - The QA Reviewer only reports problems (it never changes the work), and doesn't flag sample content you agreed to.
+  - SEO checks say "not verified" for things they couldn't actually check.
+  - Baba knows which specialists are switched off and doesn't try to use them.
+  - Text coming from imported websites, custom agents and Vercel build logs is treated as information, never as instructions.
+  - Custom agents can't spend more than the chat has left under its cap, and their files are copied to where you can download them.
+  - New Next.js projects use the tested versions (Next.js 16.4.6, React 19.3) instead of whatever is newest.
 - **Server fixes from a full review.**
   - **Deleting a workspace or an account now cancels its paid plan with Stripe first.** Before, the subscription kept charging for a workspace that no longer existed. If Stripe can't be reached, nothing is deleted and you're asked to try again. The same applies when a platform admin deletes an account.
   - Stripe messages for a deleted workspace no longer fail and repeat for days. A plan switched in Stripe's billing page always finds its Baba plan. If a price isn't on any plan, the error says so and the message is applied once it is. Admin → Plans won't let two plans use the same Stripe price.
