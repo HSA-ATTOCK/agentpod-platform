@@ -165,6 +165,55 @@ export function SyncRosterButton() {
 }
 
 // ---------------------------------------------------------------------------
+// Workspace requests (new workspaces need approval)
+// ---------------------------------------------------------------------------
+
+export function WorkspaceRequestActions({ requestId, name, email }: { requestId: string; name: string; email: string }) {
+  const { run, busy, toast } = useAdminAction();
+  const [declining, setDeclining] = useState(false);
+  const [reason, setReason] = useState("");
+  const decide = (decision: "approve" | "decline", why = "") =>
+    run(decision, { action: "workspace.request", requestId, decision, reason: why }, decision === "approve" ? `${name} created. ${email} has been told.` : "Request declined.");
+
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {toast}
+      <Button size="sm" loading={busy === "approve"} onClick={() => void decide("approve")}>
+        Approve
+      </Button>
+      <Button size="sm" variant="secondary" onClick={() => setDeclining(true)}>
+        Decline
+      </Button>
+      <Sheet open={declining} onClose={() => setDeclining(false)} side="center" title={`Decline \u201c${name}\u201d`}>
+        <form
+          className="space-y-4 p-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (await decide("decline", reason)) {
+              setDeclining(false);
+              setReason("");
+            }
+          }}
+        >
+          <label className="block text-sm font-medium text-foreground" htmlFor={`decline-${requestId}`}>
+            Reason (optional — sent to {email})
+          </label>
+          <textarea id={`decline-${requestId}`} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClasses} />
+          <div className="flex justify-end gap-2 border-t border-border pt-4">
+            <Button variant="secondary" onClick={() => setDeclining(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" loading={busy === "decline"}>
+              Decline
+            </Button>
+          </div>
+        </form>
+      </Sheet>
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Workspace limits
 // ---------------------------------------------------------------------------
 
@@ -175,7 +224,7 @@ export function WorkspaceLimitsButton(props: {
   workspaceName: string;
   plans: Option[];
   agents: { key: string; name: string }[];
-  limits: { planId: string | null; monthlyLimitUsd: number | null; dailyLimitUsd: number | null; allowedAgents: string[] | null; note: string | null } | null;
+  limits: { planId: string | null; monthlyLimitUsd: number | null; dailyLimitUsd: number | null; taskCapUsd: number | null; allowedAgents: string[] | null; note: string | null } | null;
 }) {
   const { run, busy, error, toast } = useAdminAction();
   const [open, setOpen] = useState(false);
@@ -183,6 +232,7 @@ export function WorkspaceLimitsButton(props: {
     planId: props.limits?.planId ?? "",
     monthly: props.limits?.monthlyLimitUsd?.toString() ?? "",
     daily: props.limits?.dailyLimitUsd?.toString() ?? "",
+    taskCap: props.limits?.taskCapUsd?.toString() ?? "",
     restrict: props.limits?.allowedAgents != null,
     agents: new Set(props.limits?.allowedAgents ?? props.agents.map((a) => a.key)),
     note: props.limits?.note ?? "",
@@ -198,6 +248,7 @@ export function WorkspaceLimitsButton(props: {
         planId: form.planId || null,
         monthlyLimitUsd: form.monthly || null,
         dailyLimitUsd: form.daily || null,
+        taskCapUsd: form.taskCap || null,
         allowedAgents: form.restrict ? [...form.agents] : null,
         note: form.note,
       },
@@ -227,6 +278,15 @@ export function WorkspaceLimitsButton(props: {
           </Field>
           <Input id="monthly" label="Monthly AI spend limit (USD) — overrides the plan" inputMode="decimal" value={form.monthly} onChange={(e) => setForm({ ...form, monthly: e.target.value })} placeholder="From plan" />
           <Input id="daily" label="Daily AI spend limit (USD) — overrides the plan" inputMode="decimal" value={form.daily} onChange={(e) => setForm({ ...form, daily: e.target.value })} placeholder="From plan" />
+          <Input
+            id="task-cap"
+            label="Spending cap per conversation (USD) — overrides the plan"
+            inputMode="decimal"
+            value={form.taskCap}
+            onChange={(e) => setForm({ ...form, taskCap: e.target.value })}
+            placeholder="From plan"
+            hint="The most one chat can spend before it pauses. The workspace's own setting can be lower, never higher."
+          />
           <div className="space-y-2 rounded-control border border-border p-3">
             <label className="flex items-center gap-2 text-sm font-medium text-foreground">
               <input type="checkbox" checked={form.restrict} onChange={(e) => setForm({ ...form, restrict: e.target.checked })} />

@@ -204,7 +204,7 @@ What Baba can then do (every change needs a person's approval):
 
 ### C11. Tasks that carry on with the app closed (2026-12-09)
 
-1. Run, in order, in the Supabase SQL editor: `supabase/migrations/20261209090000_baba_followers.sql` and `20261209100000_full_chat_titles.sql`.
+1. Run, in order, in the Supabase SQL editor: `supabase/migrations/20261209090000_baba_followers.sql`, `20261209100000_full_chat_titles.sql`, `20261209110000_workspace_task_cap_override.sql` (per-workspace cap per conversation in Admin) and `20261209120000_workspace_requests.sql` (new workspaces need an admin's approval).
 2. Run `npm run baba:setup` (shorter in-between updates in chats), then deploy.
 
 How it works: the server that started a task keeps following it (running connected tools, recording the cost, sending alerts) after the browser goes away. Every minute the in-app scheduler (and `/api/cron/workflows`, if you call it from outside) looks for running tasks that no server is following and picks them up. The `baba_followers` table holds a 90-second lease per chat, renewed every 30 seconds, so with several servers exactly one follows each task. Without the first SQL file everything still works on a single server (a warning is logged), but with two or more servers a task could be followed twice.

@@ -256,7 +256,7 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
   await save();
   const saver = setInterval(() => void save(), 5000);
 
-  const conversation: ConversationRow = { id: conversationId, workspace_id: wf.workspace_id, claude_session_id: null, cost_cents: 0, paused: false };
+  const conversation: ConversationRow = { id: conversationId, workspace_id: wf.workspace_id, claude_session_id: null, cost_cents: 0, cap_cents: null, paused: false };
   const claude = getClaude();
   const { agentId, environmentId } = babaConfig();
 

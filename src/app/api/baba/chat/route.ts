@@ -11,7 +11,8 @@ import {
 import { follow, followerResponse } from "@/lib/baba/follower";
 import { memberContext } from "@/lib/baba/member-context";
 import type { BabaChatRequest } from "@/lib/baba/protocol";
-import { babaConfig, getClaude } from "@/lib/baba/server";
+import { babaConfig, errorMessage, getClaude } from "@/lib/baba/server";
+import { raiseSessionBudget } from "@/lib/baba/session-budget";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
@@ -152,8 +153,23 @@ export async function POST(request: Request) {
             .eq("id", conversation.id);
           if (error) throw new Error(`Couldn't link the conversation: ${error.message}`);
         }
-        // An older conversation: give it Baba's latest tools (e.g. after npm run baba:setup)
-        else await syncSessionTools(sessionId);
+        else {
+          // An older conversation: give it Baba's latest tools (e.g. after npm run baba:setup)
+          await syncSessionTools(sessionId);
+          // ...and the workspace's current cap per conversation if it has been raised since
+          // (workflow runs keep their own cap, which is set when they start)
+          if (!workflowId) {
+            const existing = sessionId;
+            const raised = await raiseSessionBudget(claude.beta.sessions, existing, capCents, conversation.cap_cents).catch((error) => {
+              console.error("[baba/chat] raising the cap", errorMessage(error));
+              return null; // the chat still runs, with the cap it had
+            });
+            if (raised !== null) {
+              const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
+              await db.from("conversations").update({ cap_cents: raised }).eq("id", conversation.id);
+            }
+          }
+        }
         emit({ type: "session", sessionId });
         return sessionId;
       },

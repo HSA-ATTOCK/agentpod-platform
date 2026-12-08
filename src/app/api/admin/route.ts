@@ -12,6 +12,7 @@ import {
   setPlatformAdmin,
   setWorkspaceLimits,
 } from "@/lib/platform/admin";
+import { decideWorkspaceRequest } from "@/lib/platform/workspace-requests";
 import { parseExternalModels } from "@/lib/ai/gateway";
 import type { AccountStatus } from "@/lib/platform/account";
 
@@ -44,6 +45,11 @@ function money(body: Body, key: string, nullable = false) {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0 || n > 1_000_000) throw new AdminError(`${key} must be a positive amount.`);
   return Math.round(n * 100) / 100;
+}
+/** The database allows a cap per conversation of up to $1,000. */
+function capPerConversation(value: number | null) {
+  if (value !== null && value > 1000) throw new AdminError("The cap per conversation can be at most $1,000.");
+  return value;
 }
 function count(body: Body, key: string) {
   const v = body[key];
@@ -95,10 +101,17 @@ export async function POST(request: Request) {
           planId: body.planId ? id(body, "planId") : null,
           monthlyLimitUsd: money(body, "monthlyLimitUsd", true),
           dailyLimitUsd: money(body, "dailyLimitUsd", true),
+          taskCapUsd: capPerConversation(money(body, "taskCapUsd", true)),
           allowedAgents: list(body, "allowedAgents", /^[a-z0-9_]{2,40}$/),
           note: text(body, "note", 500) || null,
         });
         break;
+      case "workspace.request": {
+        const approve = body.decision === "approve";
+        if (!approve && body.decision !== "decline") throw new AdminError("Choose approve or decline.");
+        await decideWorkspaceRequest(ctx, id(body, "requestId"), approve, text(body, "reason", 500) || null);
+        break;
+      }
       case "plan.save": {
         const key = text(body, "key", 40, true).toLowerCase();
         if (!/^[a-z0-9_-]{2,40}$/.test(key)) throw new AdminError("The plan key may use a–z, 0–9, - and _.");

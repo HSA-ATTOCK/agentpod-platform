@@ -73,6 +73,41 @@ export function registrationRequestEmail(input: { to: string; name: string; emai
   };
 }
 
+/** To the platform administrators: someone asked for a new workspace. */
+export function workspaceRequestEmail(input: { to: string; name: string; email: string; workspace: string; url: string }): Email {
+  return {
+    to: input.to,
+    subject: `New workspace request: ${input.workspace}`.slice(0, 150),
+    html: layout({
+      heading: "A new workspace is waiting for approval",
+      paragraphs: [
+        `<strong>${escape(input.name)}</strong> (${escape(input.email)}) asked for a new workspace called <strong>${escape(input.workspace)}</strong>.`,
+        "It's created as soon as you approve it.",
+      ],
+      button: { label: "Review request", url: input.url },
+    }),
+    text: `${input.name} (${input.email}) asked for a new workspace called "${input.workspace}".\n\nReview: ${input.url}`,
+  };
+}
+
+/** To the person who asked: their new workspace was approved or declined. */
+export function workspaceDecisionEmail(input: { to: string; workspace: string; approved: boolean; reason?: string | null; url: string }): Email {
+  const heading = input.approved ? `${input.workspace} is ready` : "Your workspace request";
+  const line = input.approved
+    ? `Your new workspace <strong>${escape(input.workspace)}</strong> was approved. You're its owner: switch to it from the workspace menu at the top left.`
+    : `Your request for a new workspace called <strong>${escape(input.workspace)}</strong> wasn't approved.`;
+  return {
+    to: input.to,
+    subject: input.approved ? `Your new Baba workspace is ready: ${input.workspace}`.slice(0, 150) : "Your Baba workspace request",
+    html: layout({
+      heading,
+      paragraphs: [line, ...(input.reason ? [`Note from the team: ${escape(input.reason)}`] : [])],
+      button: { label: input.approved ? "Open the workspace" : "Open Baba", url: input.url },
+    }),
+    text: `${heading}\n\n${line.replace(/<[^>]+>/g, "")}${input.reason ? `\n\nNote from the team: ${input.reason}` : ""}\n\n${input.url}`,
+  };
+}
+
 const DECISION_COPY = {
   approved: {
     subject: "Your Baba account is approved",

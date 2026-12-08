@@ -102,6 +102,8 @@ type SettingsViewProps = {
   initialTab?: string;
   /** Limits from the workspace's plan; the lower of these and the workspace's own settings applies. */
   planLimits?: { monthlyLimitUsd: number | null; taskCapUsd: number | null };
+  /** Baba's platform administrator: can raise this workspace's platform limits in Admin. */
+  isPlatformAdmin?: boolean;
   /** No phone notifications during these hours (the person's own setting, all workspaces). */
   quietHours: QuietHours;
   /** This person's weekly digest email for this workspace. */
@@ -124,6 +126,7 @@ export function SettingsView({
   myTimeZone,
   initialTab,
   planLimits,
+  isPlatformAdmin = false,
   quietHours,
   weeklyDigest,
 }: SettingsViewProps) {
@@ -260,7 +263,9 @@ export function SettingsView({
           .from("workspaces")
           .update({ task_cap_usd: Math.round(task * 100) / 100, monthly_limit_usd: Math.round(month * 100) / 100 })
           .eq("id", settings.id),
-      "Spending settings saved. New conversations use the new cap.",
+      planLimits?.taskCapUsd != null && task > planLimits.taskCapUsd
+        ? `Saved. Baba's platform limit for this workspace is $${planLimits.taskCapUsd.toFixed(2)} per conversation, so chats still pause at $${planLimits.taskCapUsd.toFixed(2)}.`
+        : "Spending settings saved. Chats use the new cap from their next message.",
       "Couldn't save spending settings.",
     );
   }
@@ -639,7 +644,7 @@ export function SettingsView({
                     value={caps.task}
                     onChange={(e) => setCaps({ ...caps, task: e.target.value })}
                     error={capErrors.task}
-                    hint={`Baba pauses when a conversation reaches this. Click Continue to add the same amount again.${planTask !== null ? ` Your plan allows up to $${planTask.toFixed(2)}; the lower amount applies.` : ""}`}
+                    hint={`Baba pauses when a conversation reaches this. Click Continue to add the same amount again. Applies to existing chats too, from their next message.${planTask !== null ? ` Baba's platform limit for this workspace: $${planTask.toFixed(2)}; the lower amount applies.` : ""}`}
                   />
                   <Input
                     id="cap-month"
@@ -653,6 +658,22 @@ export function SettingsView({
                     hint={`New tasks are blocked once the workspace spends this much in a month.${planMonthly !== null ? ` Your plan allows up to $${planMonthly.toFixed(2)} a month; the lower amount applies (see Usage & billing to change plan).` : ""}`}
                   />
                 </fieldset>
+                {planTask !== null && settings.taskCapUsd > planTask && (
+                  <Alert variant="warning" title={`Chats pause at $${planTask.toFixed(2)}, not $${settings.taskCapUsd.toFixed(2)}`}>
+                    Baba&apos;s platform limit for this workspace is ${planTask.toFixed(2)} per conversation, and the lower amount always applies.{" "}
+                    {isPlatformAdmin ? (
+                      <>
+                        As the platform admin you can raise it for this workspace in{" "}
+                        <a href={`${routes.admin}/workspaces`} className="font-medium underline">
+                          Admin → Workspaces → Plan &amp; limits
+                        </a>
+                        .
+                      </>
+                    ) : (
+                      "To go higher, ask Baba's platform administrator to raise this workspace's limit (or change plan in Usage & billing)."
+                    )}
+                  </Alert>
+                )}
                 <div className="rounded-xl border border-border bg-surface-raised p-4">
                   <p className="text-sm font-semibold text-foreground">
                     Model: <span className="text-accent">{model.label}</span>

@@ -171,6 +171,8 @@ export type LimitsInput = {
   planId: string | null;
   monthlyLimitUsd: number | null;
   dailyLimitUsd: number | null;
+  /** Spending cap per conversation for this workspace only (null = the plan's). */
+  taskCapUsd: number | null;
   allowedAgents: string[] | null;
   note: string | null;
 };
@@ -183,6 +185,7 @@ export async function setWorkspaceLimits(ctx: AdminContext, workspaceId: string,
     plan_id: input.planId,
     monthly_limit_usd: input.monthlyLimitUsd,
     daily_limit_usd: input.dailyLimitUsd,
+    task_cap_usd: input.taskCapUsd,
     allowed_agents: input.allowedAgents,
     note: input.note?.slice(0, 500) || null,
     updated_by: ctx.user.id,

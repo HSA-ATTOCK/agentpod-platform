@@ -39,7 +39,8 @@ export async function platformLimits(db: Db, workspaceId: string): Promise<Platf
     planName: plan?.name ?? null,
     monthlyLimitUsd: num(limits?.monthly_limit_usd) ?? num(plan?.monthly_limit_usd) ?? num(settings?.default_monthly_limit_usd),
     dailyLimitUsd: num(limits?.daily_limit_usd) ?? num(plan?.daily_limit_usd),
-    taskCapUsd: num(plan?.task_cap_usd) ?? num(settings?.default_task_cap_usd),
+    // A per-workspace override (Admin → Workspaces → Plan & limits) wins over the plan's value
+    taskCapUsd: num(limits?.task_cap_usd) ?? num(plan?.task_cap_usd) ?? num(settings?.default_task_cap_usd),
     allowedAgents: limits?.allowed_agents ?? plan?.allowed_agents ?? null,
     maxWorkflows: num(plan?.max_workflows),
     maxIntegrations: num(plan?.max_integrations),

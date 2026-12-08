@@ -548,6 +548,45 @@ export type Database = {
           },
         ]
       }
+      workspace_requests: {
+        Row: {
+          admins_notified_at: string | null
+          created_at: string
+          decided_at: string | null
+          decided_by: string | null
+          id: string
+          name: string
+          reason: string | null
+          status: "pending" | "approved" | "declined"
+          user_id: string
+          workspace_id: string | null
+        }
+        Insert: {
+          admins_notified_at?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          name: string
+          reason?: string | null
+          status?: "pending" | "approved" | "declined"
+          user_id: string
+          workspace_id?: string | null
+        }
+        Update: {
+          admins_notified_at?: string | null
+          created_at?: string
+          decided_at?: string | null
+          decided_by?: string | null
+          id?: string
+          name?: string
+          reason?: string | null
+          status?: "pending" | "approved" | "declined"
+          user_id?: string
+          workspace_id?: string | null
+        }
+        Relationships: []
+      }
       workspace_members: {
         Row: {
           created_at: string
@@ -1147,6 +1186,7 @@ export type Database = {
           monthly_limit_usd: number | null
           note: string | null
           plan_id: string | null
+          task_cap_usd: number | null
           updated_at: string
           updated_by: string | null
           workspace_id: string
@@ -1157,6 +1197,7 @@ export type Database = {
           monthly_limit_usd?: number | null
           note?: string | null
           plan_id?: string | null
+          task_cap_usd?: number | null
           updated_at?: string
           updated_by?: string | null
           workspace_id: string
@@ -1167,6 +1208,7 @@ export type Database = {
           monthly_limit_usd?: number | null
           note?: string | null
           plan_id?: string | null
+          task_cap_usd?: number | null
           updated_at?: string
           updated_by?: string | null
           workspace_id?: string
@@ -1377,6 +1419,8 @@ export type Database = {
       accept_invite: { Args: { invite_id: string }; Returns: string }
       rate_limit_hit: { Args: { p_key: string; p_max: number; p_window_seconds: number }; Returns: number }
       create_workspace: { Args: { workspace_name: string }; Returns: string }
+      request_workspace: { Args: { workspace_name: string }; Returns: Json }
+      decide_workspace_request: { Args: { p_request: string; p_admin: string; p_approve: boolean; p_reason?: string }; Returns: string | null }
       decline_invite: { Args: { invite_id: string }; Returns: undefined }
       my_account_has_password: { Args: Record<PropertyKey, never>; Returns: boolean }
       ensure_workspace: { Args: Record<PropertyKey, never>; Returns: string }

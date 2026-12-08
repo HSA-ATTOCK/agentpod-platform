@@ -12,7 +12,12 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 /** Platform administration: a separate, protected area (404 for everyone who isn't a platform admin). */
 async function AdminFrame({ children }: { children: ReactNode }) {
   const ctx = await requirePlatformAdmin();
-  const { count } = await ctx.db.from("platform_accounts").select("user_id", { count: "exact", head: true }).eq("status", "pending_approval");
+  const [{ count: accounts }, { count: workspaces }] = await Promise.all([
+    ctx.db.from("platform_accounts").select("user_id", { count: "exact", head: true }).eq("status", "pending_approval"),
+    // Before the workspace requests SQL file is run this just counts nothing
+    ctx.db.from("workspace_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+  ]);
+  const count = (accounts ?? 0) + (workspaces ?? 0);
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-background/90 px-4 backdrop-blur sm:px-6">

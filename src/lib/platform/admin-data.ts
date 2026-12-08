@@ -88,8 +88,10 @@ export type AdminWorkspace = {
   members: number;
   ownerEmail: string | null;
   ownMonthlyLimitUsd: number;
+  /** The cap per conversation the workspace set itself (the platform's can be lower). */
+  ownTaskCapUsd: number;
   spendMonthCents: number;
-  limits: { planId: string | null; monthlyLimitUsd: number | null; dailyLimitUsd: number | null; allowedAgents: string[] | null; note: string | null } | null;
+  limits: { planId: string | null; monthlyLimitUsd: number | null; dailyLimitUsd: number | null; taskCapUsd: number | null; allowedAgents: string[] | null; note: string | null } | null;
   integrations: number;
   workflows: number;
 };
@@ -100,7 +102,7 @@ export async function listAdminWorkspaces(ctx: AdminContext): Promise<AdminWorks
   monthStart.setUTCHours(0, 0, 0, 0);
   const [{ data: workspaces }, { data: members }, { data: profiles }, { data: tasks }, { data: limits }, { data: integrations }, { data: workflows }] =
     await Promise.all([
-      every((from, to) => ctx.db.from("workspaces").select("id, name, created_at, monthly_limit_usd").order("created_at", { ascending: false }).order("id").range(from, to)),
+      every((from, to) => ctx.db.from("workspaces").select("id, name, created_at, monthly_limit_usd, task_cap_usd").order("created_at", { ascending: false }).order("id").range(from, to)),
       every((from, to) => ctx.db.from("workspace_members").select("workspace_id, user_id, role").order("workspace_id").order("user_id").range(from, to)),
       every((from, to) => ctx.db.from("profiles").select("id, email").order("id").range(from, to)),
       every((from, to) => ctx.db.from("tasks").select("workspace_id, cost_cents").gte("started_at", monthStart.toISOString()).order("id").range(from, to)),
@@ -120,12 +122,14 @@ export async function listAdminWorkspaces(ctx: AdminContext): Promise<AdminWorks
       members: ws.length,
       ownerEmail: owner ? (emailOf.get(owner.user_id) ?? null) : null,
       ownMonthlyLimitUsd: Number(w.monthly_limit_usd),
+      ownTaskCapUsd: Number(w.task_cap_usd),
       spendMonthCents: (tasks ?? []).filter((t) => t.workspace_id === w.id).reduce((s, t) => s + (t.cost_cents ?? 0), 0),
       limits: l
         ? {
             planId: l.plan_id,
             monthlyLimitUsd: l.monthly_limit_usd === null ? null : Number(l.monthly_limit_usd),
             dailyLimitUsd: l.daily_limit_usd === null ? null : Number(l.daily_limit_usd),
+            taskCapUsd: l.task_cap_usd === null || l.task_cap_usd === undefined ? null : Number(l.task_cap_usd),
             allowedAgents: l.allowed_agents,
             note: l.note,
           }

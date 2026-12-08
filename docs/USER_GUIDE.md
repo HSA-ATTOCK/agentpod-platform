@@ -38,7 +38,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 | Memory | Facts Baba remembers about your business, and a knowledge base (PDF, Word, text files or pasted text) it searches. |
 | Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger, Stripe, GitHub, Notion, API keys and databases. Search by name or by what you want done ("hosting", "invoices"); press / to jump to the search. |
 | Usage & billing | Spend against your limits, plan allowances, plans, invoices. |
-| Settings / Profile | Workspace, team and roles, notifications, two-step verification, download your data, delete your account. |
+| Settings / Profile | Workspace, team and roles, notifications, two-step verification, download your data, delete your account. AI & spending shows a warning when Baba's platform limit is lower than the cap you set (the lower amount applies). New workspaces (workspace menu → New workspace) are approved by Baba's administrator; you get an email when yours is ready. |
 
 ## Roles
 

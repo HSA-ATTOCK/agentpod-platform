@@ -53,6 +53,7 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
       quietHours={parseQuietHours(quiet.data?.quiet_hours) ?? DEFAULT_QUIET_HOURS}
       weeklyDigest={digest.data?.enabled ?? false}
       planLimits={{ monthlyLimitUsd: ctx.workspace.limits.monthlyLimitUsd, taskCapUsd: ctx.workspace.limits.taskCapUsd }}
+      isPlatformAdmin={ctx.isPlatformAdmin}
       initialTab={typeof params.tab === "string" ? params.tab : undefined}
     />
   );

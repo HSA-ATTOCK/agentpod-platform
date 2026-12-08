@@ -346,7 +346,7 @@ export async function followRunningTasks() {
     if (picked >= MAX_PICKUPS_PER_CHECK) break;
     const { data: conversation } = await admin
       .from("conversations")
-      .select("id, workspace_id, claude_session_id, cost_cents, paused")
+      .select("id, workspace_id, claude_session_id, cost_cents, cap_cents, paused")
       .eq("id", conversationId)
       .maybeSingle();
     if (!conversation?.claude_session_id || conversation.paused) continue;

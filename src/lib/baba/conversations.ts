@@ -32,6 +32,8 @@ export type ConversationRow = {
   workspace_id: string;
   claude_session_id: string | null;
   cost_cents: number;
+  /** The spending cap the chat's Claude session has (null on older chats). */
+  cap_cents: number | null;
   paused: boolean;
 };
 
@@ -82,7 +84,7 @@ export async function loadConversation(ctx: AppContext, conversationId: unknown)
   if (typeof conversationId !== "string" || !UUID.test(conversationId)) return null;
   const { data } = await ctx.supabase
     .from("conversations")
-    .select("id, workspace_id, claude_session_id, cost_cents, paused")
+    .select("id, workspace_id, claude_session_id, cost_cents, cap_cents, paused")
     .eq("id", conversationId)
     // Only conversations in the workspace whose role and limits were just checked
     .eq("workspace_id", ctx.workspace.id)

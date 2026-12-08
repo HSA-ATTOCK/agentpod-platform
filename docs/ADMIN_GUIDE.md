@@ -15,9 +15,9 @@ Run it on the server (it needs `SUPABASE_SECRET_KEY`), after signing up with tha
 | Page | What you do there |
 |---|---|
 | **Overview** | Users by status, active users, tasks and success rate, AI spend (today, month, 30-day chart), agent use, most expensive tasks, connections in use. |
-| **Registrations** | Approve or reject new sign-ups. They get an email either way. You get a bell notification and an email for each new one. |
+| **Registrations** | Approve or reject new sign-ups, and **workspace requests** (below them): people can't create extra workspaces on their own any more; New workspace sends you a request, and approving creates it with them as owner. They get an email and a bell notification either way (you can add a reason when declining). You get a bell notification and an email for each new sign-up and request. Platform admins create workspaces straight away. |
 | **Users** | Search and filter all accounts. Approve, reject, suspend, reactivate, make admin, send a password reset, delete. Suspending blocks all data access at once. |
-| **Workspaces** | Each customer organisation: owner, members, spend this month, connections, workflows. **Plan & limits**: choose a plan, override the monthly/daily AI spend caps, restrict which specialists they may use, add a note. |
+| **Workspaces** | Each customer organisation: owner, members, spend this month, connections, workflows. **Plan & limits**: choose a plan, override the monthly/daily AI spend caps and the **spending cap per conversation** (for this workspace only, e.g. $10 while their plan says $5), restrict which specialists they may use, add a note. |
 | **Agents** | Turn specialists on or off for everyone (changes Baba's team on Claude for new conversations). Choose each agent's model (Opus, Sonnet, Haiku) and effort. "Re-apply team to Claude" fixes drift. |
 | **Plans** | Create and edit plans: price label, Stripe Price ID, monthly/daily caps, per-task cap, quotas (workflows, connections, website previews), allowed agents, features. Prices are never in code. |
 | **Usage & costs** | Spend by user, workspace and agent. |
@@ -29,7 +29,7 @@ Run it on the server (it needs `SUPABASE_SECRET_KEY`), after signing up with tha
 
 The stricter of the workspace's own settings and your limits always applies, checked on the server before every task:
 
-- per-conversation cap (plan's per-task cap),
+- per-conversation cap (this workspace's override from Workspaces → Plan & limits, else the plan's per-task cap, else the default in Settings). Raising it also raises chats that already exist, from their next message; it never lowers a running chat,
 - monthly and daily AI spend,
 - plan quotas (workflows and connections are enforced by the database; previews on publish),
 - allowed specialists (Baba is told, and a disallowed specialist stops the task).
