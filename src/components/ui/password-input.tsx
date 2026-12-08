@@ -4,7 +4,7 @@ import { Eye, EyeOff } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { FieldError } from "./field-error";
-import { inputClasses } from "./input";
+import { fieldLabelClasses, inputClasses } from "./input";
 
 type PasswordInputProps = Omit<ComponentProps<"input">, "id" | "type"> & {
   id: string;
@@ -36,7 +36,7 @@ export function PasswordInput({
   return (
     <div>
       <div className="mb-1.5 flex items-center justify-between">
-        <label htmlFor={id} className="block text-xs font-semibold text-muted">
+        <label htmlFor={id} className={fieldLabelClasses}>
           {label}
           {required && (
             <span aria-hidden="true" className="text-danger">
@@ -54,7 +54,7 @@ export function PasswordInput({
           required={required}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy || undefined}
-          className={cn(inputClasses, "pr-11", error ? "border-danger" : "border-border", className)}
+          className={cn(inputClasses, "pr-11", error && "border-danger!", className)}
           {...props}
         />
         <button

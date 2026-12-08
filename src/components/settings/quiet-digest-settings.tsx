@@ -3,7 +3,7 @@
 import { Moon, Newspaper } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
-import { selectClasses } from "@/components/ui/input";
+import { selectClassesFor } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
 import { TIME_ZONES } from "@/config/time-zones";
@@ -124,7 +124,7 @@ export function QuietDigestSettings({ quietHours, weeklyDigest, timeZone, canGet
           <div className="mt-3 space-y-3 pl-7">
             <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
               <label htmlFor="quiet-from">From</label>
-              <select id="quiet-from" value={quiet.from} disabled={busy === "quiet"} onChange={(e) => void saveQuiet({ ...quiet, from: e.target.value })} className={`${selectClasses} w-auto`}>
+              <select id="quiet-from" value={quiet.from} disabled={busy === "quiet"} onChange={(e) => void saveQuiet({ ...quiet, from: e.target.value })} className={selectClassesFor({ width: "w-auto" })}>
                 {TIMES.map((t) => (
                   <option key={t} value={t}>
                     {t}
@@ -132,7 +132,7 @@ export function QuietDigestSettings({ quietHours, weeklyDigest, timeZone, canGet
                 ))}
               </select>
               <label htmlFor="quiet-to">to</label>
-              <select id="quiet-to" value={quiet.to} disabled={busy === "quiet"} onChange={(e) => void saveQuiet({ ...quiet, to: e.target.value })} className={`${selectClasses} w-auto`}>
+              <select id="quiet-to" value={quiet.to} disabled={busy === "quiet"} onChange={(e) => void saveQuiet({ ...quiet, to: e.target.value })} className={selectClassesFor({ width: "w-auto" })}>
                 {TIMES.map((t) => (
                   <option key={t} value={t}>
                     {t}

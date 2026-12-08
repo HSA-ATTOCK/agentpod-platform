@@ -1,3 +1,4 @@
+import { inputClasses } from "@/components/ui/input";
 import type { Metadata } from "next";
 import { AdminPage } from "@/components/admin/admin-page";
 import { AdminTable, Td } from "@/components/admin/admin-table";
@@ -14,7 +15,9 @@ async function Content({ searchParams }: { searchParams: Promise<{ action?: stri
   return (
     <div className="space-y-4">
       <form action={`${routes.admin}/audit`} className="flex gap-2">
-        <input name="action" defaultValue={params.action} placeholder="Filter by action, e.g. account. or integration." aria-label="Filter by action" className="h-9 w-80 max-w-full rounded-control border border-border bg-surface px-3 text-sm" />
+        <div className="w-80 max-w-full">
+          <input name="action" defaultValue={params.action} placeholder="Filter by action, e.g. account. or integration." aria-label="Filter by action" className={inputClasses} />
+        </div>
       </form>
       <AdminTable head={["When", "Who", "Action", "Target", "Details"]} empty={rows.length ? undefined : "Nothing recorded yet."}>
         {rows.map((r) => (

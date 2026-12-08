@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input, inputClasses, selectClasses } from "@/components/ui/input";
+import { fieldLabelClasses, Input, selectClasses, selectClassesFor, Textarea, textareaClasses } from "@/components/ui/input";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/components/ui/toast";
@@ -115,10 +115,7 @@ export function AccountActions({ userId, email, status, isAdmin, isSelf }: Accou
             }
           }}
         >
-          <label className="block text-sm font-medium text-foreground" htmlFor="reason">
-            Reason (optional — shown to the person and sent in the email)
-          </label>
-          <textarea id="reason" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClasses} />
+          <Textarea id="reason" label="Reason (optional — shown to the person and sent in the email)" rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={() => setReasonFor(null)}>
               Cancel
@@ -195,10 +192,7 @@ export function WorkspaceRequestActions({ requestId, name, email }: { requestId:
             }
           }}
         >
-          <label className="block text-sm font-medium text-foreground" htmlFor={`decline-${requestId}`}>
-            Reason (optional — sent to {email})
-          </label>
-          <textarea id={`decline-${requestId}`} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClasses} />
+          <Textarea id={`decline-${requestId}`} label={`Reason (optional — sent to ${email})`} rows={3} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={() => setDeclining(false)}>
               Cancel
@@ -254,13 +248,13 @@ export function WorkspaceDeleteButton({ workspaceId, name, members }: WorkspaceD
             can&apos;t be undone.
           </Alert>
           <p className="text-sm text-muted">
-            {members === 1 ? "Its 1 member is" : `Its ${members} members are`} told by email and in the app. People keep their
-            Baba accounts and any other workspaces.
+            {members === 0
+              ? "It has no members to tell."
+              : members === 1
+                ? "Its 1 member is told by email and in the app, and keeps their Baba account and any other workspaces."
+                : `Its ${members} members are told by email and in the app. They keep their Baba accounts and any other workspaces.`}
           </p>
-          <label className="block space-y-1.5" htmlFor={`delete-reason-${workspaceId}`}>
-            <span className="text-sm font-medium text-foreground">Reason (optional — sent to the members)</span>
-            <textarea id={`delete-reason-${workspaceId}`} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClasses} />
-          </label>
+          <Textarea id={`delete-reason-${workspaceId}`} label="Reason (optional — sent to the members)" rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
           <Input
             id={`delete-confirm-${workspaceId}`}
             label={`Type the workspace's name to confirm: ${name}`}
@@ -383,7 +377,7 @@ export function WorkspaceLimitsButton(props: {
             )}
           </div>
           <Field label="Internal note">
-            <textarea rows={2} maxLength={500} className={inputClasses} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+            <textarea rows={2} maxLength={500} className={textareaClasses} value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
           </Field>
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={() => setOpen(false)}>
@@ -402,7 +396,7 @@ export function WorkspaceLimitsButton(props: {
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-sm font-medium text-foreground">{label}</span>
+      <span className={fieldLabelClasses}>{label}</span>
       {children}
     </label>
   );
@@ -541,7 +535,7 @@ export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
           </div>
           <Input id="p-agents" label="Allowed agent keys (comma separated; empty = all)" value={f.agents} onChange={set("agents")} />
           <Field label="Features (one per line)">
-            <textarea rows={4} className={inputClasses} value={f.features} onChange={set("features")} />
+            <textarea rows={4} className={textareaClasses} value={f.features} onChange={set("features")} />
           </Field>
           <div className="flex flex-wrap gap-6 text-sm text-foreground">
             <label className="flex items-center gap-2">
@@ -612,7 +606,7 @@ export function SettingsForm(props: {
       </Row>
       <Input id="s-maint" label="Maintenance message" value={f.maintenanceMessage} onChange={(e) => setF({ ...f, maintenanceMessage: e.target.value })} />
       <Field label="Announcement banner (shown to every signed-in user; empty = none)">
-        <textarea rows={2} maxLength={500} className={inputClasses} value={f.announcement} onChange={(e) => setF({ ...f, announcement: e.target.value })} />
+        <textarea rows={2} maxLength={500} className={textareaClasses} value={f.announcement} onChange={(e) => setF({ ...f, announcement: e.target.value })} />
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Input id="s-monthly" label="Default monthly limit for new workspaces (USD)" inputMode="decimal" value={f.defaultMonthlyLimitUsd} onChange={(e) => setF({ ...f, defaultMonthlyLimitUsd: e.target.value })} />
@@ -629,7 +623,7 @@ export function SettingsForm(props: {
           <div key={i} className="grid gap-2 rounded-control border border-border p-3 sm:grid-cols-4">
             <Input id={`m-id-${i}`} label="ID" value={m.id} onChange={(e) => setModel(i, { id: e.target.value })} placeholder="gpt-main" />
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Provider</span>
+              <span className={fieldLabelClasses}>Provider</span>
               <select className={selectClasses} value={m.provider} onChange={(e) => setModel(i, { provider: e.target.value as OutsideModel["provider"] })}>
                 <option value="openai">OpenAI</option>
                 <option value="google">Google Gemini</option>
@@ -696,7 +690,7 @@ export function AgentModelPicker({ agentKey, name, model, effort }: { agentKey: 
   return (
     <div className="flex flex-wrap items-center gap-2">
       {toast}
-      <select aria-label={`Model for ${name}`} className={`${selectClasses} h-9 w-auto text-xs`} value={m} onChange={(ev) => setM(ev.target.value)}>
+      <select aria-label={`Model for ${name}`} className={selectClassesFor({ size: "sm", width: "w-auto" })} value={m} onChange={(ev) => setM(ev.target.value)}>
         {Object.entries(MODEL_LABELS).map(([id, label]) => (
           <option key={id} value={id}>
             {label}
@@ -704,7 +698,7 @@ export function AgentModelPicker({ agentKey, name, model, effort }: { agentKey: 
         ))}
       </select>
       {m !== "" && (
-        <select aria-label={`Effort for ${name}`} className={`${selectClasses} h-9 w-auto text-xs`} value={e} onChange={(ev) => setE(ev.target.value)}>
+        <select aria-label={`Effort for ${name}`} className={selectClassesFor({ size: "sm", width: "w-auto" })} value={e} onChange={(ev) => setE(ev.target.value)}>
           <option value="low">Low effort</option>
           <option value="medium">Medium effort</option>
           <option value="high">High effort</option>

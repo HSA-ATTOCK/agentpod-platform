@@ -1,5 +1,6 @@
 "use client";
 
+import { textareaClasses } from "@/components/ui/input";
 import { MessageSquare } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -233,7 +234,7 @@ export function AgentsView({ model, usage, workspaceId, businessContext, canEdit
               readOnly={!canEdit}
               onChange={(e) => setDraft(e.target.value)}
               placeholder="e.g. We're a family bakery in Manchester selling sourdough and cakes online across the UK. Our customers are mostly 25–45. Write in a warm, plain-English tone and use British spelling."
-              className="w-full rounded-control border border-border bg-surface-raised p-3 text-sm leading-relaxed text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className={textareaClasses}
             />
             <p className={cn("mt-1 text-right text-[11px]", draft.length > MAX_CONTEXT ? "text-danger" : "text-subtle")}>
               {draft.length} / {MAX_CONTEXT}

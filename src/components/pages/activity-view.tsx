@@ -5,7 +5,7 @@ import { useState, type ReactNode } from "react";
 import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { selectClasses } from "@/components/ui/input";
+import { inputClasses, selectClasses } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
@@ -165,7 +165,7 @@ export function ActivityView({ tasks, now, initialAgent }: { tasks: TaskRecord[]
             value={query}
             onChange={(e) => resetPage(setQuery)(e.target.value)}
             placeholder="Search tasks…"
-            className="h-10 w-full rounded-control border border-border bg-surface-raised px-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+            className={inputClasses}
           />
         </div>
         <div>

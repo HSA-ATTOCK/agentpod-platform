@@ -3,7 +3,7 @@
 import { ArrowDown, ArrowUp, Bell, CircleCheck, Flag, GitBranch, GripVertical, Hand, History, Play, Plus, Trash2, Workflow } from "lucide-react";
 import { useEffect, useState } from "react";
 import { LocalTime } from "@/components/ui/local-time";
-import { inputClasses, selectClasses } from "@/components/ui/input";
+import { selectClassesFor, textareaClasses } from "@/components/ui/input";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { cleanSteps, MAX_STEPS, STEP_TYPES, type StepType, type WorkflowStep } from "@/lib/workflows/steps";
@@ -89,7 +89,7 @@ export function WorkflowStepsEditor({ steps, onChange, trigger }: { steps: Workf
                 <span className="flex size-6 shrink-0 items-center justify-center rounded-full bg-surface text-[11px] font-semibold text-foreground">{i + 1}</span>
                 <select
                   aria-label={`Step ${i + 1} type`}
-                  className={cn(selectClasses, "h-8 flex-1 text-xs")}
+                  className={cn(selectClassesFor({ size: "xs", width: "w-auto" }), "min-w-0 flex-1")}
                   value={step.type}
                   onChange={(e) => update(step.id, { type: e.target.value as StepType })}
                 >
@@ -113,7 +113,7 @@ export function WorkflowStepsEditor({ steps, onChange, trigger }: { steps: Workf
                 aria-label={`Step ${i + 1}`}
                 rows={2}
                 maxLength={1000}
-                className={cn(inputClasses, "text-sm")}
+                className={textareaClasses}
                 placeholder={meta.placeholder}
                 value={step.text}
                 onChange={(e) => update(step.id, { text: e.target.value })}

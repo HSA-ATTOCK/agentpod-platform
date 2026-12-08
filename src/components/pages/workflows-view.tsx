@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FieldError } from "@/components/ui/field-error";
-import { Input, selectClasses } from "@/components/ui/input";
+import { Input, selectClasses, textareaClasses } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
@@ -445,10 +445,7 @@ export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canMan
                 aria-invalid={errors.instruction ? true : undefined}
                 aria-describedby={errors.instruction ? "wf-instruction-error" : undefined}
                 placeholder="Describe the task like you would in Ask Baba"
-                className={cn(
-                  "w-full rounded-control border bg-surface-raised p-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent",
-                  errors.instruction ? "border-danger" : "border-border",
-                )}
+                className={cn(textareaClasses, errors.instruction && "border-danger!")}
               />
               <FieldError id="wf-instruction-error" message={errors.instruction} />
             </div>

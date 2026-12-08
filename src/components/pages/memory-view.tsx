@@ -16,7 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Input, inputClasses, selectClasses } from "@/components/ui/input";
+import { fieldLabelClasses, Input, selectClasses, textareaClasses } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 
@@ -213,7 +213,7 @@ export function MemoryView({
               className="flex flex-col gap-3 sm:flex-row sm:items-end"
             >
               <label className="block space-y-1.5 sm:w-48">
-                <span className="text-sm font-medium text-foreground">
+                <span className={fieldLabelClasses}>
                   Category
                 </span>
                 <select
@@ -270,7 +270,7 @@ export function MemoryView({
                     className="flex w-full flex-col gap-3"
                   >
                     <label className="block space-y-1.5 sm:w-56">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className={fieldLabelClasses}>
                         Category
                       </span>
                       <select
@@ -288,13 +288,13 @@ export function MemoryView({
                       </select>
                     </label>
                     <label className="block space-y-1.5">
-                      <span className="text-sm font-medium text-foreground">
+                      <span className={fieldLabelClasses}>
                         What Baba remembers
                       </span>
                       <textarea
                         rows={3}
                         autoFocus
-                        className={inputClasses}
+                        className={textareaClasses}
                         value={editing.content}
                         onChange={(e) =>
                           setEditing({ ...editing, content: e.target.value })
@@ -443,7 +443,7 @@ export function MemoryView({
                 <textarea
                   aria-label="Document text"
                   rows={4}
-                  className={inputClasses}
+                  className={textareaClasses}
                   value={doc.text}
                   onChange={(e) => setDoc({ ...doc, text: e.target.value })}
                   placeholder="Paste any text"

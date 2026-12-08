@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
-import { Input, selectClasses } from "@/components/ui/input";
+import { Input, selectClasses, textareaClasses } from "@/components/ui/input";
 import { routes } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
@@ -171,10 +171,7 @@ export function WaitlistForm({ plans }: { plans: { key: string; name: string }[]
           aria-invalid={errors.useCase ? true : undefined}
           aria-describedby={errors.useCase ? "waitlist-useCase-error" : undefined}
           placeholder="For example: a website for my café, or a weekly sales report from our spreadsheets."
-          className={cn(
-            "w-full rounded-control border bg-surface-raised p-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent",
-            errors.useCase ? "border-danger" : "border-border",
-          )}
+          className={cn(textareaClasses, errors.useCase && "border-danger!")}
         />
         <FieldError id="waitlist-useCase-error" message={errors.useCase} />
       </div>

@@ -18,7 +18,7 @@ import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterTabs } from "@/components/ui/filter-tabs";
-import { selectClasses } from "@/components/ui/input";
+import { inputClasses, selectClassesFor } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { routes } from "@/config/routes";
@@ -140,11 +140,11 @@ export function ProjectsView({ files }: { files: FileRecord[] }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search files…"
-                className="h-10 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+                className={`${inputClasses} pl-9`}
               />
             </div>
             <label htmlFor="project-sort" className="sr-only">Sort</label>
-            <select id="project-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className={cn(selectClasses, "w-32")}>
+            <select id="project-sort" value={sort} onChange={(e) => setSort(e.target.value as Sort)} className={selectClassesFor({ width: "w-32" })}>
               <option value="newest">Newest</option>
               <option value="oldest">Oldest</option>
               <option value="name">Name</option>

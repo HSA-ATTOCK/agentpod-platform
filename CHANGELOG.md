@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-16
+- **Fix: text boxes that looked broken.** Many multi-line boxes (the reason when deleting a workspace or declining a request, a custom agent's instructions, editing a memory, pasting text into the knowledge base, workflow steps, a plan's features, the admin note and announcement) used the style made for one-line boxes. So they were only one line tall whatever their size, the text sat against the top edge, and the border showed bright white. They now have room for their lines, even padding, the normal border, and can be dragged taller.
+- **Every field now looks the same.** Text boxes, multi-line boxes, dropdowns and search boxes share one style: the same height, padding, border, background, focus outline, placeholder colour and label above them. Some had their own look (a few search boxes, the database connection card, the approval card's edit box, the new-workspace box, the admin search boxes), and some smaller dropdowns were meant to be narrower or shorter but weren't, because the extra size was being ignored.
+- The workspace delete dialog no longer says "Its 0 members are told…" when a workspace has no members.
+- Checked in a browser at laptop and phone sizes: 186 fields on every app, admin and public page and in the main dialogs (delete workspace, plan & limits, new plan, decline request, business instructions, new agent, new workflow, invite member). A new unit test stops a multi-line box from getting the one-line style again.
+
 ## 2026-12-15
 - **Fix: "permission denied for table tasks" when continuing in a fresh chat.** The summary step saved its cost and status through the person's own connection, which the security rules don't allow (only the server may set a task's cost or status). It now saves through the server's connection. A second hidden bug of the same kind was found and fixed: creating a workflow from inside a chat set a field only the server may set, so it would have failed with "permission denied for table workflows". A new unit test reads the database permissions from the migration files and checks every write made through a person's connection, so this kind of bug is caught before it ships.
 - **Baba's real logo in emails and the browser tab.** Emails showed a plain "B" and the browser tab showed the Next.js logo. Now:

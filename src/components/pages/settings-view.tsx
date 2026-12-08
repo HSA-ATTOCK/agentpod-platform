@@ -10,7 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, selectClasses } from "@/components/ui/input";
+import { Input, selectClasses, selectClassesFor } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet } from "@/components/ui/sheet";
@@ -550,7 +550,7 @@ export function SettingsView({
                                   "Couldn't change the role.",
                                 )
                               }
-                              className={cn(selectClasses, "h-9 w-28 text-xs")}
+                              className={selectClassesFor({ size: "sm", width: "w-28" })}
                             >
                               <option value="admin">Admin</option>
                               <option value="member">Member</option>

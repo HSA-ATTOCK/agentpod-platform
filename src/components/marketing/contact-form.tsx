@@ -4,7 +4,7 @@ import { useRef, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field-error";
-import { Input } from "@/components/ui/input";
+import { Input, textareaClasses } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
 
@@ -144,10 +144,7 @@ export function ContactForm() {
           aria-invalid={errors.message ? true : undefined}
           aria-describedby={errors.message ? "contact-message-error" : undefined}
           placeholder="Tell us about your business and what you'd like Baba to help with."
-          className={cn(
-            "w-full rounded-control border bg-surface-raised p-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent",
-            errors.message ? "border-danger" : "border-border",
-          )}
+          className={cn(textareaClasses, errors.message && "border-danger!")}
         />
         <FieldError id="contact-message-error" message={errors.message} />
       </div>

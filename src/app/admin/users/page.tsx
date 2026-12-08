@@ -1,3 +1,4 @@
+import { inputClasses } from "@/components/ui/input";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { AccountActions } from "@/components/admin/admin-controls";
@@ -40,7 +41,9 @@ async function Content({ searchParams }: { searchParams: Promise<{ status?: stri
         ))}
         <form className="w-full sm:ml-auto sm:w-auto" action={`${routes.admin}/users`}>
           {status && <input type="hidden" name="status" value={status} />}
-          <input name="q" defaultValue={params.q} placeholder="Search name or email" aria-label="Search users" className="h-9 w-full rounded-control border border-border bg-surface px-3 text-sm sm:w-64" />
+          <div className="w-full sm:w-64">
+            <input name="q" defaultValue={params.q} placeholder="Search name or email" aria-label="Search users" className={inputClasses} />
+          </div>
         </form>
       </div>
       <AdminTable head={["Person", "Status", "Workspaces", "Last 30 days", "Last sign-in", "Actions"]} empty={users.length ? undefined : "No accounts match."}>

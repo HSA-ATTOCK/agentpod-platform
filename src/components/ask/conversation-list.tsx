@@ -1,5 +1,6 @@
 "use client";
 
+import { inputClasses } from "@/components/ui/input";
 import { Hand, Loader2, MessageSquare, Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
@@ -135,7 +136,7 @@ export function ConversationList({ conversations, activeId, onSelect, onNewChat,
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search all chats…"
-          className="h-10 w-full rounded-control border border-border bg-surface-raised pl-9 pr-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+          className={`${inputClasses} pl-9`}
         />
       </div>
 

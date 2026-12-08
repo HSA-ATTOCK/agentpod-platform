@@ -4,7 +4,7 @@ import { CircleCheck, KeyRound, Link2, Lock } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { fieldLabelClasses, Input, selectClasses } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import type { ChatItem } from "@/types/chat";
 
@@ -443,9 +443,9 @@ export function DatabaseRequestCard({ item, canManage, onUpdate, onSend, busy }:
               <div className="grid gap-3 sm:grid-cols-2">
                 <Input id={`db-name-${item.id}`} label="Name" placeholder="e.g. Sales DB" value={form.name} onChange={set("name")} />
                 <label className="block space-y-1.5">
-                  <span className="text-sm font-medium text-foreground">Type</span>
+                  <span className={fieldLabelClasses}>Type</span>
                   <select
-                    className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-foreground"
+                    className={selectClasses}
                     value={form.engine}
                     onChange={(e) => setForm({ ...form, engine: e.target.value as "postgres" | "mysql", port: e.target.value === "mysql" ? "3306" : "5432" })}
                   >
@@ -460,9 +460,9 @@ export function DatabaseRequestCard({ item, canManage, onUpdate, onSend, busy }:
               </div>
               <PasswordInput id={`db-pass-${item.id}`} label="Password" autoComplete="new-password" value={form.password} onChange={set("password")} />
               <label className="block space-y-1.5">
-                <span className="text-sm font-medium text-foreground">Encryption</span>
+                <span className={fieldLabelClasses}>Encryption</span>
                 <select
-                  className="h-10 w-full rounded-control border border-border bg-surface px-3 text-sm text-foreground"
+                  className={selectClasses}
                   value={form.sslMode}
                   onChange={(e) => setForm({ ...form, sslMode: e.target.value, ssl: e.target.value !== "off" })}
                 >

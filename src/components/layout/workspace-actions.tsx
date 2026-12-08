@@ -1,5 +1,6 @@
 "use client";
 
+import { fieldLabelClasses, inputClasses } from "@/components/ui/input";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
@@ -84,7 +85,7 @@ export function NewWorkspace({ className }: { className?: string }) {
   return (
     <form onSubmit={create} className={cn("space-y-2 px-2.5 py-2", className)}>
       <label className="block space-y-1">
-        <span className="text-xs font-medium text-foreground">Workspace name</span>
+        <span className={fieldLabelClasses}>Workspace name</span>
         <input
           autoFocus
           value={name}
@@ -95,7 +96,7 @@ export function NewWorkspace({ className }: { className?: string }) {
           }}
           onKeyDown={(e) => e.key === "Escape" && (e.stopPropagation(), setOpen(false))}
           placeholder="e.g. Spice Route"
-          className="h-10 w-full rounded-md border border-border bg-surface px-2.5 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none"
+          className={inputClasses}
         />
       </label>
       <p className="text-[11px] text-subtle">

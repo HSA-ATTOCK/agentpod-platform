@@ -1,5 +1,6 @@
 "use client";
 
+import { textareaClasses } from "@/components/ui/input";
 import { CircleCheck, CircleX, Mail } from "lucide-react";
 import { useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +82,7 @@ export function ApprovalCard({ item, onChange }: ApprovalCardProps) {
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               rows={8}
-              className="w-full rounded-control border border-border bg-surface p-3 text-sm text-foreground focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
+              className={textareaClasses}
             />
             <div className="flex gap-2">
               <Button size="sm" onClick={saveEdit}>

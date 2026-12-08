@@ -7,7 +7,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Input, inputClasses, selectClasses } from "@/components/ui/input";
+import { fieldLabelClasses, Input, selectClasses, textareaClasses } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { Sheet } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
@@ -290,10 +290,10 @@ export function CustomAgents({ agents, canEdit, extraModels = [] }: { agents: Cu
             <Input id="ca-name" label="Name" placeholder="e.g. Proposal Writer" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} />
             <Input id="ca-desc" label="What it's for (Baba reads this to decide when to use it)" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} />
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Instructions</span>
+              <span className={fieldLabelClasses}>Instructions</span>
               <textarea
                 rows={10}
-                className={inputClasses}
+                className={textareaClasses}
                 value={draft.instructions}
                 onChange={(e) => setDraft({ ...draft, instructions: e.target.value })}
                 placeholder="What it does, step by step; the format of its result; tone; what it must never do."
@@ -301,7 +301,7 @@ export function CustomAgents({ agents, canEdit, extraModels = [] }: { agents: Cu
               <span className="block text-[11px] text-subtle">Baba&apos;s safety rules always apply on top: no invented facts, no access to your email or accounts, approvals for anything sensitive.</span>
             </label>
             <label className="block space-y-1.5">
-              <span className="text-sm font-medium text-foreground">Model</span>
+              <span className={fieldLabelClasses}>Model</span>
               <select className={selectClasses} value={draft.model} onChange={(e) => setDraft({ ...draft, model: e.target.value })}>
                 {MODELS.map(([id, label]) => (
                   <option key={id} value={id}>
