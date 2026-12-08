@@ -5,12 +5,15 @@ import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
-import { connectHeyReach, HEYREACH_APP_URL } from "@/components/integrations/hosting-client";
+import { connectHeyReach, connectHeyReachOrg, HEYREACH_APP_URL } from "@/components/integrations/hosting-client";
 import type { ChatItem } from "@/types/chat";
 
 type HeyReachItem = Extract<ChatItem, { type: "heyreach_request" }>;
 
-/** Secure box for a HeyReach API key. It goes to Baba's server only, never into the chat or to the AI. */
+/**
+ * Secure box for a HeyReach API key (or, with item.org, the organisation key). It goes to Baba's server
+ * only, never into the chat or to the AI.
+ */
 export function HeyReachRequestCard({
   item,
   canManage,
@@ -28,6 +31,8 @@ export function HeyReachRequestCard({
   const [key, setKey] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const org = item.org === true;
+  const title = org ? "Connect your HeyReach organisation" : "Connect HeyReach";
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -38,9 +43,9 @@ export function HeyReachRequestCard({
     setSaving(true);
     setError(null);
     try {
-      const result = await connectHeyReach(key);
+      const names = org ? (await connectHeyReachOrg(key)).workspaces : (await connectHeyReach(key)).accounts;
       setKey("");
-      onUpdate({ status: "saved", accounts: result.accounts.slice(0, 20) } as Partial<ChatItem>);
+      onUpdate({ status: "saved", accounts: names.slice(0, 20) } as Partial<ChatItem>);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't connect HeyReach.");
     } finally {
@@ -49,23 +54,28 @@ export function HeyReachRequestCard({
   }
 
   return (
-    <section aria-label="Connect HeyReach" className="rounded-card border border-border bg-surface-raised p-4">
+    <section aria-label={title} className="rounded-card border border-border bg-surface-raised p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-accent/20 bg-accent/10 text-accent">
           <Send aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Connect HeyReach</h3>
-            <p className="text-xs text-muted">{item.reason || "So Baba can run your LinkedIn outreach in HeyReach (anything it sends or changes needs your OK)."}</p>
+            <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+            <p className="text-xs text-muted">
+              {item.reason ||
+                (org
+                  ? "So Baba can manage your HeyReach workspaces, users and LinkedIn senders across workspaces (every change needs your OK)."
+                  : "So Baba can run your LinkedIn outreach in HeyReach (anything it sends or changes needs your OK).")}
+            </p>
           </div>
           {item.status === "saved" ? (
             <div className="space-y-3">
               <p className="flex items-center gap-1.5 text-sm font-medium text-success">
-                <CircleCheck aria-hidden="true" className="size-4" /> HeyReach connected
+                <CircleCheck aria-hidden="true" className="size-4" /> {org ? "HeyReach organisation connected" : "HeyReach connected"}
                 {item.accounts?.length ? <span className="font-normal text-muted">: {item.accounts.join(", ")}</span> : null}
               </p>
-              <Button size="sm" disabled={busy} onClick={() => onSend("I've connected HeyReach. Please continue.")}>
+              <Button size="sm" disabled={busy} onClick={() => onSend(org ? "I've connected the HeyReach organisation key. Please continue." : "I've connected HeyReach. Please continue.")}>
                 Continue
               </Button>
             </div>
@@ -79,11 +89,17 @@ export function HeyReachRequestCard({
                   </a>{" "}
                   and sign in.
                 </li>
-                <li>Go to Settings → Integrations → Public API and create (or copy) an API key.</li>
+                {org ? (
+                  <li>
+                    As an organisation admin, open your organisation (agency) settings and create the organisation API key. It&rsquo;s a different key from a workspace&rsquo;s Public API key.
+                  </li>
+                ) : (
+                  <li>Go to Settings → Integrations → Public API and create (or copy) an API key.</li>
+                )}
                 <li>Paste it below.</li>
               </ol>
               {error && <Alert variant="error">{error}</Alert>}
-              <PasswordInput id={`heyreach-key-${item.id}`} label="HeyReach API key" autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
+              <PasswordInput id={`heyreach-key-${item.id}`} label={org ? "HeyReach organisation API key" : "HeyReach API key"} autoComplete="off" spellCheck={false} value={key} onChange={(e) => setKey(e.target.value)} />
               <Button type="submit" size="sm" loading={saving} loadingText="Checking with HeyReach…">
                 Connect
               </Button>
@@ -93,7 +109,7 @@ export function HeyReachRequestCard({
               </p>
             </form>
           ) : (
-            <p className="text-sm text-muted">Only workspace owners and admins can connect HeyReach. Ask one of them to continue.</p>
+            <p className="text-sm text-muted">Only workspace owners and admins can connect {org ? "HeyReach's organisation key" : "HeyReach"}. Ask one of them to continue.</p>
           )}
         </div>
       </div>

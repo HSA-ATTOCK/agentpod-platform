@@ -125,7 +125,7 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
           break;
         case "heyreach_request":
           if (!items.some((i) => i.id === `heyreach_request-${event.id}`)) {
-            items.push({ id: `heyreach_request-${event.id}`, type: "heyreach_request", reason: event.reason, status: "pending" });
+            items.push({ id: `heyreach_request-${event.id}`, type: "heyreach_request", reason: event.reason, status: "pending", ...(event.org ? { org: true } : {}) });
           }
           break;
         case "vercel_request":

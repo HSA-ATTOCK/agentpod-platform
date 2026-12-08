@@ -38,6 +38,7 @@ import {
   heyreachApprovalSummary,
   heyreachLabel,
   heyreachPrecheck,
+  heyreachOrgSummary,
   heyreachSummary,
   runHeyReachTool,
 } from "@/lib/integrations/heyreach";
@@ -137,7 +138,7 @@ function summary(name: string, input: Input) {
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -497,21 +498,31 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
-    if (event.name === "heyreach_connect") {
+    if (event.name === "heyreach_connect" || event.name === "heyreach_org_connect") {
+      const org = event.name === "heyreach_org_connect";
       if (!canManageWorkspace(scope.ctx)) {
-        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect HeyReach. Tell the user to ask one of them.", true);
+        await sendResult(sessionId, event.id, `Only a workspace owner or admin can connect HeyReach${org ? "'s organisation key" : ""}. Tell the user to ask one of them.`, true);
         return "handled";
       }
-      const current = await heyreachSummary(scope.workspaceId);
+      const current = org ? await heyreachOrgSummary(scope.workspaceId) : await heyreachSummary(scope.workspaceId);
       if (current && input.reconnect !== true) {
-        await sendResult(sessionId, event.id, "HeyReach is already connected. Carry on (heyreach_status shows the LinkedIn senders). Only if the key stopped working, call heyreach_connect with reconnect: true.", false);
+        await sendResult(
+          sessionId,
+          event.id,
+          org
+            ? "HeyReach's organisation key is already connected. Carry on (heyreach_org_read what: \"workspaces\"). Only if the key stopped working, call heyreach_org_connect with reconnect: true."
+            : "HeyReach is already connected. Carry on (heyreach_status shows the LinkedIn senders). Only if the key stopped working, call heyreach_connect with reconnect: true.",
+          false,
+        );
         return "handled";
       }
-      emit({ type: "heyreach_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      emit({ type: "heyreach_request", id: event.id, reason: str(input, "reason").slice(0, 300), ...(org ? { org: true } : {}) });
       await sendResult(
         sessionId,
         event.id,
-        "A secure 'Connect HeyReach' box is now shown in the chat. It explains where to find the API key in HeyReach (Settings → Integrations → Public API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        org
+          ? "A secure 'Connect your HeyReach organisation' box is now shown in the chat. It explains that this is the organisation (agency) API key, which only an organisation admin can make in HeyReach, and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card)."
+          : "A secure 'Connect HeyReach' box is now shown in the chat. It explains where to find the API key in HeyReach (Settings → Integrations → Public API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });

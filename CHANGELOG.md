@@ -1,5 +1,25 @@
 # Changelog
 
+## 2026-12-24
+- **HeyReach: every public endpoint is now in Baba.** Baba can now use all 92 of HeyReach's public API endpoints, up from about 45. That is everything HeyReach's workspace API, voice reads and organisation (agency) API offer.
+- **New things Baba can read** (straight away): each LinkedIn sender's connection status, proxy countries, every message version of a campaign in full, stats per campaign, the inbox by time window, the people and company blacklists, an email lookup's result, voices, voice usage, a sender's voice, voice clips and the ElevenLabs connection (its key is never shown).
+- **New things Baba can do** (with your OK, every time, never trusted):
+  - **Campaigns:** create a draft as a copy of another campaign; add or remove senders; make a campaign skip blacklisted people or companies.
+  - **Leads:** change a lead's custom fields in a campaign or list (used in messages like `{icebreaker}`); look up a lead's email (can use HeyReach credits).
+  - **Blacklist:** add or remove people and companies.
+  - **Webhooks:** plain custom headers. A header that looks like a password or key is refused; you add that one in HeyReach yourself.
+  - **LinkedIn senders** (new tool `heyreach_senders`): reconnect a sender or its Sales Navigator / Recruiter login, resync, move it to a proxy country, change how its inbox syncs, remove it.
+- **New: HeyReach organisation key (for agencies).** A separate key that manages the whole HeyReach organisation. Say "connect the HeyReach organisation key" or use the new **HeyReach organisation** card on Integrations. Owners and admins only, a secure box as usual. Then Baba can:
+  - see workspaces, users and senders across workspaces;
+  - create a workspace or change its seat limit;
+  - invite admins, managers or members (HeyReach gives invitation links instead of emailing; Baba shows them to you);
+  - move a sender to another workspace, or delete one;
+  - create an API key. **API keys are never shown in the chat**, only their last 4 characters; you copy a new key from HeyReach.
+- **Still not possible** (HeyReach's public API doesn't offer it): logging a new LinkedIn account in, editing a lead's name or company, deleting a campaign or list, starting a new conversation outside a campaign, billing. Baba doesn't copy HeyReach's private dashboard calls, because HeyReach's terms forbid that.
+- **Small fix:** "Take 1 people off the blacklist" now says "1 person".
+- **To turn it on:** run `npm run baba:setup` once and start a new chat. No database change.
+- **Tested:** 7 new unit tests (312 in total), including one that checks all 92 endpoints are in the code. Every new tool was also run end to end through the real server code against a pretend HeyReach (and pretend database): 37 steps, including refusals and HeyReach saying no, with 0 API keys leaking into answers. **Not yet tried on a real HeyReach account** (this sandbox can't reach HeyReach). The endpoint shapes come from HeyReach's published packages, not their docs site. A few allowed values are best guesses until tried for real: inbox sync modes, blacklist `matchingStatus` values, invite permission names, and where exactly the organisation key lives in HeyReach.
+
 ## 2026-12-23
 - **New: HeyReach (LinkedIn outreach) in Baba.** Connect HeyReach once and run your LinkedIn outreach from the chat: "any new replies?", "how is the Q4 campaign doing?", "build a campaign for these 40 café owners", "pause the founders campaign".
 - **Connect:** say "connect HeyReach" (or Integrations → **LinkedIn outreach → HeyReach**). A secure box appears; paste the API key from HeyReach → Settings → Integrations → Public API. It's checked with HeyReach, stored encrypted and never shown to the AI. Owners and admins only.

@@ -1,10 +1,11 @@
 import { canManage, getAppContext } from "@/lib/data/context";
-import { connectHeyReach, disconnectHeyReach, heyreachSummary } from "@/lib/integrations/heyreach";
+import { connectHeyReach, connectHeyReachOrg, disconnectHeyReach, heyreachOrgSummary, heyreachSummary } from "@/lib/integrations/heyreach";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
  * The workspace's HeyReach connection (owners and admins).
- * GET → what's connected (never the key) · POST { key } → checks it with HeyReach and saves it encrypted · DELETE → removes it
+ * GET → what's connected (never the key) · POST { key } → checks it with HeyReach and saves it encrypted · DELETE → removes it.
+ * With org (POST { key, org: true }, DELETE ?org=1): the separate organisation (agency) key instead.
  */
 async function gate() {
   const ctx = await getAppContext();
@@ -17,26 +18,26 @@ async function gate() {
 export async function GET() {
   const { ctx, error } = await gate();
   if (error) return error;
-  return Response.json({ connection: await heyreachSummary(ctx.workspace.id) });
+  return Response.json({ connection: await heyreachSummary(ctx.workspace.id), org: await heyreachOrgSummary(ctx.workspace.id) });
 }
 
 export async function POST(request: Request) {
   const { ctx, error } = await gate();
   if (error) return error;
-  const body = (await request.json().catch(() => ({}))) as { key?: unknown };
+  const body = (await request.json().catch(() => ({}))) as { key?: unknown; org?: unknown };
   if (typeof body.key !== "string" || !body.key.trim()) return Response.json({ error: "Paste the HeyReach API key first." }, { status: 400 });
   try {
-    return Response.json(await connectHeyReach(ctx, body.key));
+    return Response.json(body.org === true ? await connectHeyReachOrg(ctx, body.key) : await connectHeyReach(ctx, body.key));
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Couldn't connect HeyReach." }, { status: 400 });
   }
 }
 
-export async function DELETE() {
+export async function DELETE(request: Request) {
   const { ctx, error } = await gate();
   if (error) return error;
   try {
-    await disconnectHeyReach(ctx);
+    await disconnectHeyReach(ctx, new URL(request.url).searchParams.get("org") === "1");
     return Response.json({ ok: true });
   } catch (e) {
     return Response.json({ error: e instanceof Error ? e.message : "Couldn't disconnect HeyReach." }, { status: 500 });

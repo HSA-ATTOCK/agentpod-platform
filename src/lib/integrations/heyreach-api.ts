@@ -3,12 +3,14 @@
  * HeyReach → Settings → Integrations → Public API).
  *
  * Base URL https://api.heyreach.io/api/public, key in the X-API-KEY header, 300 requests a minute.
- * Endpoints, methods and fields follow HeyReach's own n8n node and the heyreach-cli package
- * (both read, not run). Lists are paged with offset/limit (max 100, lead lists 1000) and come back
- * as { totalCount, items }; MyNetwork pages with pageNumber/pageSize.
+ * Endpoints, methods and fields follow HeyReach's own n8n node and published clients of HeyReach's
+ * public API collection (heyreach-cli, @superagnt/heyreach-outreach, outbound-sdk; read, not run).
+ * Every endpoint they list is here: 84 workspace and organisation endpoints plus the voice reads.
+ * Lists are paged with offset/limit (max 100, lead lists 1000) and come back as { totalCount, items };
+ * MyNetwork pages with pageNumber/pageSize; GetConversationsV3 with a cursor.
  *
- * The API can't delete a campaign or a list, edit a lead's details, or connect a LinkedIn account
- * (that needs the person's LinkedIn login in HeyReach itself).
+ * The API can't delete a campaign or a list, edit a lead's name or job (only its custom fields), or
+ * add a LinkedIn account (that needs the person's LinkedIn login in HeyReach itself).
  *
  * No "server-only" import: the unit tests drive this file with a fake HeyReach.
  */
@@ -73,7 +75,7 @@ export function errorText(status: number, text: string) {
   return said ? `HeyReach said: ${said}` : `HeyReach answered with error ${status}.`;
 }
 
-export function createHeyReachApi(apiKey: string, options: Options = {}) {
+function caller(apiKey: string, options: Options) {
   const doFetch = options.fetch ?? fetch;
   const base = (options.baseUrl ?? HEYREACH_API).replace(/\/+$/, "");
   const wait = options.retryWaitMs ?? 1500;
@@ -116,13 +118,34 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
   }
 
   const read = <T>(method: string, path: string, opts: { query?: Query; body?: Body } = {}) => call<T>(method, path, { ...opts, retry: true });
-  const page = (offset?: number, limit?: number, max = 100) => ({ offset: Math.max(0, Math.floor(offset ?? 0)), limit: Math.min(max, Math.max(1, Math.floor(limit ?? Math.min(max, 50)))) });
+  return { call, read };
+}
+
+const page = (offset?: number, limit?: number, max = 100) => ({ offset: Math.max(0, Math.floor(offset ?? 0)), limit: Math.min(max, Math.max(1, Math.floor(limit ?? Math.min(max, 50)))) });
+const seg = (v: string | number) => encodeURIComponent(String(v));
+type Counts = { addedLeadsCount?: number; updatedLeadsCount?: number; failedLeadsCount?: number };
+type Pair = { linkedInAccountId?: number; lead: LeadIn };
+
+/** True when HeyReach answered "not found" for the endpoint itself (used to fall back to an older version). */
+const missing = (error: unknown) => error instanceof HeyReachError && error.status === 404;
+
+export function createHeyReachApi(apiKey: string, options: Options = {}) {
+  const { call, read } = caller(apiKey, options);
 
   return {
     // ---- Account ----
     checkKey: () => read<unknown>("GET", "/auth/CheckApiKey"),
     accounts: (p: { offset?: number; limit?: number; keyword?: string } = {}) => read<Page>("POST", "/li_account/GetAll", { body: { ...page(p.offset, p.limit), ...(p.keyword ? { keyword: p.keyword } : {}) } }),
     account: (accountId: number) => read<Record<string, unknown>>("GET", "/li_account/GetById", { query: { accountId } }),
+    accountStatus: (accountId: number) => read<Record<string, unknown>>("GET", `/li_account/GetAccountStatus/${seg(accountId)}`),
+    proxyCountries: () => read<unknown>("GET", "/li_account/GetProxyCountries"),
+    reconnectAccount: (accountId: number) => call<unknown>("POST", "/li_account/Reconnect", { body: { accountId } }),
+    reloginSalesNavigator: (accountId: number) => call<unknown>("POST", "/li_account/ReloginSalesNavigator", { body: { accountId } }),
+    reloginRecruiter: (accountId: number) => call<unknown>("POST", "/li_account/ReloginRecruiter", { body: { accountId } }),
+    resyncAccount: (accountId: number) => call<unknown>("POST", "/li_account/Resync", { body: { accountId } }),
+    updateProxy: (accountId: number, proxyCountryCode: string) => call<unknown>("POST", "/li_account/UpdateProxy", { body: { accountId, proxyCountryCode } }),
+    updateInboxSync: (accountId: number, inboxScrapeMode: string) => call<unknown>("POST", "/li_account/UpdateInboxConfiguration", { body: { accountId, inboxScrapeMode } }),
+    removeAccount: (accountId: number, force?: boolean) => call<unknown>("DELETE", `/li_account/RemoveAccount/${seg(accountId)}`, { body: force === undefined ? {} : { force } }),
 
     // ---- Campaigns ----
     campaigns: (p: { offset?: number; limit?: number; keyword?: string; statuses?: string[]; accountIds?: number[] } = {}) =>
@@ -131,6 +154,8 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
       }),
     campaign: (campaignId: number) => read<Record<string, unknown>>("GET", "/campaign/GetById", { query: { campaignId } }),
     campaignSequence: (campaignId: number) => read<Record<string, unknown>>("GET", "/campaign/GetCampaignSequence", { query: { campaignId } }),
+    /** The sequence with every message version in full (voice versions too); empty when there's none. */
+    campaignSequenceV2: (campaignId: number) => read<Record<string, unknown>>("GET", "/campaign/GetCampaignSequenceV2", { query: { campaignId } }),
     campaignLeads: (p: { campaignId: number; offset?: number; limit?: number; timeFrom?: string; timeTo?: string; timeFilter?: string }) =>
       read<Page>("POST", "/campaign/GetLeadsFromCampaign", {
         body: { campaignId: p.campaignId, ...page(p.offset, p.limit), ...(p.timeFrom ? { timeFrom: p.timeFrom } : {}), ...(p.timeTo ? { timeTo: p.timeTo } : {}), ...(p.timeFilter ? { timeFilter: p.timeFilter } : {}) },
@@ -145,12 +170,32 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     updateSequence: (campaignId: number, sequence: unknown) => call<unknown>("POST", "/campaign/UpdateSequence", { body: { campaignId, sequence } }),
     updateSchedule: (campaignId: number, schedule: unknown) => call<unknown>("POST", "/campaign/UpdateSchedule", { body: { campaignId, schedule } }),
     updateAccounts: (campaignId: number, linkedInAccountIds: number[]) => call<unknown>("POST", "/campaign/UpdateAccounts", { body: { campaignId, linkedInAccountIds } }),
-    addLeadsToCampaign: (p: { campaignId: number; accountLeadPairs: { linkedInAccountId?: number; lead: LeadIn }[]; resumeFinishedCampaign?: boolean; resumePausedCampaign?: boolean }) =>
-      call<{ addedLeadsCount?: number; updatedLeadsCount?: number; failedLeadsCount?: number }>("POST", "/campaign/AddLeadsToCampaignV2", { body: p }),
+    addCampaignAccounts: (campaignId: number, linkedInAccountIds: number[]) => call<unknown>("POST", "/campaign/AddLinkedInAccountsToCampaign", { body: { campaignId, linkedInAccountIds } }),
+    removeCampaignAccounts: (campaignId: number, linkedInAccountIds: number[]) => call<unknown>("POST", "/campaign/RemoveLinkedInAccountsFromCampaign", { body: { campaignId, linkedInAccountIds } }),
+    /** A new draft campaign with the sequence and schedule of another one. (HeyReach spells the senders field with three c's.) */
+    createFromTemplate: (p: CampaignSettings & { campaignIdForTemplate: number; linkedInAccountIds: number[] }) => {
+      const { linkedInAccountIds, ...rest } = p;
+      return call<{ campaignId?: number }>("POST", "/campaign/CreateCampaignFromTemplate", { body: { ...rest, linkedInAcccountIdsForCampaign: linkedInAccountIds } });
+    },
+    /** Uses AddLeadsToCampaignV2; if this HeyReach doesn't have it, the older AddLeadsToCampaign. */
+    addLeadsToCampaign: async (p: { campaignId: number; accountLeadPairs: Pair[]; resumeFinishedCampaign?: boolean; resumePausedCampaign?: boolean }) => {
+      try {
+        return await call<Counts>("POST", "/campaign/AddLeadsToCampaignV2", { body: p });
+      } catch (error) {
+        if (!missing(error)) throw error;
+        return call<Counts>("POST", "/campaign/AddLeadsToCampaign", { body: p });
+      }
+    },
     stopLeadInCampaign: (p: { campaignId: number; leadMemberId?: string; leadUrl?: string }) => call<unknown>("POST", "/campaign/StopLeadInCampaign", { body: p }),
+    /** Field name → value; an empty value deletes the field. The lead is its LinkedIn member id or profile URL. */
+    updateCampaignLeadFields: (campaignId: number, leadMemberIdOrUrl: string, customFields: Record<string, string | null>) =>
+      call<unknown>("PATCH", `/campaign/UpdateLeadCustomFields/campaigns/${seg(campaignId)}/leads/custom-fields`, { body: { leadMemberIdOrUrl, customFields } }),
 
     // ---- Inbox ----
     conversations: (p: { offset?: number; limit?: number; filters?: Body } = {}) => read<Page>("POST", "/inbox/GetConversationsV2", { body: { ...page(p.offset, p.limit), filters: p.filters ?? {} } }),
+    /** Newer listing paged by a cursor (works on big inboxes where deep offsets are refused); from/to bound the last message time. */
+    conversationsV3: (p: { limit?: number; cursor?: string; from?: string; to?: string; filters?: Body } = {}) =>
+      read<{ items?: unknown[]; nextCursor?: string | null }>("POST", "/inbox/GetConversationsV3", { body: { limit: page(0, p.limit).limit, ...clean({ cursor: p.cursor, from: p.from, to: p.to }), filters: p.filters ?? {} } }),
     conversation: (accountId: number, conversationId: string) =>
       read<Record<string, unknown>>("GET", `/inbox/GetChatroom/${encodeURIComponent(String(accountId))}/${encodeURIComponent(conversationId)}`),
     sendMessage: (p: { message: string; subject?: string; conversationId: string; linkedInAccountId: number }) => call<unknown>("POST", "/inbox/SendMessage", { body: p }),
@@ -170,7 +215,17 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
       read<Page>("POST", "/list/GetCompaniesFromList", { body: { listId: p.listId, ...page(p.offset, p.limit, 1000), ...(p.keyword ? { keyword: p.keyword } : {}) } }),
     listsForLead: (p: { email?: string; linkedinId?: string; profileUrl?: string; offset?: number; limit?: number }) => read<Page>("POST", "/list/GetListsForLead", { body: { ...page(p.offset, p.limit), ...lead(p) } }),
     createList: (name: string, type: "USER_LIST" | "COMPANY_LIST" = "USER_LIST") => call<Record<string, unknown>>("POST", "/list/CreateEmptyList", { body: { name, type } }),
-    addLeadsToList: (listId: number, leads: LeadIn[]) => call<{ addedLeadsCount?: number; updatedLeadsCount?: number; failedLeadsCount?: number }>("POST", "/list/AddLeadsToListV2", { body: { listId, leads } }),
+    /** Uses AddLeadsToListV2; if this HeyReach doesn't have it, the older AddLeadsToList. */
+    addLeadsToList: async (listId: number, leads: LeadIn[]) => {
+      try {
+        return await call<Counts>("POST", "/list/AddLeadsToListV2", { body: { listId, leads } });
+      } catch (error) {
+        if (!missing(error)) throw error;
+        return call<Counts>("POST", "/list/AddLeadsToList", { body: { listId, leads } });
+      }
+    },
+    updateListLeadFields: (listId: number, leadMemberIdOrUrl: string, customFields: Record<string, string | null>) =>
+      call<unknown>("PATCH", `/list/UpdateLeadCustomFields/lists/${seg(listId)}/leads/custom-fields`, { body: { leadMemberIdOrUrl, customFields } }),
     deleteListLeads: (listId: number, leadMemberIds: string[]) => call<unknown>("DELETE", "/list/DeleteLeadsFromList", { body: { listId, leadMemberIds } }),
     deleteListLeadsByUrl: (listId: number, profileUrls: string[]) => call<unknown>("DELETE", "/list/DeleteLeadsFromListByProfileUrl", { body: { listId, profileUrls } }),
 
@@ -186,21 +241,124 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     // ---- Stats and network ----
     stats: (p: { startDate: string; endDate: string; accountIds?: number[]; campaignIds?: number[] }) =>
       read<Record<string, unknown>>("POST", "/stats/GetOverallStats", { body: { startDate: p.startDate, endDate: p.endDate, accountIds: p.accountIds ?? [], campaignIds: p.campaignIds ?? [] } }),
+    /** The same counts, one row per campaign (deleted campaigns included). */
+    statsByCampaign: (p: { startDate: string; endDate: string; accountIds?: number[]; campaignIds?: number[] }) =>
+      read<unknown>("POST", "/stats/GetOverallStatsByCampaign", { body: { startDate: p.startDate, endDate: p.endDate, accountIds: p.accountIds ?? [], campaignIds: p.campaignIds ?? [] } }),
     network: (p: { senderId: number; pageNumber?: number; pageSize?: number }) =>
       read<Record<string, unknown>>("POST", "/MyNetwork/GetMyNetworkForSender", { body: { senderId: p.senderId, pageNumber: Math.max(1, Math.floor(p.pageNumber ?? 1)), pageSize: Math.min(100, Math.max(1, Math.floor(p.pageSize ?? 50))) } }),
     isConnection: (p: { senderAccountId: number; leadProfileUrl?: string; leadLinkedInId?: string }) => read<unknown>("POST", "/MyNetwork/IsConnection", { body: clean(p) }),
 
     // ---- Webhooks ----
+    // Custom headers can hold a secret, so Baba never asks for them back (includeCustomHeaders stays off).
     webhooks: (p: { offset?: number; limit?: number } = {}) => read<Page>("POST", "/webhooks/GetAllWebhooks", { body: page(p.offset, p.limit) }),
     webhook: (webhookId: number) => read<Record<string, unknown>>("GET", "/webhooks/GetWebhookById", { query: { webhookId } }),
-    createWebhook: (p: { webhookName: string; webhookUrl: string; eventType: string; campaignIds?: number[] }) => call<unknown>("POST", "/webhooks/CreateWebhook", { body: clean(p) }),
-    updateWebhook: (webhookId: number, p: { webhookName?: string; webhookUrl?: string; eventType?: string; campaignIds?: number[]; isActive?: boolean }) =>
+    createWebhook: (p: { webhookName: string; webhookUrl: string; eventType: string; campaignIds?: number[]; customHeaders?: Header[] }) => call<unknown>("POST", "/webhooks/CreateWebhook", { body: clean(p) }),
+    updateWebhook: (webhookId: number, p: { webhookName?: string; webhookUrl?: string; eventType?: string; campaignIds?: number[]; isActive?: boolean; customHeaders?: Header[] }) =>
       call<unknown>("PATCH", "/webhooks/UpdateWebhook", { query: { webhookId }, body: clean(p) }),
     deleteWebhook: (webhookId: number) => call<unknown>("DELETE", "/webhooks/DeleteWebhook", { query: { webhookId } }),
+
+    // ---- Blacklist (people and companies no campaign may contact) ----
+    blacklistedLeads: (p: { offset?: number; limit?: number; search?: string; matchingStatus?: string } = {}) =>
+      read<Page>("POST", "/blacklist/GetLeads", { body: { ...page(p.offset, p.limit), ...clean({ search: p.search, matchingStatus: p.matchingStatus }) } }),
+    blacklistedCompanies: (p: { offset?: number; limit?: number; search?: string; matchingStatus?: string } = {}) =>
+      read<Page>("POST", "/blacklist/GetCompanies", { body: { ...page(p.offset, p.limit), ...clean({ search: p.search, matchingStatus: p.matchingStatus }) } }),
+    /** 1–100 people, each with at least one of profileUrl, email, linkedinId, fullName. */
+    blacklistLeads: (leads: BlockedLead[]) => call<unknown>("POST", "/blacklist/AddLeads", { body: { leads } }),
+    /** 1–100 companies, each with url (its LinkedIn page), name, or both. */
+    blacklistCompanies: (companies: { url?: string; name?: string }[]) => call<unknown>("POST", "/blacklist/AddCompanies", { body: { companies } }),
+    unblacklistLeads: (ids: number[]) => call<unknown>("POST", "/blacklist/RemoveLeads", { body: { ids } }),
+    unblacklistCompanies: (ids: number[]) => call<unknown>("POST", "/blacklist/RemoveCompanies", { body: { ids } }),
+
+    // ---- Email lookup (HeyReach looks for a lead's email; may use HeyReach credits) ----
+    enrichEmail: (p: { profileUrl?: string; leadMemberId?: string }) => call<Record<string, unknown>>("POST", "/enrichment/enrich-email", { body: clean(p) }),
+    enrichEmailJob: (jobId: number) => read<Record<string, unknown>>("GET", `/enrichment/enrich-email/check-job/${seg(jobId)}`),
+
+    // ---- Voice (read only: voice messages, cloned voices, ElevenLabs) ----
+    voices: (gender?: string) => read<unknown>("GET", "/voice/GetVoices", { query: { gender: gender || undefined } }),
+    voiceUsage: (id: number, kind?: string) => read<unknown>("GET", `/voice/GetVoiceUsage/${seg(id)}`, { query: { kind: kind || undefined } }),
+    senderVoice: (accountId: number) => read<unknown>("GET", `/voice/GetSenderVoice/${seg(accountId)}`),
+    voiceClips: (p: { offset?: number; limit?: number } = {}) => read<unknown>("GET", "/voice/GetStaticClips", { query: page(p.offset, p.limit) }),
+    voiceClip: (clipId: number) => read<unknown>("GET", `/voice/GetStaticClip/${seg(clipId)}`),
+    /** Whether ElevenLabs is connected (HeyReach never returns the ElevenLabs key itself, only its last 4 characters). */
+    elevenLabs: () => read<unknown>("GET", "/voice/GetElevenLabsConnection"),
+    elevenLabsVoices: (p: { offset?: number; limit?: number; search?: string } = {}) =>
+      read<unknown>("GET", "/voice/GetElevenLabsVoices", { query: { ...page(p.offset, p.limit, 500), search: p.search || undefined } }),
   };
 }
 
 export type HeyReachApi = ReturnType<typeof createHeyReachApi>;
+
+/**
+ * HeyReach's organisation (agency) API. It takes a different key: the organisation API key, made by an
+ * organisation admin in HeyReach. Same base address and X-API-KEY header.
+ *
+ * API keys this API creates or lists are secrets: the server masks them before anything reaches the AI.
+ */
+export function createHeyReachOrgApi(apiKey: string, options: Options = {}) {
+  const { call, read } = caller(apiKey, options);
+  const users = (p: { offset?: number; limit?: number; role?: string; invitationStatus?: string[] }) => ({ ...page(p.offset, p.limit), ...clean({ role: p.role, invitationStatus: p.invitationStatus }) });
+  return {
+    workspaces: (p: { offset?: number; limit?: number } = {}) => {
+      const { offset, limit } = page(p.offset, p.limit);
+      return read<Page>("GET", "/management/organizations/workspaces", { query: { Offset: offset, Limit: limit } });
+    },
+    createWorkspace: (workspaceName: string, seatsLimit?: number) => call<Record<string, unknown>>("POST", "/management/organizations/workspaces", { body: clean({ workspaceName, seatsLimit }) }),
+    /** seatsLimit: a number sets the cap, null removes it, undefined leaves it. */
+    updateWorkspace: (workspaceId: number, p: { workspaceName?: string; seatsLimit?: number | null }) =>
+      call<unknown>("PATCH", `/management/organizations/workspaces/${seg(workspaceId)}`, {
+        body: { ...clean({ workspaceName: p.workspaceName }), ...(p.seatsLimit === undefined ? {} : { seatsLimit: p.seatsLimit === null ? null : { value: p.seatsLimit } }) },
+      }),
+    apiKeys: (workspaceId: number) => read<unknown>("GET", `/management/organizations/api-keys/workspaces/${seg(workspaceId)}`),
+    /** Types: PUBLIC, N8N, MAKE, ZAPIER, MCP. The answer holds the new key: never pass it to the AI. */
+    createApiKey: (workspaceId: number, apiKeyType: string) => call<unknown>("POST", `/management/organizations/api-keys/workspaces/${seg(workspaceId)}`, { body: { apiKeyType } }),
+    users: (p: { offset?: number; limit?: number; role?: string; invitationStatus?: string[] } = {}) => read<Page>("POST", "/management/organizations/users", { body: users(p) }),
+    user: (userId: number) => read<Record<string, unknown>>("GET", `/management/organizations/users/${seg(userId)}`),
+    workspaceUsers: (workspaceId: number, p: { offset?: number; limit?: number; role?: string; invitationStatus?: string[] } = {}) =>
+      read<Page>("POST", `/management/organizations/users/workspaces/${seg(workspaceId)}`, { body: users(p) }),
+    /** Invitations come back as links (HeyReach sends no email). */
+    inviteAdmins: (inviterEmail: string, emails: string[]) => call<unknown>("POST", "/management/organizations/users/invite/admins", { body: { inviterEmail, emails } }),
+    inviteManagers: (inviterEmail: string, emails: string[], workspaceIds: number[]) =>
+      call<unknown>("POST", "/management/organizations/users/invite/managers", { body: { inviterEmail, emails, workspaceIds } }),
+    inviteMembers: (inviterEmail: string, emails: string[], workspaceIds: number[], permissions: Record<string, boolean>) =>
+      call<unknown>("POST", "/management/organizations/users/invite/members", { body: { inviterEmail, emails, workspaceIds, permissions } }),
+    linkedInAccounts: (p: { offset?: number; limit?: number; keyword?: string; workspaceIds?: number[] } = {}) =>
+      read<Page>("POST", "/management/organizations/linkedin-accounts", { body: { ...page(p.offset, p.limit), ...clean({ keyword: p.keyword, workspaceIds: p.workspaceIds }) } }),
+    deleteLinkedInAccount: (linkedInAccountId: number, forceDelete?: boolean) =>
+      call<unknown>("DELETE", `/management/organizations/linkedin-accounts/${seg(linkedInAccountId)}`, { body: forceDelete === undefined ? {} : { forceDelete } }),
+    moveLinkedInAccount: (linkedInAccountId: number, workspaceId: number) =>
+      call<unknown>("POST", "/management/organizations/linkedin-accounts/MoveToWorkspace", { body: { linkedInAccountId, workspaceId } }),
+  };
+}
+
+export type HeyReachOrgApi = ReturnType<typeof createHeyReachOrgApi>;
+
+export type Header = { name: string; value: string };
+export type BlockedLead = { profileUrl?: string; email?: string; linkedinId?: string; fullName?: string };
+
+/** Header names that usually carry a secret. Those are added in HeyReach by the person, never through chat. */
+export const SECRET_HEADER = /auth|token|key|secret|pass|cookie|signature|session|credential|bearer/i;
+
+/**
+ * Hides API keys in organisation API answers before anything reaches the AI: text under a key-like
+ * field name becomes "••••" plus its last 4 characters. `strict` (used for the API-key endpoints, whose
+ * exact answer shape isn't documented) also hides any long key-looking text under any field name.
+ */
+export function maskKeys(value: unknown, strict = false, depth = 0): unknown {
+  if (depth > 10) return "[hidden]";
+  const looksLikeKey = (s: string) => /^[A-Za-z0-9_\-+/=.]{20,}$/.test(s) && /\d/.test(s) && /[A-Za-z]/.test(s);
+  if (Array.isArray(value)) return value.map((v) => maskKeys(v, strict, depth + 1));
+  if (value && typeof value === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value)) {
+      const keyLike = /key|token|secret/i.test(k) && !/type|id$|ids$|name|word|count|created|date|time|status/i.test(k);
+      if (typeof v === "string" && (keyLike || (strict && looksLikeKey(v)))) out[k] = v.length > 8 ? `••••${v.slice(-4)}` : "[hidden]";
+      else out[k] = maskKeys(v, strict, depth + 1);
+    }
+    return out;
+  }
+  if (typeof value === "string" && (strict || depth === 0) && looksLikeKey(value)) return `••••${value.slice(-4)}`;
+  return value;
+}
 
 /** A lead as HeyReach takes it (AddLeadsToCampaignV2 and AddLeadsToListV2). */
 export type LeadIn = {
@@ -223,6 +381,8 @@ export type CampaignSettings = {
   excludeContactedFromOtherCampaigns?: boolean;
   excludeHasOtherAccConversations?: boolean;
   excludeContactedFromSenderInOtherCampaign?: boolean;
+  excludeFromLeadBlacklist?: boolean;
+  excludeFromCompanyBlacklist?: boolean;
 };
 export type CampaignCreate = CampaignSettings & { linkedInAccountIds: number[]; schedule?: unknown; sequence?: unknown };
 

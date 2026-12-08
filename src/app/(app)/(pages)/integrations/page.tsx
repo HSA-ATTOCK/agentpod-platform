@@ -14,7 +14,7 @@ import { googleClientFor, isGoogleConfigured, workspaceGoogleAppId } from "@/lib
 import { serverOrigin } from "@/lib/origin";
 import { cloudflareSummary } from "@/lib/integrations/cloudflare";
 import { hostingerSummary } from "@/lib/integrations/hostinger";
-import { heyreachSummary } from "@/lib/integrations/heyreach";
+import { heyreachOrgSummary, heyreachSummary } from "@/lib/integrations/heyreach";
 import { vercelSummary } from "@/lib/integrations/vercel";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -114,7 +114,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
           flash={{ connected: one(params.connected), account: one(params.account), error: one(params.error) }}
         />
         <NativeIntegrations services={native} canManage={canManage(ctx.workspace.role)} available={admin} />
-        <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+        <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} org={admin ? await heyreachOrgSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">
             <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />

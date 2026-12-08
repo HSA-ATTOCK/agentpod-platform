@@ -38,6 +38,8 @@ export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-to
 
 // ---- HeyReach (same secure-box pattern) ----
 export const connectHeyReach = (key: string) => call<{ accounts: string[]; total: number }>("POST", "/api/integrations/heyreach", { key });
-export const disconnectHeyReach = () => call<{ ok: true }>("DELETE", "/api/integrations/heyreach");
+/** The organisation (agency) key: a separate key that manages workspaces, users and senders across workspaces. */
+export const connectHeyReachOrg = (key: string) => call<{ workspaces: string[]; total: number }>("POST", "/api/integrations/heyreach", { key, org: true });
+export const disconnectHeyReach = (org = false) => call<{ ok: true }>("DELETE", `/api/integrations/heyreach${org ? "?org=1" : ""}`);
 /** HeyReach itself; the key is under Settings → Integrations → Public API (the exact page address isn't documented). */
 export const HEYREACH_APP_URL = "https://app.heyreach.io";
