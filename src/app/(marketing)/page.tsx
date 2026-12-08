@@ -9,8 +9,9 @@ import { landingSettings, publicPlans } from "@/lib/marketing/public-data";
 import { videoEmbed } from "@/lib/marketing/video";
 
 /**
- * The public home page. The demo video, the plans and whether sign-ups go through the waitlist
- * come from Admin (Settings and Plans); they're cached and refreshed as soon as an admin saves.
+ * The public home page. The plans, whether sign-ups go through the waitlist and the admin's own demo
+ * video come from Admin (Settings and Plans); they're cached and refreshed as soon as an admin saves.
+ * Without an admin video the home page plays the one that ships with the site.
  */
 export default async function HomePage() {
   const [settings, fromDb] = await Promise.all([landingSettings(), publicPlans()]);
@@ -19,8 +20,8 @@ export default async function HomePage() {
   const waitlist = settings.requireApproval;
   return (
     <>
-      <Hero waitlist={waitlist} hasDemo={Boolean(video)} />
-      {video && <DemoVideo video={video} />}
+      <Hero waitlist={waitlist} hasDemo />
+      <DemoVideo video={video} />
       <ExamplesSection />
       <Features />
       <UseCases />

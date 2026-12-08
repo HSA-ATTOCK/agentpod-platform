@@ -90,10 +90,14 @@ body {
   color: var(--accent-foreground);
 }
 
-/* Visible keyboard focus everywhere */
-:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
+/* Visible keyboard focus everywhere. In the base layer so an element's own focus style (a border,
+   a ring, or outline-none on a box whose frame shows focus) wins: unlayered CSS would beat every
+   Tailwind class and draw a second, square outline inside rounded boxes such as the message box. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

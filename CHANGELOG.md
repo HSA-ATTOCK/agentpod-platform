@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-13
+- **Demo videos on the website.** The home page now plays a built-in demo (1 min 19 s) instead of hiding the section until an admin sets a video. It shows:
+  - a café owner asking for a website and Baba's specialists building and checking it;
+  - the approval before it goes live, the deploy step by step, and what each specialist cost;
+  - the finished website, its page in **Websites**, a weekly sales report, and workflows on a schedule.
+- **Each example page has its own clip** ("Watch Baba make it", 22 to 35 s): the café website, the weekly sales report, the supplier replies (with the approval before sending) and the week of social posts.
+- The videos have no sound: captions are on screen, and each has a written "What happens in this video" underneath. Only the still image loads until someone presses play.
+- They were recorded from Baba's real screens with sample data for the made-up Larkspur Café & Bakery. **The chats in them are scripted, not real Claude runs**, and the page says it's sample data. An admin video set in **Admin → Settings → Home page demo video** still replaces the home page one; clear that box to go back to the built-in demo.
+- **Fix: a hard green box around the message box** (and some other boxes) when you clicked in it. A site-wide focus outline was overriding the places that draw their own; now the message box just turns its border green, and the Websites cards outline the whole card when you tab to them.
+
 ## 2026-12-12
 - **Fix: three database files failed in Supabase** with `function public.is_workspace_member(uuid) does not exist` (`20261210090000_chat_model_picks.sql`, `20261210100000_trusted_actions.sql`, `20261211090000_websites_and_waitlist.sql`). The function moved to the `private` schema long ago and these files used its old name. Fixed. The files are safe to run again even if a failed run got part of the way, so just run the fixed files. All 40 database files were then run in order on a local Postgres with stand-ins for Supabase's own parts, and the newest seven a second time; the new tables' access rules and the waitlist's automatic approval were checked there. A new unit test stops a file from using the old names again.
 

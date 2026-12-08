@@ -203,7 +203,7 @@ export function Composer({
         }}
         onDrop={handleDrop}
         className={cn(
-          "rounded-card border border-border bg-surface-raised shadow-lg transition-colors focus-within:border-border-strong",
+          "rounded-card border border-border bg-surface-raised shadow-lg transition-colors focus-within:border-accent/70",
           dragging && "border-accent bg-accent/5",
           size === "large" ? "p-4" : "p-2.5",
         )}

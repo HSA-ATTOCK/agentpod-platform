@@ -10,7 +10,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 
 **Getting-started checklist.** A new chat shows a short checklist: tell Baba about your business, connect email and calendar, add a document, give a first task, turn on the daily briefing and invite a teammate. Steps tick off by themselves. Hide it with the ✕; it disappears when everything is done.
 
-**Examples.** A new chat also links to finished example projects (a café website, a weekly sales report, supplier email replies, a week of social posts). Opening one costs nothing; **Try it in Baba** fills in a similar request for your business for you to change and send.
+**Examples.** A new chat also links to finished example projects (a café website, a weekly sales report, supplier email replies, a week of social posts). Opening one costs nothing, and each has a short video of Baba making it; **Try it in Baba** fills in a similar request for your business for you to change and send.
 
 **Task ideas.** Under the message box are one-click ideas. They match what your workspace has connected (for example "Catch up on email" once Gmail or Outlook is connected). Clicking one sends it straight to Baba, which asks for any details it needs.
 

@@ -4,16 +4,21 @@ import { ExampleCard } from "@/components/examples/example-card";
 import { ButtonLink } from "@/components/ui/button";
 import { routes } from "@/config/routes";
 import { EXAMPLES } from "@/lib/examples/examples";
+import { BUILT_IN_DEMO } from "@/lib/marketing/demo-videos";
 import type { PublicPlan } from "@/lib/marketing/public-data";
 import type { VideoEmbed } from "@/lib/marketing/video";
+import { DemoPlayer } from "./demo-player";
 import { PlanCards } from "./plan-cards";
 import { SectionHeading } from "./section-heading";
 import { WaitlistForm } from "./waitlist-form";
 
 const PROVIDER_NAMES = { youtube: "YouTube", vimeo: "Vimeo", loom: "Loom" } as const;
 
-/** The short demo video (Admin → Settings → Home page). Only shown once a video is set. */
-export function DemoVideo({ video }: { video: VideoEmbed }) {
+/**
+ * The demo video: the admin's own (Admin → Settings → Home page) when one is set, otherwise the
+ * one that ships with the site (public/videos, see lib/marketing/demo-videos).
+ */
+export function DemoVideo({ video }: { video: VideoEmbed | null }) {
   return (
     <section id="demo" aria-labelledby="demo-title" className="scroll-mt-16 border-t border-border py-20">
       <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
@@ -24,24 +29,28 @@ export function DemoVideo({ video }: { video: VideoEmbed }) {
           </h2>
           <p className="mt-4 text-base text-muted">A short walk-through: one request, the specialists Baba brings in, and the finished result.</p>
         </div>
-        <div className="overflow-hidden rounded-card border border-border-strong bg-black shadow-xl shadow-black/20">
-          {video.kind === "iframe" ? (
-            <iframe
-              src={video.src}
-              title={`Baba demo video (${PROVIDER_NAMES[video.provider]})`}
-              className="aspect-video w-full"
-              loading="lazy"
-              allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-              allowFullScreen
-              referrerPolicy="strict-origin-when-cross-origin"
-              sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-            />
-          ) : (
-            <video src={video.src} controls preload="metadata" playsInline className="aspect-video w-full">
-              Your browser can&apos;t play this video. <a href={video.src}>Download it</a> instead.
-            </video>
-          )}
-        </div>
+        {!video ? (
+          <DemoPlayer video={BUILT_IN_DEMO} title="Baba demo video" />
+        ) : (
+          <div className="overflow-hidden rounded-card border border-border-strong bg-black shadow-xl shadow-black/20">
+            {video.kind === "iframe" ? (
+              <iframe
+                src={video.src}
+                title={`Baba demo video (${PROVIDER_NAMES[video.provider]})`}
+                className="aspect-video w-full"
+                loading="lazy"
+                allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                allowFullScreen
+                referrerPolicy="strict-origin-when-cross-origin"
+                sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
+              />
+            ) : (
+              <video src={video.src} controls preload="metadata" playsInline className="aspect-video w-full">
+                Your browser can&apos;t play this video. <a href={video.src}>Download it</a> instead.
+              </video>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

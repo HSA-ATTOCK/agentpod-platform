@@ -3,10 +3,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ExampleCard } from "@/components/examples/example-card";
+import { DemoPlayer } from "@/components/marketing/demo-player";
 import { ButtonLink } from "@/components/ui/button";
 import { routes } from "@/config/routes";
 import { SOCIAL_POSTS, SUPPLIER_REPLIES, exampleFacts } from "@/lib/examples/example-content";
 import { EXAMPLES, EXAMPLES_DISCLAIMER, exampleBySlug, tryHref, type Example } from "@/lib/examples/examples";
+import { EXAMPLE_VIDEOS } from "@/lib/marketing/demo-videos";
 import { landingSettings } from "@/lib/marketing/public-data";
 import { cn } from "@/lib/utils";
 
@@ -132,6 +134,12 @@ export default async function ExamplePage({ params }: PageProps<"/examples/[slug
               ))}
             </dl>
           )}
+          <section aria-labelledby="watch-title">
+            <h2 id="watch-title" className="mb-3 text-lg font-semibold text-foreground">
+              Watch Baba make it
+            </h2>
+            <DemoPlayer video={EXAMPLE_VIDEOS[example.slug]} title={`Watch Baba make it: ${example.title}`} className="shadow-lg shadow-black/10" />
+          </section>
           <Preview example={example} />
           {example.slug === "social-posts" && <SocialPosts />}
           {example.slug === "supplier-replies" && <SupplierReplies />}

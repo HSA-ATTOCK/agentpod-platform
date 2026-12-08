@@ -48,7 +48,7 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
           const messages = newMessages[w.id] ?? 0;
           return (
             <li key={`${w.kind}-${w.id}`}>
-              <Card className="relative flex h-full flex-col gap-3 p-4 transition-colors hover:border-border-strong">
+              <Card className="relative flex h-full flex-col gap-3 p-4 transition-colors hover:border-border-strong has-[h2_a:focus-visible]:outline-2 has-[h2_a:focus-visible]:outline-offset-2 has-[h2_a:focus-visible]:outline-ring">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="break-words text-base font-semibold text-foreground">

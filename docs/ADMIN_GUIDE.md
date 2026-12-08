@@ -23,7 +23,7 @@ Run it on the server (it needs `SUPABASE_SECRET_KEY`), after signing up with tha
 | **Usage & costs** | Spend by user, workspace and agent. |
 | **Audit log** | Every important action (append-only). Filter by action prefix, e.g. `account.`, `tool.`, `billing.`. |
 | **System health** | Database, Claude, email, encryption key, Google, scheduler, public access, recent failed tasks. |
-| **Settings** | Approval on/off (while it's on, the public pages send people to the waitlist instead of sign-up), the **home page demo video**, maintenance mode (only admins can use the app), announcement banner, default limits, and **Other AI models**: allow OpenAI/Gemini (or Claude via the Messages API) models for custom agents with their prices per million tokens and an optional fallback. Prices drive spending limits, so keep them current. |
+| **Settings** | Approval on/off (while it's on, the public pages send people to the waitlist instead of sign-up), the **home page demo video** (empty = the built-in demo, recorded with sample data), maintenance mode (only admins can use the app), announcement banner, default limits, and **Other AI models**: allow OpenAI/Gemini (or Claude via the Messages API) models for custom agents with their prices per million tokens and an optional fallback. Prices drive spending limits, so keep them current. |
 
 ## How limits work
 

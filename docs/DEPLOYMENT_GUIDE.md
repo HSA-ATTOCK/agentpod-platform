@@ -241,7 +241,7 @@ Notes:
    - `waitlist_entries`: the home page waitlist (no client access at all; only the server reads and writes it);
    - `platform_settings.demo_video_url`;
    - a new version of `private.approve_invited`, so an email invited from the waitlist is approved as soon as it's confirmed.
-2. Deploy. Then, in **Admin → Settings**, set the **Home page demo video** if you have one, and check **Admin → Plans**: the public, active plans are what the home and pricing pages show.
+2. Deploy. Then, in **Admin → Settings**, set the **Home page demo video** if you have your own (without one, the home page plays the built-in demo from `public/videos`), and check **Admin → Plans**: the public, active plans are what the home and pricing pages show.
 
 Notes:
 - The public pages (home, pricing, examples) are built ahead of time. The plans and settings they show are cached for a minute and refreshed as soon as an admin saves.

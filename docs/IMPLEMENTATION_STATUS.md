@@ -122,9 +122,10 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Live Vercel deploy card (phase, timer, build log, link, failure) | PARTIAL: unit-tested and checked on laptop and phone with pretend progress; not yet seen with a real Vercel deploy |
 | Websites in one place: list, a page per website/app (preview, live links, domains and DNS, last deploy, files, Redeploy, Roll back / Make live), deploy history | PARTIAL: unit-tested and checked on laptop and phone against a pretend Vercel (rollback and "rebuild what's live" end to end); redeploying a website's newest version or a zip, and everything on real Vercel, not yet tried. Needs `20261211090000_websites_and_waitlist.sql` |
 | Public home page: demo video, plans from Admin → Plans, waitlist | VERIFIED against a test server (sign-up with a plan picked, bad email, success, video saved in Admin and shown); the waitlist emails not yet sent for real |
+| Built-in demo videos (home page and each example page, `public/videos`) | VERIFIED: played in Chromium on a laptop and a phone size, range requests answered; recorded with sample data and scripted chats, not real Claude runs. Not yet checked in Safari |
 | Waitlist in Admin → Registrations (Invite, Decline, approved on email confirmation) | PARTIAL: Invite and the "send this link yourself" fallback checked against a test server; the automatic approval on confirmation is in the migration and not yet run on a real database |
 | Example projects (/examples, home page, new-chat screen, Try it in Baba) | VERIFIED: pages checked on laptop and phone, files load under their strict policy with no errors, figures re-added from the data by a unit test |
-| Unit tests (`npm test`: 220 tests); load test (`npm run test:load`) | VERIFIED |
+| Unit tests (`npm test`: 232 tests); load test (`npm run test:load`) | VERIFIED |
 | Internal security review (3 reviewers, 38 findings) | VERIFIED: all fixed except the optional separate preview domain; see `docs/SECURITY_GUIDELINES.md` |
 | Backup/restore runbook | IMPLEMENTED (`docs/BACKUP_AND_RECOVERY.md`); restores not rehearsed |
 | Independent security assessment / SOC 2 | NOT_STARTED (needs an outside auditor) |

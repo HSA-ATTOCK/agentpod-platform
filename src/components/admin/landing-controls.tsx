@@ -125,7 +125,7 @@ export function DemoVideoForm({ initial, available }: { initial: string; availab
         <h2 className="text-sm font-medium text-foreground">Home page demo video</h2>
         <p className="mt-0.5 text-xs text-muted">
           A short video shown on the public home page, with a &quot;Watch the demo&quot; button at the top. Paste a YouTube, Vimeo or Loom link, or an https
-          link to an .mp4 or .webm file. Leave it empty to hide the section.
+          link to an .mp4 or .webm file. Leave it empty to show the built-in demo (recorded in Baba with sample data for a made-up café).
         </p>
       </div>
       {!available && (
