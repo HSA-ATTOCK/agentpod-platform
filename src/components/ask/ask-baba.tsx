@@ -126,6 +126,34 @@ function saveModelChoice(choice: ChatModelChoice | null) {
   }
 }
 
+// Models picked for chats that have started, by chat, until their next message switches them
+// (so a refresh doesn't lose a pick): { [conversationId]: choice, null for Baba's usual setting }
+const NEXT_MODELS_KEY = "baba.chat-next-models";
+function readNextModels(): Record<string, ChatModelChoice | null> {
+  try {
+    const raw = JSON.parse(window.localStorage.getItem(NEXT_MODELS_KEY) ?? "{}") as Record<string, unknown>;
+    const out: Record<string, ChatModelChoice | null> = {};
+    for (const [id, value] of Object.entries(raw ?? {})) {
+      if (!/^[\w-]{1,80}$/.test(id)) continue;
+      const choice = parseChatModel(value);
+      if (choice || value === null) out[id] = choice;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+function saveNextModels(picks: Record<string, ChatModelChoice | null>) {
+  try {
+    // The latest 50 chats are plenty
+    const entries = Object.entries(picks).slice(-50);
+    if (entries.length) window.localStorage.setItem(NEXT_MODELS_KEY, JSON.stringify(Object.fromEntries(entries)));
+    else window.localStorage.removeItem(NEXT_MODELS_KEY);
+  } catch {
+    // Private window or storage turned off: the pick lasts until the page is closed
+  }
+}
+
 /**
  * The Ask Baba screen. Holds the conversations and the chat state on the client.
  * Messages go to our /api/baba routes, which talk to Claude Managed Agents.
@@ -155,12 +183,25 @@ export function AskBaba({
   const [nextModel, setNextModel] = useState<Record<string, ChatModelChoice | null>>({});
   // Read after the first render, so the server's page and the browser's first render match
   useEffect(() => {
-    const timer = setTimeout(() => setModelChoice(readModelChoice()), 0);
+    const timer = setTimeout(() => {
+      setModelChoice(readModelChoice());
+      setNextModel(readNextModels());
+    }, 0);
     return () => clearTimeout(timer);
   }, []);
   function changeModel(choice: ChatModelChoice | null) {
     setModelChoice(choice);
     saveModelChoice(choice);
+  }
+  /** Changes a pending pick for a chat that has started (undefined: none), remembered in this browser. */
+  function setChatPick(chatId: string, choice: ChatModelChoice | null | undefined) {
+    setNextModel((prev) => {
+      const next = { ...prev };
+      delete next[chatId];
+      if (choice !== undefined) next[chatId] = choice;
+      saveNextModels(next);
+      return next;
+    });
   }
   // Only the first message after "Run now" belongs to the workflow
   const [pendingWorkflow, setPendingWorkflow] = useState(workflowId);
@@ -787,14 +828,7 @@ export function AskBaba({
     }
 
     setDraft("");
-    if (switchTo !== undefined && active) {
-      const chatId = active.id;
-      setNextModel((prev) => {
-        const next = { ...prev };
-        delete next[chatId];
-        return next;
-      });
-    }
+    if (switchTo !== undefined && active) setChatPick(active.id, undefined);
 
     if (!conversationId) {
       const id = crypto.randomUUID();
@@ -827,9 +861,38 @@ export function AskBaba({
       const id = conversationId;
       const workflow = pendingWorkflow;
       setPendingWorkflow(undefined);
-      void runBaba(id, active?.sessionId, (options) =>
-        streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files, model, ...(switchTo !== undefined ? { switchModel: true } : {}) }, options),
-      );
+      const oldSessionId = active?.sessionId;
+      void runBaba(id, oldSessionId, async (options) => {
+        const request = { conversationId: id, text, workflowId: workflow, attachments: files, model, ...(switchTo !== undefined ? { switchModel: true } : {}) };
+        if (switchTo === undefined) return streamBaba(request, options);
+        // Switching model: the server answers with the chat's new session once it has switched
+        let switched = false;
+        try {
+          await streamBaba(request, {
+            ...options,
+            onEvent: (event) => {
+              if (event.type === "session" && event.sessionId !== oldSessionId) switched = true;
+              options.onEvent(event);
+            },
+          });
+        } catch (error) {
+          // The server refused before switching (e.g. Baba still working): the chat keeps its model,
+          // and the pick waits for the next message
+          if (!switched && !isConnectionError(error)) {
+            updateConversation(id, (c) => ({
+              ...c,
+              items: c.items.map((i) => {
+                if (i.id !== userItem.id || i.type !== "user") return i;
+                const rest = { ...i };
+                delete rest.model;
+                return rest;
+              }),
+            }));
+            setChatPick(id, switchTo);
+          }
+          throw error;
+        }
+      });
     }
   }
 
@@ -1127,7 +1190,13 @@ export function AskBaba({
               onChange={changeModel}
               defaultLabel={defaultModel}
               started={chatStarted}
-              onChangeStarted={(choice) => active && setNextModel((prev) => ({ ...prev, [active.id]: choice }))}
+              onChangeStarted={(choice) => {
+                if (!active) return;
+                // Picking the model the chat already runs on just cancels a pending change
+                setChatPick(active.id, sameChoice(choice, chatModel) ? undefined : choice);
+                // Your pick is also your model for new chats, until you change it again
+                changeModel(choice);
+              }}
             />
           }
         />

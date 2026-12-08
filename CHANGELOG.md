@@ -1,6 +1,11 @@
 # Changelog
 
 ## 2026-12-09
+- **The model you pick stays picked after a refresh.** A model picked in a chat that had already started was only kept until the page reloaded, so a refresh showed the default again. Now:
+  - The pick is remembered in this browser per chat until your next message switches the chat to it (the button keeps showing "old → new").
+  - Your pick is also your model for new chats, until you change it again.
+  - Picking the model the chat already runs on cancels a pending change.
+  - If the switch is refused (e.g. Baba is still working), the chat keeps showing its real model and your pick waits for the next message, instead of the chat claiming the new model.
 - **Approving a Vercel deploy no longer asks for approval a second time.** After you pressed Approve, the deploy ran for a few minutes and the server, following the chat meanwhile, didn't see its answer yet: it showed the approval card again ("This was already decided" when pressed), set the task back to "Waiting for your approval" and stopped following, so the chat looked stuck while Baba carried on. Now:
   - A step that was already approved is never asked for again: the server waits for it to finish, then follows Baba as it carries on.
   - If a server restart cuts an approved step off, Baba is told after 14 minutes (so it checks where the deploy got to) instead of waiting for ever. A deploy that fails with an unexpected error tells Baba too.
