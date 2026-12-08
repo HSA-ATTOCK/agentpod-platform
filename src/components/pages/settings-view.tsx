@@ -364,7 +364,11 @@ export function SettingsView({
     setBusy("delete");
     setDeleteError(null);
     // On the server, so a paid plan is cancelled with Stripe before the workspace goes
-    const response = await fetch(`/api/workspaces/${settings.id}`, { method: "DELETE" }).catch(() => null);
+    const response = await fetch(`/api/workspaces/${settings.id}`, {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirm: confirmName }),
+    }).catch(() => null);
     setBusy(null);
     if (!response?.ok) {
       const body = (await response?.json().catch(() => ({}))) as { error?: string } | undefined;
@@ -480,6 +484,29 @@ export function SettingsView({
               </form>
             </Section>
           )}
+          {tab === "workspace" &&
+            (isOwner ? (
+              <Card className="border-danger/30 bg-danger/5 p-5 sm:p-6">
+                <h2 className="text-sm font-semibold text-danger">Delete workspace</h2>
+                <p className="mt-1 text-sm text-muted">
+                  Permanently deletes {settings.name} for every member: its chats, tasks, files, memory, workflows, connected
+                  apps and websites (they go offline). Its paid plan is cancelled. This can&apos;t be undone.
+                </p>
+                <Button
+                  variant="secondary"
+                  className="mt-4 border-danger text-danger hover:bg-danger/10"
+                  onClick={() => {
+                    setConfirmName("");
+                    setDeleteError(null);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  Delete workspace
+                </Button>
+              </Card>
+            ) : (
+              <p className="text-xs text-subtle">Only the workspace&apos;s owner can delete it.</p>
+            ))}
 
           {tab === "team" && (
             <Section title="Team" description="Who can use this workspace, and what they can do.">
@@ -820,28 +847,6 @@ export function SettingsView({
                   Sign out of all other devices
                 </Button>
               </Section>
-              {isOwner ? (
-                <Card className="border-danger/30 bg-danger/5 p-5 sm:p-6">
-                  <h2 className="text-sm font-semibold text-danger">Delete workspace</h2>
-                  <p className="mt-1 text-sm text-muted">
-                    Permanently deletes {settings.name} with all its conversations, files, workflows and activity, for every
-                    member. This can&apos;t be undone.
-                  </p>
-                  <Button
-                    variant="secondary"
-                    className="mt-4 border-danger text-danger hover:bg-danger/10"
-                    onClick={() => {
-                      setConfirmName("");
-                      setDeleteError(null);
-                      setDeleteOpen(true);
-                    }}
-                  >
-                    Delete workspace
-                  </Button>
-                </Card>
-              ) : (
-                <p className="text-xs text-subtle">Only the owner can delete this workspace.</p>
-              )}
             </>
           )}
 
@@ -907,13 +912,20 @@ export function SettingsView({
       <Sheet open={deleteOpen} onClose={() => setDeleteOpen(false)} side="center" title="Delete workspace">
         <div className="space-y-4 p-4">
           <p className="text-sm text-muted">
-            This permanently deletes <strong className="text-foreground">{settings.name}</strong>. Type the workspace name to confirm.
+            This permanently deletes <strong className="text-foreground">{settings.name}</strong> and everything in it, for every member.
           </p>
+          <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
+            <li>Chats, tasks, files, memory, workflows and connected apps are deleted.</li>
+            <li>Its websites go offline.</li>
+            <li>Its paid plan, if it has one, is cancelled.</li>
+            <li>The other members are told by email and in the app. Their Baba accounts stay.</li>
+          </ul>
+          <p className="text-sm font-medium text-danger">This can&apos;t be undone. Type the workspace&apos;s name to confirm.</p>
           {deleteError && <Alert variant="error">{deleteError}</Alert>}
           <Input id="delete-confirm" label="Workspace name" value={confirmName} onChange={(e) => setConfirmName(e.target.value)} placeholder={settings.name} />
           <div className="flex justify-end gap-2 border-t border-border pt-4">
             <Button variant="secondary" onClick={() => setDeleteOpen(false)}>Cancel</Button>
-            <Button variant="danger" disabled={confirmName.trim() !== settings.name} loading={busy === "delete"} loadingText="Deleting…" onClick={deleteWorkspace}>
+            <Button variant="danger" disabled={confirmName.trim() !== settings.name.trim()} loading={busy === "delete"} loadingText="Deleting…" onClick={deleteWorkspace}>
               Delete workspace
             </Button>
           </div>

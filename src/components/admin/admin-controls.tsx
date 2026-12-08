@@ -214,6 +214,76 @@ export function WorkspaceRequestActions({ requestId, name, email }: { requestId:
 }
 
 // ---------------------------------------------------------------------------
+// Delete a workspace
+// ---------------------------------------------------------------------------
+
+type WorkspaceDeleteProps = { workspaceId: string; name: string; members: number };
+
+/** Admin → Workspaces → Delete: asks for the workspace's exact name (and an optional reason for its members). */
+export function WorkspaceDeleteButton({ workspaceId, name, members }: WorkspaceDeleteProps) {
+  const { run, busy, error, toast } = useAdminAction();
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState("");
+  const [reason, setReason] = useState("");
+  const matches = confirm.trim() === name.trim();
+  const close = () => {
+    setOpen(false);
+    setConfirm("");
+    setReason("");
+  };
+
+  return (
+    <>
+      {toast}
+      <Button size="sm" variant="ghost" className="text-danger hover:text-danger" onClick={() => setOpen(true)}>
+        Delete
+      </Button>
+      <Sheet open={open} onClose={close} side="center" title={`Delete “${name}”`}>
+        <form
+          className="space-y-4 p-4"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!matches) return;
+            if (await run("delete", { action: "workspace.delete", workspaceId, confirm, reason }, `${name} was deleted.`)) close();
+          }}
+        >
+          {error && <Alert variant="error">{error}</Alert>}
+          <Alert variant="warning">
+            This permanently deletes the workspace and everything in it: chats, tasks, files, memory, workflows, connected
+            apps and websites (they go offline). Its paid plan, if it has one, is cancelled in Stripe straight away. This
+            can&apos;t be undone.
+          </Alert>
+          <p className="text-sm text-muted">
+            {members === 1 ? "Its 1 member is" : `Its ${members} members are`} told by email and in the app. People keep their
+            Baba accounts and any other workspaces.
+          </p>
+          <label className="block space-y-1.5" htmlFor={`delete-reason-${workspaceId}`}>
+            <span className="text-sm font-medium text-foreground">Reason (optional — sent to the members)</span>
+            <textarea id={`delete-reason-${workspaceId}`} rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} className={inputClasses} />
+          </label>
+          <Input
+            id={`delete-confirm-${workspaceId}`}
+            label={`Type the workspace's name to confirm: ${name}`}
+            value={confirm}
+            onChange={(e) => setConfirm(e.target.value)}
+            autoComplete="off"
+            spellCheck={false}
+          />
+          <div className="flex justify-end gap-2 border-t border-border pt-4">
+            <Button variant="secondary" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="danger" disabled={!matches} loading={busy === "delete"} loadingText="Deleting…">
+              Delete workspace
+            </Button>
+          </div>
+        </form>
+      </Sheet>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Workspace limits
 // ---------------------------------------------------------------------------
 

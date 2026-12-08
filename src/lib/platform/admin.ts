@@ -8,6 +8,7 @@ import { accountDecisionEmail, adminPasswordResetEmail } from "@/lib/email/templ
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { cancelSubscriptionsFor } from "@/lib/billing/stripe";
+import { deleteWorkspaceCompletely } from "./workspace-delete";
 import type { ExternalModel } from "@/lib/ai/gateway";
 import type { Json, TablesUpdate } from "@/types/database";
 import { audit, notifyInApp, type AccountStatus } from "./account";
@@ -112,6 +113,15 @@ export async function sendPasswordReset(ctx: AdminContext, userId: string) {
     throw new AdminError("Couldn't send the email. Please try again.");
   }
   await audit({ ...actor(ctx), action: "account.password_reset_sent", targetType: "user", targetId: userId });
+}
+
+/** The platform admin deletes a whole workspace (Admin → Workspaces → Delete). See lib/platform/workspace-delete. */
+export async function deleteWorkspaceAsAdmin(ctx: AdminContext, workspaceId: string, confirmName: string, reason: string | null) {
+  try {
+    return await deleteWorkspaceCompletely({ workspaceId, confirmName, reason, actor: { id: ctx.user.id, email: ctx.user.email }, by: "admin" });
+  } catch (error) {
+    throw new AdminError(error instanceof Error ? error.message : "Couldn't delete the workspace.");
+  }
 }
 
 export async function deleteAccount(ctx: AdminContext, userId: string) {

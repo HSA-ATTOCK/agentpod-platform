@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-09
+- **Deleting a workspace.**
+  - **Platform admins:** Admin → Workspaces → **Delete** on any workspace. Type its name to confirm and, if you like, give a reason; the members see the reason.
+  - **Owners:** Settings → **Workspace** → **Delete workspace** at the bottom (moved here from the Security tab so it's easier to find). Only the workspace's owner sees it.
+  - Either way, in this order: the paid plan is cancelled with Stripe (if Stripe can't be reached, nothing is deleted); the workspace's websites go offline and their files are removed; the workspace and everything in it is deleted; the other members are told in the app and by email. Their Baba accounts and other workspaces stay. Each delete is kept in the audit log.
 - **Agents: fixes from a full review.** **Run `npm run baba:setup` and start a new chat** for these to take effect.
   - A website published again from a **new** chat updates the existing site instead of creating a second copy.
   - Forms on sites put on Vercel (or their own domain there) send visitors back to that address after sending, instead of to the preview.

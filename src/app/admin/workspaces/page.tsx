@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { WorkspaceLimitsButton } from "@/components/admin/admin-controls";
+import { WorkspaceDeleteButton, WorkspaceLimitsButton } from "@/components/admin/admin-controls";
 import { AdminPage } from "@/components/admin/admin-page";
 import { AdminTable, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
@@ -53,13 +53,16 @@ async function Content() {
               {w.workflows} workflows
             </Td>
             <Td>
-              <WorkspaceLimitsButton
-                workspaceId={w.id}
-                workspaceName={w.name}
-                plans={plans.map((p) => ({ id: p.id, name: p.name }))}
-                agents={specialists}
-                limits={w.limits}
-              />
+              <div className="flex flex-col items-start gap-1.5">
+                <WorkspaceLimitsButton
+                  workspaceId={w.id}
+                  workspaceName={w.name}
+                  plans={plans.map((p) => ({ id: p.id, name: p.name }))}
+                  agents={specialists}
+                  limits={w.limits}
+                />
+                <WorkspaceDeleteButton workspaceId={w.id} name={w.name} members={w.members} />
+              </div>
             </Td>
           </tr>
         );

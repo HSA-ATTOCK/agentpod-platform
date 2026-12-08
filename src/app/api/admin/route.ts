@@ -3,6 +3,7 @@ import {
   adminGate,
   applyAgentRoster,
   deleteAccount,
+  deleteWorkspaceAsAdmin,
   savePlan,
   saveSettings,
   sendPasswordReset,
@@ -105,6 +106,9 @@ export async function POST(request: Request) {
           allowedAgents: list(body, "allowedAgents", /^[a-z0-9_]{2,40}$/),
           note: text(body, "note", 500) || null,
         });
+        break;
+      case "workspace.delete":
+        await deleteWorkspaceAsAdmin(ctx, id(body, "workspaceId"), text(body, "confirm", 200, true), text(body, "reason", 500) || null);
         break;
       case "workspace.request": {
         const approve = body.decision === "approve";

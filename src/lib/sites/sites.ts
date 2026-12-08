@@ -263,17 +263,23 @@ export async function setSiteStatus(ctx: AppContext, siteId: string, status: "pr
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: status === "disabled" ? "site.disabled" : "site.enabled", targetType: "site", targetId: siteId });
 }
 
+/** Takes a site's preview offline and removes its stored files (every version). The records stay. */
+export async function removeSiteFiles(site: { id: string; slug: string }) {
+  const db = getSupabaseAdmin();
+  if (isAwsPreviewConfigured()) await removeAwsPreview(site.slug);
+  const { data: versions } = await db.from("site_versions").select("version, files").eq("site_id", site.id);
+  for (const v of versions ?? []) {
+    const paths = ((v.files as string[]) ?? []).map((p) => `${site.id}/v${v.version}/${p}`);
+    for (let i = 0; i < paths.length; i += 100) await db.storage.from(BUCKET).remove(paths.slice(i, i + 100));
+  }
+}
+
 export async function deleteSite(ctx: AppContext, siteId: string) {
   const db = getSupabaseAdmin();
   const { data: site } = await db.from("sites").select("id, slug").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("Site not found.");
-  if (isAwsPreviewConfigured()) await removeAwsPreview(site.slug);
   // Remove the stored files (all versions), then the records
-  const { data: versions } = await db.from("site_versions").select("version, files").eq("site_id", siteId);
-  for (const v of versions ?? []) {
-    const paths = ((v.files as string[]) ?? []).map((p) => `${siteId}/v${v.version}/${p}`);
-    for (let i = 0; i < paths.length; i += 100) await db.storage.from(BUCKET).remove(paths.slice(i, i + 100));
-  }
+  await removeSiteFiles(site);
   await db.from("sites").delete().eq("id", siteId);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "site.deleted", targetType: "site", targetId: siteId });
 }
