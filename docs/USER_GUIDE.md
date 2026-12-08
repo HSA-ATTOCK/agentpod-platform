@@ -3,7 +3,7 @@
 ## Getting started
 
 1. Sign up and confirm your email. Your account is reviewed by our team; you'll get an email when it's approved.
-2. Open **Ask Baba** and describe what you need in plain words. Attach files if useful.
+2. Open **Ask Baba** and describe what you need in plain words. Attach files if useful: click the paperclip, drag files onto the message box, or paste a screenshot you just took with **Ctrl+V** (**⌘V** on a Mac).
 3. Baba plans bigger jobs first and asks you to confirm. It shows its progress, and asks your OK before anything that sends, publishes or changes something.
 
 You can switch chats or pages while Baba works; tasks keep running.

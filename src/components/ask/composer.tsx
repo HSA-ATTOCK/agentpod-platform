@@ -1,8 +1,9 @@
 "use client";
 
 import { ArrowUp, CircleAlert, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from "react";
 import { uploadForBaba } from "@/lib/baba/client";
+import { clipboardFiles } from "@/lib/chat/paste";
 import { cn } from "@/lib/utils";
 import type { ChatAttachment } from "@/types/chat";
 import { VoiceInput } from "./voice-input";
@@ -33,6 +34,10 @@ type ComposerProps = {
 // Most files Baba can take in one message
 const MAX_FILES = 5;
 
+/** Typing somewhere else (another box on the page): a paste there isn't for Baba. */
+const isEditable = (target: EventTarget | null) =>
+  target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
+
 /** The message box: grows with text, attaches files, sends with Enter. */
 export function Composer({
   value,
@@ -45,6 +50,10 @@ export function Composer({
   addFilesRef,
 }: ComposerProps) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  // Small pictures of attached images (kept here only: they never leave the browser)
+  const [previews, setPreviews] = useState<Record<string, string>>({});
+  const [dragging, setDragging] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const fallbackRef = useRef<HTMLTextAreaElement | null>(null);
   const inputRef = textareaRef ?? fallbackRef;
@@ -65,6 +74,58 @@ export function Composer({
     if (!canSend || working) return;
     onSend(value.trim(), ready);
     setAttachments([]);
+    clearPreviews();
+  }
+
+  function clearPreviews(ids?: string[]) {
+    setPreviews((prev) => {
+      const next = { ...prev };
+      for (const id of ids ?? Object.keys(prev)) {
+        if (next[id]) URL.revokeObjectURL(next[id]);
+        delete next[id];
+      }
+      return next;
+    });
+  }
+
+  function removeAttachment(id: string) {
+    setAttachments((prev) => prev.filter((f) => f.id !== id));
+    clearPreviews([id]);
+  }
+
+  // Free the pictures when the message box goes away
+  const previewsRef = useRef(previews);
+  previewsRef.current = previews;
+  useEffect(() => () => Object.values(previewsRef.current).forEach((url) => URL.revokeObjectURL(url)), []);
+
+  function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    const files = clipboardFiles(event.clipboardData);
+    if (files.length === 0) return; // ordinary text: pasted as usual
+    event.preventDefault();
+    handleFiles(files);
+  }
+
+  // A screenshot pasted while nothing is being typed in (e.g. after clicking in the chat) still
+  // lands in the message box
+  useEffect(() => {
+    function onPaste(event: globalThis.ClipboardEvent) {
+      if (event.defaultPrevented || isEditable(event.target) || !inputRef.current?.isConnected) return;
+      const files = clipboardFiles(event.clipboardData);
+      if (files.length === 0) return;
+      event.preventDefault();
+      handleFilesRef.current(files);
+      inputRef.current.focus();
+    }
+    document.addEventListener("paste", onPaste);
+    return () => document.removeEventListener("paste", onPaste);
+  }, [inputRef]);
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes("Files")) return;
+    event.preventDefault();
+    setDragging(false);
+    handleFiles(event.dataTransfer.files);
+    inputRef.current?.focus();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
@@ -73,6 +134,11 @@ export function Composer({
       send();
     }
   }
+
+  const handleFilesRef = useRef(handleFiles);
+  useEffect(() => {
+    handleFilesRef.current = handleFiles;
+  });
 
   useEffect(() => {
     if (!addFilesRef) return;
@@ -85,7 +151,9 @@ export function Composer({
   function handleFiles(files: FileList | File[] | null) {
     if (!files) return;
     const room = MAX_FILES - attachments.length;
-    const picked = Array.from(files).slice(0, Math.max(0, room));
+    const all = Array.from(files);
+    const picked = all.slice(0, Math.max(0, room));
+    setNote(all.length > picked.length ? `Up to ${MAX_FILES} files per message: ${all.length - picked.length} not added.` : null);
     const added: ChatAttachment[] = picked.map((file) => ({
       id: crypto.randomUUID(),
       name: file.name,
@@ -93,6 +161,10 @@ export function Composer({
       status: "uploading",
     }));
     setAttachments((prev) => [...prev, ...added]);
+    const pictures = Object.fromEntries(
+      picked.flatMap((file, i) => (file.type.startsWith("image/") ? [[added[i].id, URL.createObjectURL(file)]] : [])),
+    );
+    if (Object.keys(pictures).length > 0) setPreviews((prev) => ({ ...prev, ...pictures }));
 
     // Upload straight away, so sending is instant
     picked.forEach((file, i) => {
@@ -118,8 +190,18 @@ export function Composer({
   return (
     <div className="w-full">
       <div
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return;
+          e.preventDefault();
+          setDragging(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+        }}
+        onDrop={handleDrop}
         className={cn(
           "rounded-card border border-border bg-surface-raised shadow-lg transition-colors focus-within:border-border-strong",
+          dragging && "border-accent bg-accent/5",
           size === "large" ? "p-4" : "p-2.5",
         )}
       >
@@ -130,14 +212,18 @@ export function Composer({
                 key={file.id}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface py-1 pl-2.5 pr-1 text-xs text-foreground"
               >
+                {previews[file.id] ? (
+                  // eslint-disable-next-line @next/next/no-img-element -- a local picture of the file, not a page image
+                  <img src={previews[file.id]} alt="" className={cn("-my-0.5 size-7 rounded object-cover", file.status === "uploading" && "opacity-50")} />
+                ) : null}
                 {file.status === "uploading" ? (
                   <Loader2 aria-hidden="true" className="size-3.5 animate-spin text-subtle" />
                 ) : file.status === "failed" ? (
                   <CircleAlert aria-hidden="true" className="size-3.5 text-danger" />
-                ) : (
+                ) : previews[file.id] ? null : (
                   <FileText aria-hidden="true" className="size-3.5 text-accent" />
                 )}
-                <span className={cn("max-w-40 truncate", file.status === "failed" && "text-danger")} title={file.error}>
+                <span className={cn("max-w-40 truncate", file.status === "failed" && "text-danger")} title={file.error ?? file.name}>
                   {file.name}
                 </span>
                 <span className={file.status === "failed" ? "text-danger" : "text-subtle"}>
@@ -145,7 +231,7 @@ export function Composer({
                 </span>
                 <button
                   type="button"
-                  onClick={() => setAttachments((prev) => prev.filter((f) => f.id !== file.id))}
+                  onClick={() => removeAttachment(file.id)}
                   aria-label={`Remove ${file.name}`}
                   className="-my-2 -mr-2 flex size-10 items-center justify-center rounded text-subtle hover:text-danger"
                 >
@@ -174,6 +260,7 @@ export function Composer({
             type="button"
             onClick={() => fileInputRef.current?.click()}
             aria-label="Attach files"
+            title="Attach files (or paste a screenshot with Ctrl+V / ⌘V, or drop files here)"
             className="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted transition-colors hover:bg-surface-hover hover:text-foreground"
           >
             <Paperclip aria-hidden="true" className="size-5" />
@@ -189,6 +276,7 @@ export function Composer({
             value={value}
             onChange={(e) => onChange(e.target.value)}
             onKeyDown={handleKeyDown}
+            onPaste={handlePaste}
             placeholder="Ask Baba to do anything…"
             className={cn(
               "min-w-0 flex-1 resize-none bg-transparent py-2 leading-5 text-foreground placeholder:text-subtle focus:outline-none focus-visible:outline-none",
@@ -220,6 +308,12 @@ export function Composer({
           )}
         </div>
       </div>
+      {dragging && <p className="sr-only" aria-live="polite">Drop to attach</p>}
+      {note && (
+        <p role="status" className="mt-2 text-center text-xs text-danger">
+          {note}
+        </p>
+      )}
       <p className="mt-2 text-center text-[11px] text-subtle">
         Baba can make mistakes. Sensitive actions always need your approval.
       </p>
