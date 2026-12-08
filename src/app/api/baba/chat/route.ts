@@ -14,7 +14,9 @@ import type { BabaChatRequest } from "@/lib/baba/protocol";
 import { babaConfig, errorMessage, getClaude } from "@/lib/baba/server";
 import { raiseSessionBudget } from "@/lib/baba/session-budget";
 import { parseChatModel } from "@/lib/baba/chat-models";
-import { sessionCarry, switchChatModel } from "@/lib/baba/model-switch";
+import { earlierResources, sessionCarry, switchChatModel } from "@/lib/baba/model-switch";
+import { handoverStart } from "@/lib/baba/fresh-chat";
+import { clearChatPick } from "@/lib/baba/model-picks";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
@@ -126,6 +128,8 @@ export async function POST(request: Request) {
   let isFirstMessage = false;
   // Set when this message moves the chat to another model (a new session that needs the conversation so far)
   let switchPreamble: string | null = null;
+  // Set on the first message of a chat that continues an earlier one
+  let handoverPreamble: string | null = null;
 
   const blockedAgents = await blockedAgentNames(ctx.supabase, ctx.workspace.limits);
   // The person's own background identity: a browser sign-in expires after an hour, tasks run longer
@@ -160,17 +164,35 @@ export async function POST(request: Request) {
           conversation.earlier_cents = switched.carry.earlierCents;
           conversation.cost_cents = switched.carry.earlierCents;
           conversation.cap_cents = switched.carry.earlierCents + switched.budgetCents;
+          // The pick waiting for this message has been used (other devices stop showing "switching")
+          await clearChatPick(conversation.id);
         } else if (!sessionId) {
           isFirstMessage = true;
           // The model and effort picked under the message box, if any; otherwise Baba's usual setting
           const picked = parseChatModel(body.model);
-          const session = await claude.beta.sessions.create({
-            agent: picked ? { type: "agent_with_overrides", id: agentId!, model: { id: picked.model, effort: picked.effort } } : agentId!,
-            environment_id: environmentId!,
-            title: sessionTitle(text),
-            budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
-            metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
-          });
+          // A chat that continues an earlier one ("Continue in a fresh chat"): its summary and files
+          const handover = await handoverStart(ctx, conversation.id).catch(() => null);
+          const create = (withFiles: boolean) =>
+            claude.beta.sessions.create({
+              agent: picked ? { type: "agent_with_overrides", id: agentId!, model: { id: picked.model, effort: picked.effort } } : agentId!,
+              environment_id: environmentId!,
+              title: sessionTitle(text),
+              budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
+              metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
+              ...(withFiles && handover?.files.length ? { resources: earlierResources(handover.files) } : {}),
+            });
+          let session;
+          let filesCarried = Boolean(handover?.files.length);
+          try {
+            session = await create(true);
+          } catch (error) {
+            if (!filesCarried) throw error;
+            // A file that can't be attached never stops the chat: carry on without the files
+            console.error("[baba/chat] couldn't carry the earlier chat's files:", errorMessage(error));
+            session = await create(false);
+            filesCarried = false;
+          }
+          if (handover) handoverPreamble = handover.preamble(filesCarried);
           sessionId = session.id;
           const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
           const { error } = await db
@@ -205,7 +227,7 @@ export async function POST(request: Request) {
       async kickoff(sessionId) {
         // The first message of a conversation carries the workspace's "About your business" notes
         let message = isFirstMessage
-          ? await withBusinessContext(ctx.supabase, conversation.workspace_id, text)
+          ? await withBusinessContext(ctx.supabase, conversation.workspace_id, handoverPreamble ? `${handoverPreamble}\n\n---\n\nMy new message:\n${text}` : text)
           : switchPreamble
             ? // A new session after a model switch: the business notes and the conversation so far come first
               await withBusinessContext(ctx.supabase, conversation.workspace_id, `${switchPreamble}\n\n---\n\nMy new message:\n${text}`)

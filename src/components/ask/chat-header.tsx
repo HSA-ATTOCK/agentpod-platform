@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, MessagesSquare, PanelRight, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, Loader2, MessageSquarePlus, MessagesSquare, PanelRight, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 
@@ -16,6 +16,10 @@ type ChatHeaderProps = {
   onToggleTaskPanel: () => void;
   onRename: (title: string) => void;
   onDelete: () => void;
+  /** "Continue in a fresh chat" (set when this chat can: it has started and isn't busy). */
+  onContinueFresh?: () => void;
+  /** The fresh chat is being prepared. */
+  continuingFresh?: boolean;
 };
 
 const iconButton =
@@ -32,6 +36,8 @@ export function ChatHeader({
   onToggleTaskPanel,
   onRename,
   onDelete,
+  onContinueFresh,
+  continuingFresh,
 }: ChatHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -100,7 +106,7 @@ export function ChatHeader({
 
         {isSample && <Badge tone="info" className="hidden text-[11px] sm:inline-flex">Sample</Badge>}
 
-        {hasConversation && canEdit && !renaming && (
+        {hasConversation && (canEdit || onContinueFresh || continuingFresh) && !renaming && (
           <div ref={menuRef} className="relative">
             <button
               ref={menuButtonRef}
@@ -114,32 +120,58 @@ export function ChatHeader({
               <Ellipsis aria-hidden="true" className="size-5" />
             </button>
             {menuOpen && (
-              <div role="menu" className="absolute left-0 top-full z-30 mt-1 w-40 rounded-xl border border-border bg-surface-raised p-1 shadow-xl">
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    setDraftTitle(title);
-                    setRenaming(true);
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-hover"
-                >
-                  <Pencil aria-hidden="true" className="size-4" />
-                  Rename
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    setMenuOpen(false);
-                    onDelete();
-                  }}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10"
-                >
-                  <Trash2 aria-hidden="true" className="size-4" />
-                  Delete
-                </button>
+              <div role="menu" className="absolute right-0 top-full z-30 mt-1 w-60 max-w-[calc(100vw-2rem)] sm:left-0 sm:right-auto rounded-xl border border-border bg-surface-raised p-1 shadow-xl">
+                {(onContinueFresh || continuingFresh) && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    disabled={continuingFresh}
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onContinueFresh?.();
+                    }}
+                    className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-surface-hover disabled:opacity-60"
+                  >
+                    {continuingFresh ? (
+                      <Loader2 aria-hidden="true" className="mt-0.5 size-4 shrink-0 animate-spin" />
+                    ) : (
+                      <MessageSquarePlus aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    )}
+                    <span>
+                      {continuingFresh ? "Summarising…" : "Continue in a fresh chat"}
+                      <span className="block text-[11px] text-subtle">Carries on from a summary: cheaper per message</span>
+                    </span>
+                  </button>
+                )}
+                {canEdit && (
+                  <>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        setDraftTitle(title);
+                        setRenaming(true);
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground hover:bg-surface-hover"
+                    >
+                      <Pencil aria-hidden="true" className="size-4" />
+                      Rename
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onDelete();
+                      }}
+                      className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-danger hover:bg-danger/10"
+                    >
+                      <Trash2 aria-hidden="true" className="size-4" />
+                      Delete
+                    </button>
+                  </>
+                )}
               </div>
             )}
           </div>

@@ -23,7 +23,7 @@ export const hostingerTools = [
   tool("hostinger_dns_records", "Read a domain's DNS records at Hostinger, plus its saved versions (snapshots) for undo.", { domain }, ["domain"]),
   tool(
     "hostinger_point_to_vercel",
-    "Make a domain show a Vercel site, in one step (waits for the user's approval): adds the domain to the Vercel project (and www, or the bare domain, redirecting to it), then changes ONLY its website records in Hostinger DNS to Vercel's (A for the bare domain, CNAME for www, a TXT if Vercel needs proof, a CAA line if one would block https). Email (MX), SPF and other records are left alone. It checks the change with Hostinger first and returns a snapshot number to undo it. If the domain's DNS isn't at Hostinger, it changes nothing and returns the records to add where the DNS is.",
+    "Make a domain show a Vercel site, in one step (waits for the user's approval, unless the domain's DNS changes are trusted for now): adds the domain to the Vercel project (and www, or the bare domain, redirecting to it), then changes ONLY its website records in Hostinger DNS to Vercel's (A for the bare domain, CNAME for www, a TXT if Vercel needs proof, a CAA line if one would block https). Email (MX), SPF and other records are left alone. It checks the change with Hostinger first and returns a snapshot number to undo it. If the domain's DNS isn't at Hostinger, it changes nothing and returns the records to add where the DNS is.",
     {
       project_name: { type: "string", description: "The Vercel project (from vercel_deploy or vercel_status)." },
       domain: { type: "string", description: "The address visitors should use, e.g. example.co.uk or www.example.co.uk." },
@@ -33,7 +33,7 @@ export const hostingerTools = [
   ),
   tool(
     "hostinger_dns_update",
-    "Change specific DNS records of a Hostinger domain (waits for the user's approval), e.g. records an email provider or Google asks for. set = replace every record with that name and type; add = add next to existing ones (use for TXT so SPF and other verifications stay); remove = delete every record with that name and type. Checked with Hostinger first; returns a snapshot number to undo.",
+    "Change specific DNS records of a Hostinger domain (waits for the user's approval, unless the domain's DNS changes are trusted for now), e.g. records an email provider or Google asks for. set = replace every record with that name and type; add = add next to existing ones (use for TXT so SPF and other verifications stay); remove = delete every record with that name and type. Checked with Hostinger first; returns a snapshot number to undo.",
     {
       domain,
       changes: {
@@ -55,7 +55,7 @@ export const hostingerTools = [
   ),
   tool(
     "hostinger_restore_dns",
-    "Undo DNS changes: put a Hostinger domain's DNS back to a saved snapshot (waits for the user's approval).",
+    "Undo DNS changes: put a Hostinger domain's DNS back to a saved snapshot (waits for the user's approval, unless the domain's DNS changes are trusted for now).",
     { domain, snapshot_id: { type: "integer", description: "From hostinger_dns_records or the message after a change." } },
     ["domain", "snapshot_id"],
   ),

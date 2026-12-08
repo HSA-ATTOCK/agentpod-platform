@@ -1,6 +1,7 @@
 "use client";
 
 import { Bell, Building2, Copy, CreditCard, Cpu, History, KeyRound, Lock, ShieldCheck, UserPlus, Users } from "lucide-react";
+import { TrustedActions } from "@/components/settings/trusted-actions";
 import { ChangeLog } from "@/components/settings/change-log";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
@@ -723,7 +724,10 @@ export function SettingsView({
                       <Lock aria-hidden="true" className="size-4 text-warning" />
                       Always ask before sensitive actions
                     </p>
-                    <p className="mt-1 text-xs text-muted">Sending emails, posting messages and changing records always need approval. This can&apos;t be turned off.</p>
+                    <p className="mt-1 text-xs text-muted">
+                      Sending emails, posting messages and changing records always need approval. This can&apos;t be turned off. The only exceptions are the trusted
+                      actions below, which an owner or admin chooses.
+                    </p>
                   </div>
                   <Switch checked disabled label="Always ask before sensitive actions (always on)" />
                 </div>
@@ -735,6 +739,7 @@ export function SettingsView({
                   <ReadOnlyNote />
                 )}
               </form>
+              <TrustedActions workspaceId={settings.id} canManage={canManage} members={members} />
             </Section>
           )}
 

@@ -98,6 +98,10 @@ export type ChatItem =
       /** What the tool would be called with (shortened JSON). */
       summary: string;
       status: ApprovalStatus;
+      /** Set when this kind of step can be trusted (owners and admins can approve it for a while). */
+      trust?: ApprovalTrust;
+      /** Set once approved with a trust: until when (ISO 8601; null = until removed). */
+      trustedUntil?: string | null;
     }
   /** A Vercel deploy in progress (updated live), then its result. */
   | { id: string; type: "deploy_progress"; toolUseId: string; progress: DeployProgress }
@@ -169,8 +173,29 @@ export type ChatItem =
     }
   /** Shown when the conversation hits its spending cap; "Continue" resumes the same task. */
   | { id: string; type: "budget_paused"; status: "paused" | "resumed" }
+  /**
+   * "Continue in a fresh chat": at the top of the new chat ("in", with the summary Baba starts from)
+   * and at the end of the old one ("out"), each linking to the other.
+   */
+  | {
+      id: string;
+      type: "handover";
+      direction: "in" | "out";
+      otherId: string;
+      otherTitle: string;
+      /** When it was made (ms since 1970). */
+      at: number;
+      /** "in" only: what the new chat starts from, and the names of the files it can use. */
+      summary?: string;
+      files?: string[];
+      /** "in" only: false when Claude couldn't summarise, so the latest messages are carried instead. */
+      summarised?: boolean;
+    }
   /** The line under a finished task: how long it took and when it ended (times in ms since 1970). */
   | { id: string; type: "task_time"; startedAt: number; finishedAt: number; outcome: TaskOutcome };
+
+/** What an approval card offers to trust, e.g. 'deploys of the Vercel project "wmet-site"'. */
+export type ApprovalTrust = { label: string; durations: ("hour" | "day" | "always")[] };
 
 export type TaskOutcome = "done" | "failed" | "stopped" | "paused";
 

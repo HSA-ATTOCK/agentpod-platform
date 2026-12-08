@@ -22,7 +22,8 @@ import { cleanDomain, projectName } from "./vercel-api";
 /**
  * Hostinger connection: the workspace pastes a Hostinger API token (hPanel → Account → API) into
  * Baba's secure box. It's encrypted in integration_credentials and only used by this server.
- * Baba can then read the DNS of the workspace's Hostinger domains and, with a person's approval,
+ * Baba can then read the DNS of the workspace's Hostinger domains and, with a person's approval
+ * (or a trust for that domain for an hour or a day: lib/baba/trusted-actions),
  * point a domain at a Vercel project or make other DNS changes. Every change is checked with
  * Hostinger first and can be undone from the snapshot noted before it.
  */

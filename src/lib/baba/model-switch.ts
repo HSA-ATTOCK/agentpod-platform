@@ -56,6 +56,42 @@ export async function sessionCarry(sessionId: string | null | undefined): Promis
   }
 }
 
+export type EarlierFile = { id: string; name: string };
+
+/** A file name that's safe as a path in the agents' workspace. */
+export const safeName = (name: string) => name.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+
+/**
+ * The files Baba made in a chat's sessions (newest version of each name), from the latest
+ * sessions first, to bring into a new session. `sessionIds` oldest first.
+ */
+export async function earlierFiles(sessionIds: string[]): Promise<EarlierFile[]> {
+  const files: EarlierFile[] = [];
+  const seen = new Set<string>();
+  for (const id of [...sessionIds].reverse().slice(0, 3)) {
+    const list = await listSessionFiles(id).catch(() => []);
+    for (const f of list) {
+      if (seen.has(f.filename) || files.length >= MAX_CARRIED_FILES) continue;
+      seen.add(f.filename);
+      files.push({ id: f.id, name: f.filename });
+    }
+  }
+  return files;
+}
+
+/** Mounts the earlier files read-only at /mnt/session/uploads/earlier/ in a new session. */
+export function earlierResources(files: EarlierFile[]) {
+  return files.map((f) => ({ type: "file" as const, file_id: f.id, mount_path: `/earlier/${safeName(f.name)}` }));
+}
+
+/** Tells Baba where the earlier files are (or that they couldn't be brought over). */
+export function earlierFilesNote(files: EarlierFile[], carried: boolean, where = "earlier in this chat") {
+  if (!files.length) return "";
+  return carried
+    ? `Files you made ${where} are at /mnt/session/uploads/earlier/ (read-only; copy one before changing it, and save new or changed files to /mnt/session/outputs/ as usual): ${files.map((f) => safeName(f.name)).join(", ")}.`
+    : `Files you made ${where} couldn't be brought over; ask me to attach any you need.`;
+}
+
 /** One line of the conversation so far, as plain text. */
 function itemText(item: ChatItem): string | null {
   switch (item.type) {
@@ -76,6 +112,10 @@ function itemText(item: ChatItem): string | null {
       return `BABA MADE A FILE: ${item.file.name}`;
     case "approval":
       return `APPROVAL (${item.status}): send email to ${item.to}, subject "${item.subject}"`;
+    case "tool_approval":
+      return `APPROVAL (${item.status}): ${item.toolName}`;
+    case "handover":
+      return item.direction === "in" && item.summary ? `SUMMARY OF THE EARLIER CHAT "${item.otherTitle}":\n${item.summary}` : null;
     default:
       return null;
   }
@@ -134,18 +174,7 @@ export async function switchChatModel(input: {
   const chatCap = input.conversation.cap_cents ?? input.capCents;
   const budgetCents = Math.max(1, chatCap - carry.earlierCents);
 
-  // The files Baba made earlier (newest version of each name), from the latest sessions first
-  const files: { id: string; name: string }[] = [];
-  const seen = new Set<string>();
-  for (const id of [...carry.earlierSessions].reverse().slice(0, 3)) {
-    const list = await listSessionFiles(id).catch(() => []);
-    for (const f of list) {
-      if (seen.has(f.filename) || files.length >= MAX_CARRIED_FILES) continue;
-      seen.add(f.filename);
-      files.push({ id: f.id, name: f.filename });
-    }
-  }
-  const safeName = (name: string) => name.replace(/[^\w.\- ]+/g, "_").slice(0, 120);
+  const files = await earlierFiles(carry.earlierSessions);
 
   const create = (withFiles: boolean) =>
     claude.beta.sessions.create({
@@ -159,7 +188,7 @@ export async function switchChatModel(input: {
         earlier_cents: String(carry.earlierCents),
         earlier_sessions: carry.earlierSessions.join(","),
       },
-      ...(withFiles && files.length ? { resources: files.map((f) => ({ type: "file" as const, file_id: f.id, mount_path: `/earlier/${safeName(f.name)}` })) } : {}),
+      ...(withFiles && files.length ? { resources: earlierResources(files) } : {}),
     });
   let session;
   let filesCarried = files.length > 0;
@@ -190,11 +219,7 @@ export async function switchChatModel(input: {
   const last = items.findLast((i) => i.type === "user");
   if (last?.type === "user" && last.text.trim() === input.text.trim()) items.splice(items.lastIndexOf(last), 1);
   const history = historyText(items);
-  const fileNote = filesCarried
-    ? `Files you made earlier in this chat are at /mnt/session/uploads/earlier/ (read-only; copy one before changing it, and save new or changed files to /mnt/session/outputs/ as usual): ${files.map((f) => safeName(f.name)).join(", ")}.`
-    : files.length
-      ? "Files you made earlier in this chat couldn't be brought over; ask me to attach any you need."
-      : "";
+  const fileNote = earlierFilesNote(files, filesCarried);
   const preamble = [
     "[This chat has just switched to a different AI model, so you're continuing it in a fresh workspace. Below is the conversation so far (oldest first; it may be shortened). It's the record of this chat: carry on from it naturally, without repeating finished work.",
     fileNote,

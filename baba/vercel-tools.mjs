@@ -28,7 +28,7 @@ export const vercelTools = [
   tool("vercel_status", "Which Vercel account and team Baba deploys to, the projects there with their addresses, and Baba's recent deploys."),
   tool(
     "vercel_deploy",
-    "Put a website or app on the user's Vercel account (waits for the user's approval; then takes 1 to 10 minutes and returns the address, or the build error). Give EITHER site_id (a website already published with site_publish_preview: its exact files go up, forms keep arriving in Baba) OR zip_file_name (a full-stack app's <name>-app-source.zip in /mnt/session/outputs/: Vercel installs and builds it). Deploying again with the same project_name updates it.",
+    "Put a website or app on the user's Vercel account (waits for the user's approval, unless an owner or admin has trusted deploys of this project for a while; then takes 1 to 10 minutes and returns the address, or the build error). Give EITHER site_id (a website already published with site_publish_preview: its exact files go up, forms keep arriving in Baba) OR zip_file_name (a full-stack app's <name>-app-source.zip in /mnt/session/outputs/: Vercel installs and builds it). Deploying again with the same project_name updates it.",
     {
       project_name,
       site_id: { type: "string", description: "A website Baba published (from site_publish_preview or site_list)." },
@@ -96,7 +96,8 @@ stay the default for plain websites; don't push Vercel on people who didn't ask.
   If the build fails, send the error and log to the Website Builder to fix (it can run npm run build in the
   sandbox), make the zip again with the same name and deploy again. Never claim an app works with real data until
   the user has added their real settings.
-- Every vercel_deploy and vercel_add_domain waits for the user's approval; say what you're about to put live first.
+- Every vercel_deploy and vercel_add_domain waits for the user's approval; say what you're about to put live first. (An owner or
+  admin can trust deploys of one project for a while: then vercel_deploy runs straight away. Don't mention approval then.)
   The result arrives after a few minutes: give the user the address and what to check. While it runs the chat shows a
   live deploy card (stages, timer, build log, then the link), so don't narrate the progress; after a failed build, say
   in plain words what went wrong and what you'll change.

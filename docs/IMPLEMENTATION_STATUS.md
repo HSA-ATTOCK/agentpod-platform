@@ -44,6 +44,10 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Voice input (dictation in the chat box) | VERIFIED |
 | Getting-started checklist; one-click task ideas matched to connected tools | VERIFIED (browser-tested) |
 | Daily briefing (on/off and hour in Settings; bell + email) | PARTIAL: settings screen, scheduling and time-zone logic tested; sending needs SUPABASE_SECRET_KEY, not tried here |
+| Cost by agent and sub-task ("Where did it go?") | VERIFIED against a stand-in for Claude's API; not yet tried on a real chat |
+| Continue in a fresh chat (Haiku summary, files carried over) | VERIFIED against a stand-in for Claude's API (summary request, new chat, first message with summary and files); the real Haiku summary not tried here |
+| Model picks kept on the server (follow you across devices) | VERIFIED with the mock database; needs `20261210090000_chat_model_picks.sql` |
+| Trusted actions (deploys of one project, DNS of one domain) | VERIFIED: card, Settings list, change log, trusted run and refusal for members, against stand-ins; not yet tried on real Vercel/Hostinger. Needs `20261210100000_trusted_actions.sql` |
 | Voice output | NOT_STARTED (PRD: future release) |
 
 ### Agents (PRD §5, §6, §28)

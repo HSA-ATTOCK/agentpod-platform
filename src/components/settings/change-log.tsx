@@ -13,6 +13,7 @@ type Entry = {
   actor_email: string | null;
   action: string;
   target_type: string | null;
+  target_id: string | null;
   details: { label?: string; changes?: Record<string, unknown>; [key: string]: unknown } | null;
 };
 
@@ -74,6 +75,16 @@ const APP_ACTIONS: Record<string, string> = {
   "workspace.limits_updated": "changed the plan or limits (Baba administrator)",
 };
 
+/** Trusted actions (steps Baba may do without asking), in words. */
+function describeTrust(entry: Entry) {
+  const [, verb] = entry.action.split(".");
+  const what = entry.target_type === "vercel_deploy" ? `deploys of the Vercel project ${show(entry.target_id)}` : `DNS changes for ${show(entry.target_id)}`;
+  const until = typeof entry.details?.expiresAt === "string" ? `until ${new Date(entry.details.expiresAt).toLocaleString()}` : "until removed";
+  if (verb === "created") return `let Baba do ${what} without asking (${until})`;
+  if (verb === "removed") return `stopped Baba doing ${what} without asking`;
+  return `Baba did one of the ${what} without asking (trusted action)`;
+}
+
 function show(value: unknown) {
   if (value === null || value === undefined || value === "") return "empty";
   const text = String(value);
@@ -85,6 +96,7 @@ function show(value: unknown) {
 /** One line in words: what was done, to what, and what changed. */
 function describe(entry: Entry, memberName: (id: string) => string | undefined) {
   const [table, verb] = entry.action.split(".");
+  if (table === "trust") return { summary: describeTrust(entry), changes: [] as string[] };
   const thing = THING[table];
   if (!thing) return { summary: APP_ACTIONS[entry.action] ?? entry.action.replace(/[._]/g, " "), changes: [] as string[] };
   const raw = entry.details?.label;
@@ -126,7 +138,7 @@ export function ChangeLog({ workspaceId, members }: { workspaceId: string; membe
   async function load(before?: number) {
     let query = getSupabaseBrowser()
       .from("audit_logs")
-      .select("id, created_at, actor_id, actor_email, action, target_type, details")
+      .select("id, created_at, actor_id, actor_email, action, target_type, target_id, details")
       .eq("workspace_id", workspaceId)
       .order("id", { ascending: false })
       .limit(PAGE + 1);

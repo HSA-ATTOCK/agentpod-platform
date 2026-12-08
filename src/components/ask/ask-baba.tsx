@@ -6,18 +6,21 @@ import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import {
   confirmBabaTool,
+  fetchModelPicks,
   fileDownloadUrl,
   fileKindFromName,
   formatBytes,
   interruptBaba,
   isConnectionError,
   resumeBaba,
+  saveModelPick,
+  startFreshChat,
   streamBaba,
   watchBaba,
   type StreamOptions,
 } from "@/lib/baba/client";
 import type { BabaStreamEvent } from "@/lib/baba/protocol";
-import { parseChatModel, sameChoice, type ChatModelChoice } from "@/lib/baba/chat-models";
+import { parseChatModel, sameChoice, type ChatModelChoice, type ModelPicks } from "@/lib/baba/chat-models";
 import {
   createConversation,
   deleteConversation,
@@ -105,6 +108,8 @@ type AskBabaProps = {
   startState?: StartState;
   /** What Baba runs on when no model is picked, e.g. "Sonnet 5.5 · Medium". */
   defaultModel?: string;
+  /** The models picked here, kept on the server so they follow you to your other devices. */
+  initialPicks?: ModelPicks;
 };
 
 // The model picked for new chats, remembered in this browser
@@ -170,6 +175,7 @@ export function AskBaba({
   workflowId,
   startState,
   defaultModel = "Sonnet 5.5 · Medium",
+  initialPicks,
 }: AskBabaProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
@@ -178,30 +184,95 @@ export function AskBaba({
     initialActiveId && initialConversations.some((c) => c.id === initialActiveId) ? initialActiveId : null,
   );
   const [draft, setDraft] = useState(initialPrompt ?? "");
-  const [modelChoice, setModelChoice] = useState<ChatModelChoice | null>(null);
+  // Picks are kept on the server (they follow you to your other devices) once its table exists;
+  // until then this browser keeps them, as before
+  const picksOnServer = initialPicks?.available === true;
+  const [modelChoice, setModelChoice] = useState<ChatModelChoice | null>(picksOnServer ? (initialPicks.newChats ?? null) : null);
   // A model picked for a chat that has started, by chat: used from its next message
-  const [nextModel, setNextModel] = useState<Record<string, ChatModelChoice | null>>({});
+  const [nextModel, setNextModel] = useState<Record<string, ChatModelChoice | null>>(picksOnServer ? initialPicks.chats : {});
+  /** Goes up with each pick made here, so an older answer from the server never undoes a newer pick. */
+  const pickVersion = useRef(0);
+  /** Saves a pick on the server; if that fails, this browser remembers it instead (and says so). */
+  function storePick(input: { conversationId?: string; pick: ChatModelChoice | null | undefined }) {
+    if (!picksOnServer) return;
+    saveModelPick(workspaceId, input).catch(() => {
+      // Kept in this browser instead (moved to the server the next time the page loads)
+      if (input.conversationId) {
+        const local = readNextModels();
+        delete local[input.conversationId];
+        if (input.pick !== undefined) local[input.conversationId] = input.pick;
+        saveNextModels(local);
+      } else if (input.pick !== undefined) saveModelChoice(input.pick);
+      showToast("Couldn't save the model on the server, so it's kept in this browser for now.");
+    });
+  }
   // Read after the first render, so the server's page and the browser's first render match
   useEffect(() => {
     const timer = setTimeout(() => {
-      setModelChoice(readModelChoice());
-      setNextModel(readNextModels());
+      const localChoice = readModelChoice();
+      const localNext = readNextModels();
+      if (!picksOnServer) {
+        setModelChoice(localChoice);
+        setNextModel(localNext);
+        return;
+      }
+      // Picks this browser kept before they were saved on the server: move them there, once
+      if (initialPicks.newChats === undefined && localChoice) {
+        setModelChoice(localChoice);
+        storePick({ pick: localChoice });
+      }
+      const moved = Object.entries(localNext).filter(([id]) => !(id in initialPicks.chats) && initialConversations.some((c) => c.id === id));
+      if (moved.length) {
+        setNextModel((prev) => ({ ...Object.fromEntries(moved), ...prev }));
+        for (const [id, pick] of moved) storePick({ conversationId: id, pick });
+      }
+      saveModelChoice(null);
+      saveNextModels({});
     }, 0);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, on the first render
   }, []);
+  // Picks made on another device: fetched again when you come back to the app or open another chat
+  useEffect(() => {
+    if (!picksOnServer) return;
+    let cancelled = false;
+    const refresh = async () => {
+      const version = pickVersion.current;
+      const picks = await fetchModelPicks(workspaceId);
+      if (cancelled || !picks?.available || version !== pickVersion.current) return;
+      setModelChoice(picks.newChats ?? null);
+      setNextModel(picks.chats);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    if (activeId) void refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      cancelled = true;
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [picksOnServer, workspaceId, activeId]);
   function changeModel(choice: ChatModelChoice | null) {
+    pickVersion.current += 1;
     setModelChoice(choice);
-    saveModelChoice(choice);
+    if (picksOnServer) storePick({ pick: choice });
+    else saveModelChoice(choice);
   }
-  /** Changes a pending pick for a chat that has started (undefined: none), remembered in this browser. */
-  function setChatPick(chatId: string, choice: ChatModelChoice | null | undefined) {
+  /**
+   * Changes a pending pick for a chat that has started (undefined: none). `save: false` when the
+   * server already knows (a message just used it).
+   */
+  function setChatPick(chatId: string, choice: ChatModelChoice | null | undefined, { save = true } = {}) {
+    pickVersion.current += 1;
     setNextModel((prev) => {
       const next = { ...prev };
       delete next[chatId];
       if (choice !== undefined) next[chatId] = choice;
-      saveNextModels(next);
+      if (!picksOnServer) saveNextModels(next);
       return next;
     });
+    if (picksOnServer && save) storePick({ conversationId: chatId, pick: choice });
   }
   // Only the first message after "Run now" belongs to the workflow
   const [pendingWorkflow, setPendingWorkflow] = useState(workflowId);
@@ -597,7 +668,15 @@ export function AskBaba({
           if (seenApprovals.has(event.toolUseId)) break;
           seenApprovals.add(event.toolUseId);
           {
-            const card: ChatItem = { id: crypto.randomUUID(), type: "tool_approval", toolUseId: event.toolUseId, toolName: event.toolName, summary: event.summary, status: "pending" };
+            const card: ChatItem = {
+              id: crypto.randomUUID(),
+              type: "tool_approval",
+              toolUseId: event.toolUseId,
+              toolName: event.toolName,
+              summary: event.summary,
+              status: "pending",
+              ...(event.trust ? { trust: event.trust } : {}),
+            };
             // A card for this step may already be in the chat (loaded after this run started): never twice
             updateConversation(conversationId, (c) =>
               c.items.some((i) => i.type === "tool_approval" && i.toolUseId === event.toolUseId)
@@ -840,7 +919,8 @@ export function AskBaba({
     }
 
     setDraft("");
-    if (switchTo !== undefined && active) setChatPick(active.id, undefined);
+    // (The server removes its copy itself once the message has switched the chat)
+    if (switchTo !== undefined && active) setChatPick(active.id, undefined, { save: false });
 
     if (!conversationId) {
       const id = crypto.randomUUID();
@@ -900,7 +980,7 @@ export function AskBaba({
                 return rest;
               }),
             }));
-            setChatPick(id, switchTo);
+            setChatPick(id, switchTo, { save: false }); // the server kept it: the switch didn't happen
           }
           throw error;
         }
@@ -934,15 +1014,18 @@ export function AskBaba({
     void runBaba(id, sessionId, (options) => resumeBaba(id, options), pausedProgress?.id);
   }
 
-  async function decideTool(itemId: string, toolUseId: string, allow: boolean) {
+  async function decideTool(itemId: string, toolUseId: string, allow: boolean, trust?: "hour" | "day" | "always") {
     if (!active?.sessionId) throw new Error("This conversation isn't connected to Baba.");
-    const { decided } = await confirmBabaTool(active.id, toolUseId, allow);
+    const { decided, trustedUntil, trustError } = await confirmBabaTool(active.id, toolUseId, allow, trust);
     // Already answered earlier: the card shows how
     const status = decided ?? (allow ? "approved" : "rejected");
     updateConversation(active.id, (c) => ({
       ...c,
-      items: c.items.map((item) => (item.type === "tool_approval" && item.toolUseId === toolUseId ? { ...item, status } : item)),
+      items: c.items.map((item) =>
+        item.type === "tool_approval" && item.toolUseId === toolUseId ? { ...item, status, ...(trustedUntil !== undefined ? { trustedUntil } : {}) } : item,
+      ),
     }));
+    if (trustError) showToast(`Approved, but ${trustError.charAt(0).toLowerCase()}${trustError.slice(1)}`);
     // An approved change (workspace name, team, settings…) may show elsewhere on screen
     if (status === "approved" && !decided) router.refresh();
     // Nothing is listening (e.g. a scheduled run waiting for this OK, or the page was reloaded):
@@ -1148,6 +1231,47 @@ export function AskBaba({
     requestAnimationFrame(() => textareaRef.current?.focus());
   }
 
+  // "Continue in a fresh chat" in progress (summarising), by chat
+  const [freshFor, setFreshFor] = useState<string | null>(null);
+  /** The chat on screen can carry on in a fresh chat (it has started, isn't busy, and you can write). */
+  const canContinueFresh = Boolean(active?.sessionId && active.loaded && !active.isSample && canWrite && !working && !active.paused);
+
+  /** "Continue in a fresh chat": Claude summarises this chat, and a new chat starts from the summary. */
+  async function continueInFreshChat() {
+    if (!active || !canContinueFresh || freshFor) return;
+    const from = active;
+    setFreshFor(from.id);
+    try {
+      const fresh = await startFreshChat(workspaceId, from.id);
+      rememberSaved([fresh.item]);
+      const created: Conversation = {
+        id: fresh.conversation.id,
+        title: fresh.conversation.title,
+        updatedAt: fresh.conversation.updatedAt,
+        createdBy: fresh.conversation.createdBy,
+        tools: [],
+        items: [fresh.item],
+        loaded: true,
+      };
+      setConversations((prev) => [created, ...prev.filter((c) => c.id !== created.id)]);
+      // The old chat links to the new one (saved with the chat as usual)
+      appendItems(from.id, [{ id: crypto.randomUUID(), type: "handover", direction: "out", otherId: created.id, otherTitle: created.title, at: Date.now() }]);
+      setActiveId(created.id);
+      setTaskSheetOpen(false);
+      showChatInAddress(created.id);
+      showToast(
+        fresh.item.summarised === false
+          ? "Fresh chat started. Claude couldn't summarise just now, so it starts from the latest messages instead."
+          : `Fresh chat started from a summary${fresh.costCents > 0 ? ` (the summary cost $${(fresh.costCents / 100).toFixed(2)})` : ""}.`,
+      );
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : "Couldn't start the fresh chat. Please try again.");
+    } finally {
+      setFreshFor(null);
+    }
+  }
+
   function deleteActive() {
     if (!activeId) return;
     const id = activeId;
@@ -1252,6 +1376,8 @@ export function AskBaba({
           onToggleTaskPanel={toggleTaskPanel}
           onRename={renameActive}
           onDelete={deleteActive}
+          onContinueFresh={canContinueFresh ? () => void continueInFreshChat() : undefined}
+          continuingFresh={Boolean(active && freshFor === active.id)}
         />
 
         {active ? (
@@ -1304,7 +1430,11 @@ export function AskBaba({
             </button>
           </div>
           <div className="relative min-h-0 flex-1 overflow-y-auto">
-            <TaskDetails conversation={active} />
+            <TaskDetails
+              conversation={active}
+              onContinueFresh={canContinueFresh ? () => void continueInFreshChat() : undefined}
+              continuingFresh={Boolean(active && freshFor === active.id)}
+            />
           </div>
         </aside>
       )}
@@ -1316,7 +1446,11 @@ export function AskBaba({
         {conversationList}
       </Sheet>
       <Sheet open={taskSheetOpen} onClose={() => setTaskSheetOpen(false)} side="bottom-on-phone" title="Task details">
-        <TaskDetails conversation={active} />
+        <TaskDetails
+              conversation={active}
+              onContinueFresh={canContinueFresh ? () => void continueInFreshChat() : undefined}
+              continuingFresh={Boolean(active && freshFor === active.id)}
+            />
       </Sheet>
     </div>
   );

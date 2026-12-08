@@ -68,6 +68,33 @@ export type Database = {
           },
         ]
       }
+      chat_model_picks: {
+        Row: {
+          conversation_id: string
+          effort: string | null
+          model: string | null
+          updated_at: string
+          updated_by: string | null
+          workspace_id: string
+        }
+        Insert: {
+          conversation_id: string
+          effort?: string | null
+          model?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id: string
+        }
+        Update: {
+          conversation_id?: string
+          effort?: string | null
+          model?: string | null
+          updated_at?: string
+          updated_by?: string | null
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       conversations: {
         Row: {
           cap_cents: number | null
@@ -442,6 +469,69 @@ export type Database = {
           tool_name?: string
           tool_use_id?: string
           workspace_id?: string
+        }
+        Relationships: []
+      }
+      trusted_actions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          expires_at: string | null
+          id: string
+          kind: "vercel_deploy" | "dns"
+          last_used_at: string | null
+          revoked_at: string | null
+          revoked_by: string | null
+          target: string
+          use_count: number
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          kind: "vercel_deploy" | "dns"
+          last_used_at?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          target: string
+          use_count?: number
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          expires_at?: string | null
+          id?: string
+          kind?: "vercel_deploy" | "dns"
+          last_used_at?: string | null
+          revoked_at?: string | null
+          revoked_by?: string | null
+          target?: string
+          use_count?: number
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      user_chat_settings: {
+        Row: {
+          effort: string | null
+          model: string | null
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          effort?: string | null
+          model?: string | null
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          effort?: string | null
+          model?: string | null
+          updated_at?: string
+          user_id?: string
         }
         Relationships: []
       }

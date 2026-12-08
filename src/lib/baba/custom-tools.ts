@@ -1,6 +1,7 @@
 import "server-only";
 import type { BetaManagedAgentsAgentCustomToolUseEvent } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import { after } from "next/server";
+import { findTrust, trustOffer, recordTrustUse } from "./trusted-actions";
 import {
   apiRequest,
   apiRequestSummary,
@@ -523,6 +524,31 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         const decided = await alreadyDecided(sessionId, event.id, { id: stepId, label: stepLabel }, emit);
         if (decided) return decided;
       }
+      // A step the workspace trusts (Settings → AI & spending → Trusted actions): no need to ask.
+      // Only when the person behind the chat is an owner or admin, as they would have to be to approve it.
+      const offer = trustOffer(event.name, input);
+      if (fresh && offer && canManageWorkspace(scope.ctx)) {
+        const trust = await findTrust(scope.workspaceId, offer);
+        if (trust) {
+          const trustedLabel = `${stepLabel} (trusted: no approval needed)`;
+          emit({ type: "step", id: stepId, label: trustedLabel, status: "running", detail: `Allowed without asking: ${offer.label} (Settings → AI & spending)` });
+          await recordTrustUse(scope.ctx, trust.id, offer, event.name, scope.conversationId);
+          const started = await decidePendingTool({
+            workspaceId: scope.workspaceId,
+            conversationId: scope.conversationId,
+            sessionId,
+            toolUseId: event.id,
+            allow: true,
+            ctx: scope.ctx,
+          });
+          if (started) {
+            // A deploy keeps running after this: show its progress until it's done
+            if (approvedRuns.has(event.id)) return (await alreadyDecided(sessionId, event.id, { id: stepId, label: trustedLabel }, emit)) ?? "handled";
+            emit({ type: "step", id: stepId, label: trustedLabel, status: started.ok ? "done" : "failed", detail: started.ok ? undefined : started.message.slice(0, 200) });
+            return "handled";
+          }
+        }
+      }
       // Show it as waiting in Activity
       await admin
         .from("tasks")
@@ -530,7 +556,14 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         .eq("conversation_id", scope.conversationId)
         .eq("status", "running");
       emit({ type: "step", id: stepId, label: `Waiting for your approval: ${stepLabel.toLowerCase()}`, status: "running" });
-      emit({ type: "approval", toolUseId: event.id, toolName: stepLabel, summary: summary(event.name, input), fresh });
+      emit({
+        type: "approval",
+        toolUseId: event.id,
+        toolName: stepLabel,
+        summary: summary(event.name, input),
+        fresh,
+        ...(offer ? { trust: { label: offer.label, durations: offer.durations } } : {}),
+      });
       return "awaiting_approval";
     }
 
@@ -632,7 +665,11 @@ export async function decidePendingTool(input: {
     // Following the chat meanwhile waits for this (and shows its progress) instead of asking again
     progressHubs.set(input.toolUseId, hub);
     approvedRuns.set(input.toolUseId, run);
-    after(() => run);
+    try {
+      after(() => run);
+    } catch {
+      // Outside a request (nothing to keep alive): the run carries on by itself
+    }
     return { ok: true as const, message: "Started. Baba will tell you here when it's finished (usually 1 to 5 minutes)." };
   }
   const result = await finish();

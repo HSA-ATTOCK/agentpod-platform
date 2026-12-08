@@ -224,6 +224,16 @@ How it works: the server that started a task keeps following it (running connect
 
 Errors: temporary ones (Claude overloaded or rate-limited, time-outs, dropped connections) are retried automatically from where the task stopped, at most twice per message and only within 30 minutes of the error, so opening an old chat never restarts paid work. Billing errors (no credit) are not retried; the chat explains and offers **Continue**.
 
+### C12. Cost controls and trusted actions (2026-12-10)
+
+1. Run in the Supabase SQL editor: `supabase/migrations/20261210090000_chat_model_picks.sql` (the model picked in Ask Baba follows people across devices) and `20261210100000_trusted_actions.sql` (trusted actions). Both are safe to run more than once. Until they're run, picks stay in each browser and Baba asks before every change, as before.
+2. Run `npm run baba:setup` (Baba's Vercel and Hostinger tools mention trusted actions), then deploy.
+
+Notes:
+- **Where did it go?** (Task details) reads each agent thread's cost from Claude (`sessions.threads.list`) for every session the chat used, and caches it for 30 seconds. Nothing is stored.
+- **Continue in a fresh chat** calls Claude Haiku 5.5 once through the Messages API (low effort, at most 6,000 output tokens). The summary's cost is saved as a task, so it counts towards the daily and monthly limits. The new chat's first message mounts the old chat's files after looking them up again through the person's access to the old chat.
+- **Trusted actions** are written only by the server (Row Level Security lets members read them). Only `vercel_deploy` (per project) and the three Hostinger DNS change tools (per domain, at most a day) can be trusted. A trusted step still runs as the person who started the chat, and only if they're an owner or admin. Audit log actions: `trust.created`, `trust.used`, `trust.removed`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

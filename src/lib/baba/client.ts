@@ -2,7 +2,9 @@
  * Browser-side helpers for talking to our /api/baba routes.
  * (The Anthropic API key stays on the server; the browser never sees it.)
  */
+import type { ChatModelChoice, ModelPicks } from "./chat-models";
 import type { BabaChatRequest, BabaStreamEvent } from "./protocol";
+import type { ChatItem } from "@/types/chat";
 
 async function readError(response: Response) {
   try {
@@ -105,11 +107,17 @@ export async function interruptBaba(conversationId: string) {
  * Sends a person's answer to an approval card. `decided` is set when it had already been answered
  * (in another tab, on a notification, or a repeated card): how it was decided then.
  */
-export async function confirmBabaTool(conversationId: string, toolUseId: string, allow: boolean): Promise<{ decided?: "approved" | "rejected" }> {
+export async function confirmBabaTool(
+  conversationId: string,
+  toolUseId: string,
+  allow: boolean,
+  /** "Approve, and allow this for…" (owners and admins): how long Baba may do it without asking. */
+  trust?: "hour" | "day" | "always",
+): Promise<{ decided?: "approved" | "rejected"; trustedUntil?: string | null; trustError?: string }> {
   const response = await fetch("/api/baba/confirm", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ conversationId, toolUseId, allow }),
+    body: JSON.stringify({ conversationId, toolUseId, allow, ...(trust ? { trust } : {}) }),
   });
   if (response.status === 409) {
     const body = (await response.clone().json().catch(() => ({}))) as { decided?: unknown };
@@ -120,7 +128,51 @@ export async function confirmBabaTool(conversationId: string, toolUseId: string,
   }
   if (!response.ok) throw new Error(await readError(response));
   void clearChatNotifications(conversationId);
-  return {};
+  if (!trust) return {};
+  const body = (await response.json().catch(() => ({}))) as { trustedUntil?: string | null; trustError?: string };
+  return { trustedUntil: body.trustedUntil, trustError: body.trustError };
+}
+
+/** The models picked in Ask Baba, from the server (null when it couldn't be reached). */
+export async function fetchModelPicks(workspaceId: string): Promise<ModelPicks | null> {
+  try {
+    const response = await fetch(`/api/baba/model-picks?workspaceId=${encodeURIComponent(workspaceId)}`, { cache: "no-store" });
+    if (!response.ok) return null;
+    return (await response.json()) as ModelPicks;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Saves a pick on the server: for a chat (from its next message) when conversationId is given,
+ * otherwise for new chats. pick undefined removes it. Throws if it couldn't be saved.
+ */
+export async function saveModelPick(workspaceId: string, input: { conversationId?: string; pick: ChatModelChoice | null | undefined }) {
+  const response = await fetch("/api/baba/model-picks", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId, conversationId: input.conversationId, pick: input.pick ?? null, clear: input.pick === undefined }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+}
+
+export type FreshChat = {
+  conversation: { id: string; title: string; updatedAt: string; createdBy: string };
+  item: Extract<ChatItem, { type: "handover" }>;
+  /** What the summary cost, in cents (0 when the latest messages were carried instead). */
+  costCents: number;
+};
+
+/** "Continue in a fresh chat": summarises the chat and starts a new chat from the summary. */
+export async function startFreshChat(workspaceId: string, conversationId: string): Promise<FreshChat> {
+  const response = await fetch("/api/baba/fresh-chat", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ workspaceId, conversationId }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  return (await response.json()) as FreshChat;
 }
 
 /** Answered in the app: remove that chat's notification from the phone / computer (and the icon count). */

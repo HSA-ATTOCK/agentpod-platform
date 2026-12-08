@@ -1,10 +1,11 @@
-import { ClipboardList, Download } from "lucide-react";
+import { ClipboardList, Download, Loader2, MessageSquarePlus } from "lucide-react";
 import type { ReactNode } from "react";
 import { fileKindMeta, getTaskDetails, toolMeta } from "@/lib/chat-meta";
 import { groupSteps } from "@/lib/chat/steps";
 import type { Conversation } from "@/types/chat";
 import { StepStatusIcon } from "./step-status-icon";
 import { FileDownloadLink } from "@/components/ui/file-download-link";
+import { CostBreakdownPanel } from "./cost-breakdown";
 
 function formatUsd(cents: number) {
   return `$${(cents / 100).toFixed(2)}`;
@@ -19,8 +20,21 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** What Baba is doing for the current task: plan, files, sources, tools. */
-export function TaskDetails({ conversation }: { conversation: Conversation | null }) {
+/** A chat this long (messages sent) or this expensive gets a stronger nudge to carry on afresh. */
+const LONG_CHAT_MESSAGES = 12;
+const LONG_CHAT_CENTS = 500;
+
+/** What Baba is doing for the current task: cost, plan, files, sources, tools. */
+export function TaskDetails({
+  conversation,
+  onContinueFresh,
+  continuingFresh,
+}: {
+  conversation: Conversation | null;
+  /** "Continue in a fresh chat" (set when the chat can: started, not busy, and you can write). */
+  onContinueFresh?: () => void;
+  continuingFresh?: boolean;
+}) {
   const { steps, files, sources, tools } = getTaskDetails(conversation);
   const cost = conversation?.cost;
   const isEmpty = steps.length + files.length + sources.length + tools.length === 0 && !cost;
@@ -40,6 +54,8 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
   }
 
   const done = steps.filter((s) => s.status === "done").length;
+  const sent = conversation?.items.filter((i) => i.type === "user").length ?? 0;
+  const isLong = sent >= LONG_CHAT_MESSAGES || (cost?.cents ?? 0) >= LONG_CHAT_CENTS;
 
   return (
     <div className="space-y-6 p-4">
@@ -65,6 +81,26 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
             </div>
           )}
           <p className="mt-1.5 text-[11px] text-subtle">At list prices, updated while Baba works.</p>
+          {conversation?.sessionId && !conversation.isSample && <CostBreakdownPanel key={conversation.id} conversationId={conversation.id} />}
+          {(onContinueFresh || continuingFresh) && (
+            <div className="mt-3 rounded-xl border border-border bg-surface-raised p-3">
+              <p className="text-xs text-muted">
+                {isLong
+                  ? "This chat is long: every message makes Claude re-read all of it, so each one costs more. "
+                  : "Each message makes Claude re-read the whole chat. "}
+                A fresh chat carries on from a short summary (and keeps the files), so it costs less per message.
+              </p>
+              <button
+                type="button"
+                onClick={onContinueFresh}
+                disabled={continuingFresh}
+                className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-foreground transition-colors hover:bg-surface-hover disabled:opacity-60"
+              >
+                {continuingFresh ? <Loader2 aria-hidden="true" className="size-3.5 animate-spin" /> : <MessageSquarePlus aria-hidden="true" className="size-3.5" />}
+                {continuingFresh ? "Summarising…" : "Continue in a fresh chat"}
+              </button>
+            </div>
+          )}
         </Section>
       )}
 

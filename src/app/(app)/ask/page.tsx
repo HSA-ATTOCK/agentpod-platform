@@ -3,6 +3,7 @@ import { AskBaba } from "@/components/ask/ask-baba";
 import { FillScreen } from "@/components/layout/fill-screen";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { listConversations } from "@/lib/data/conversations";
+import { readModelPicks } from "@/lib/baba/model-picks";
 import { getStartState } from "@/lib/data/getting-started";
 import { babaDefaultModelLabel } from "@/lib/data/pages";
 import { Suspense } from "react";
@@ -16,10 +17,11 @@ function one(value: string | string[] | undefined) {
 
 async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [conversations, startState, defaultModel] = await Promise.all([
+  const [conversations, startState, defaultModel, picks] = await Promise.all([
     listConversations(ctx, 50, one(params.c)),
     getStartState(ctx),
     babaDefaultModelLabel(ctx.supabase),
+    readModelPicks(ctx),
   ]);
 
   return (
@@ -37,6 +39,7 @@ async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
         workflowId={one(params.workflow)}
         startState={startState}
         defaultModel={defaultModel}
+        initialPicks={picks}
       />
     </main>
   );

@@ -38,7 +38,8 @@ export { vercelEnvRequest };
  *   forms keep arriving in Baba;
  * - an app's source (an "-app-source.zip" from the conversation): Vercel installs and builds it,
  *   with settings (API keys, database address) entered through the secure settings box.
- * Deploying and adding a domain always need a person's approval.
+ * Deploying and adding a domain need a person's approval (an owner or admin can trust deploys of
+ * one project for a while: lib/baba/trusted-actions).
  */
 
 export const VERCEL_PROVIDER = "vercel";

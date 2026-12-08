@@ -108,9 +108,19 @@ export function ModelPicker({ choice: newChatChoice, onChange: onNewChatChange, 
                   checked={choice?.model === m.id}
                   onChange={() => onChange({ model: m.id as ChatModelId, effort: choice?.effort ?? "medium" })}
                 />
-                <span>
-                  <span className="block text-sm font-medium text-foreground">{m.label}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+                    <span className="text-sm font-medium text-foreground">{m.label}</span>
+                    <span className="text-xs text-muted">
+                      <span aria-hidden="true" className="font-semibold tracking-tight">
+                        <span className="text-warning">{"$".repeat(m.price.level)}</span>
+                        <span className="text-subtle opacity-40">{"$".repeat(4 - m.price.level)}</span>
+                      </span>{" "}
+                      {m.price.relative}
+                    </span>
+                  </span>
                   <span className="block text-xs text-muted">{m.description}</span>
+                  <span className="block text-[11px] text-subtle">{m.price.perMillion} per million tokens</span>
                 </span>
               </label>
             ))}
@@ -141,6 +151,11 @@ export function ModelPicker({ choice: newChatChoice, onChange: onNewChatChange, 
           <p className="text-xs text-subtle">
             {started ? "Used for Baba in this chat" : "Used for Baba in your new chats"}. Specialists such as the Website Builder
             keep their own model. Each chat&apos;s spending cap still applies.
+          </p>
+          <p className="text-xs text-subtle">
+            Prices are Anthropic&apos;s list prices; a token is about ¾ of a word. Every message re-reads the chat so far, so long
+            chats cost more per message whatever the model: &ldquo;Continue in a fresh chat&rdquo; (in the chat&apos;s menu) starts
+            again with a short summary.
           </p>
         </div>
       </Sheet>

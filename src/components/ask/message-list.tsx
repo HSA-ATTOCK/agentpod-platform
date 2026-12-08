@@ -21,6 +21,7 @@ import {
   UserMessage,
 } from "./chat-items";
 import { DeployProgressCard } from "./deploy-progress-card";
+import { HandoverCard } from "./handover-card";
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
 import { HostingerRequestCard } from "./hostinger-card";
 import { VercelRequestCard } from "./vercel-card";
@@ -33,7 +34,8 @@ type MessageListProps = {
   items: ChatItem[];
   working: boolean;
   onUpdateItem: (itemId: string, patch: Partial<ChatItem>) => void;
-  onToolDecision: (itemId: string, toolUseId: string, allow: boolean) => Promise<void>;
+  /** `trust`: approve and let Baba do this kind of step without asking for a while (owners and admins). */
+  onToolDecision: (itemId: string, toolUseId: string, allow: boolean, trust?: "hour" | "day" | "always") => Promise<void>;
   onContinue: (itemId: string) => void;
   /** Spend so far, shown on the "paused at cap" card. */
   cost?: { cents: number; capCents: number | null };
@@ -102,7 +104,7 @@ function renderItem(
       );
     case "tool_approval":
       return (
-        <ToolApprovalCard item={item} onDecide={(allow) => onToolDecision(item.id, item.toolUseId, allow)} />
+        <ToolApprovalCard item={item} canTrust={canManage} onDecide={(allow, trust) => onToolDecision(item.id, item.toolUseId, allow, trust)} />
       );
     case "connect_request":
       return <ConnectRequestCard item={item} {...cardProps} />;
@@ -125,6 +127,7 @@ function renderItem(
     case "task_time":
       return <TaskTime item={item} />;
     case "user":
+    case "handover": // shown full width, see below
       return null;
   }
 }
@@ -245,6 +248,7 @@ export function MessageList({
               const editable = canWrite && onEdit && !working && item.id === lastUserId && item.text;
               return mark(<UserMessage item={item} onEdit={editable ? () => onEdit(item.text) : undefined} />);
             }
+            if (item.type === "handover") return mark(<HandoverCard item={item} started={items.some((i) => i.type === "user")} />);
             const previous = items[index - 1];
             const showAvatar = !NO_AVATAR.has(item.type) || previous?.type === "user";
             return mark(
