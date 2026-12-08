@@ -1,5 +1,6 @@
 import "server-only";
 import type { BetaManagedAgentsStreamSessionEvents } from "@anthropic-ai/sdk/resources/beta/sessions/events";
+import type { BetaManagedAgentsSessionAgentUpdate } from "@anthropic-ai/sdk/resources/beta/sessions/sessions";
 import { googleTools } from "../../../baba/google-tools.mjs";
 import { workspaceTools } from "../../../baba/workspace-tools.mjs";
 import { chat, costCents as modelCost, parseExternalModels, ProviderError, providerConfigured, type ExternalModel, type Turn } from "@/lib/ai/gateway";
@@ -127,26 +128,37 @@ function claudeConfig(workspaceId: string, input: CustomAgentInput) {
       "Your instructions from the business:",
       input.instructions,
     ].join("\n"),
-    tools: [
-      {
-        type: "agent_toolset_20260401" as const,
-        default_config: { enabled: false, permission_policy: { type: "always_allow" as const } },
-        configs: [
-          { name: "bash" as const, enabled: true },
-          { name: "read" as const, enabled: true },
-          { name: "write" as const, enabled: true },
-          { name: "edit" as const, enabled: true },
-          { name: "glob" as const, enabled: true },
-          { name: "grep" as const, enabled: true },
-          { name: "web_search" as const, enabled: input.webAccess },
-          { name: "web_fetch" as const, enabled: input.webAccess },
-        ],
-      },
-      ...toolDefinitions(input.tools ?? []),
-    ],
+    tools: agentTools(input.webAccess, input.tools ?? []),
   };
 }
 
+/**
+ * A custom agent's tools. Web access is web_search plus read_web_page (run on our server):
+ * web_fetch follows the sandbox's network rules, which allow no websites, so it always failed.
+ */
+function agentTools(webAccess: boolean, tools: string[]) {
+  const readPage = (workspaceTools as ToolDefinition[]).find((t) => t.name === "read_web_page");
+  return [
+    {
+      type: "agent_toolset_20260401" as const,
+      default_config: { enabled: false, permission_policy: { type: "always_allow" as const } },
+      configs: [
+        { name: "bash" as const, enabled: true },
+        { name: "read" as const, enabled: true },
+        { name: "write" as const, enabled: true },
+        { name: "edit" as const, enabled: true },
+        { name: "glob" as const, enabled: true },
+        { name: "grep" as const, enabled: true },
+        { name: "web_search" as const, enabled: webAccess },
+        { name: "web_fetch" as const, enabled: false },
+      ],
+    },
+    ...toolDefinitions(tools),
+    ...(webAccess && readPage ? [readPage] : []),
+  ];
+}
+
+type SessionAgentUpdate = BetaManagedAgentsSessionAgentUpdate;
 type AgentsUpdate = Parameters<ReturnType<typeof getClaude>["beta"]["agents"]["update"]>[1];
 type AgentsCreate = Parameters<ReturnType<typeof getClaude>["beta"]["agents"]["create"]>[0];
 
@@ -239,7 +251,7 @@ export async function listCustomAgentsText(ctx: AppContext) {
 }
 
 /** The run_custom_agent tool: runs the agent on one task in its own session and returns its answer. */
-type RunnableAgent = { id: string; name: string; tools: string[] | null; model: string; instructions: string };
+type RunnableAgent = { id: string; name: string; tools: string[] | null; model: string; instructions: string; web_access?: boolean | null };
 
 /** Runs one connected tool for a custom agent: only tools on the agent's own list, with the workspace's permissions. */
 async function runAgentTool(
@@ -250,7 +262,8 @@ async function runAgentTool(
   input: Record<string, unknown>,
   sessionId: string,
 ): Promise<{ text: string; isError: boolean }> {
-  if (!isAllowedTool(name) || !(agent.tools ?? []).includes(name)) return { text: `${agent.name} isn't allowed to use "${name}".`, isError: true };
+  const webPage = name === "read_web_page" && agent.web_access === true;
+  if (!webPage && (!isAllowedTool(name) || !(agent.tools ?? []).includes(name))) return { text: `${agent.name} isn't allowed to use "${name}".`, isError: true };
   const r = GOOGLE_TOOL_NAMES.has(name)
     ? await runGoogleTool(name, input, { workspaceId: ctx.workspace.id, sessionId })
     : await runWorkspaceTool(name, input, { ctx, sessionId, conversationId: scope.conversationId });
@@ -377,7 +390,7 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   if (task.length < 10) throw new CustomAgentError("Give the agent a complete task: it can't see this conversation.");
   const { data: agent } = await ctx.supabase
     .from("custom_agents")
-    .select("id, name, enabled, claude_agent_id, max_cost_usd, tools, model, instructions")
+    .select("id, name, enabled, claude_agent_id, max_cost_usd, tools, model, instructions, web_access")
     .eq("workspace_id", ctx.workspace.id)
     .ilike("name", likeExact(input.agent.trim()))
     .maybeSingle();
@@ -402,6 +415,12 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
     budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
     metadata: { workspace_id: ctx.workspace.id, conversation_id: scope.conversationId, custom_agent_id: agent.id },
   });
+  // Agents saved before read_web_page still have web_fetch (which always fails): give this run today's tools
+  if (agent.web_access) {
+    await claude.beta.sessions
+      .update(session.id, { agent: { tools: agentTools(true, agent.tools ?? []) as unknown as SessionAgentUpdate["tools"] } })
+      .catch((e: unknown) => console.error("[custom-agents] tools update", e instanceof Error ? e.message : e));
+  }
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), RUN_TIMEOUT_MS);

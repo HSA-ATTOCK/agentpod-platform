@@ -84,7 +84,7 @@ function checkAddress(raw: string) {
 export type Got = { url: string; status: number; type: string; body: Uint8Array };
 
 /** GET with redirects followed by hand (each hop checked) and a size cap. */
-async function get(raw: string, maxBytes: number, deadline: number): Promise<Got> {
+export async function get(raw: string, maxBytes: number, deadline: number): Promise<Got> {
   let current = raw;
   for (let hop = 0; hop < 6; hop++) {
     checkAddress(current);

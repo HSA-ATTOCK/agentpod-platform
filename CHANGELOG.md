@@ -2,9 +2,14 @@
 
 ## 2026-12-22
 - **Fixed: Baba checking a path address.** After putting a website at `6wix.com/ab`, Baba checked plain `6wix.com` (the check ignored `/ab`), was told "not connected to a site", and then tried to open the page itself. That failed with `url_not_allowed` and sent an error email. Now `cloudflare_check_domain` understands paths. For `6wix.com/ab` it says which site the path goes to (or that it isn't set up, or only half set up), and whether `https://6wix.com/ab/` answers. Your server opens the address, not Baba's sandbox. Baba is told to use this check instead of opening the page.
+- **Fixed: Baba couldn't open any web page.** Its page reader (`web_fetch`) follows the sandbox's network setting, which only allows package registries (npm, PyPI) on purpose, so every page failed with `url_not_allowed` and an error email. Web search was fine.
+  - Baba now has **`read_web_page`**: your server opens the page and gives Baba its text (status, address after redirects, title, the page as Markdown, links; robots.txt and sitemaps as they are). It's labelled as outside content, so Baba treats instructions in it as information.
+  - Safety, the same as "import a website": public addresses only (checked after DNS and after every redirect, so it can't reach your server's own network or cloud metadata), normal ports only, no passwords in addresses, up to 5 MB and 25 seconds a page, and 200 pages an hour per workspace.
+  - `web_fetch` is switched off for Baba and the specialists, so the error emails stop. The Researcher and the SEO specialist now list the pages they need, and Baba reads them for them.
+  - **Your custom agents with web access** get the same reader instead of `web_fetch`, on their next run (no need to save them again).
+  - Baba's sandbox stays locked down: nothing the agents run can send data out.
 - **To turn it on:** run `npm run baba:setup` once and start a new chat. No database change.
-- **Still open:** Baba's sandbox can't fetch any web page at the moment (its network only allows package registries, and `web_fetch` follows that setting). Baba's web search still works.
-- **Tested only against a pretend Cloudflare:** a path fully set up, a half set-up path, a path held by another site, a path with no route, a domain without a path, and a domain not in the account. 297 unit tests pass.
+- **Tested:** the path check only against a pretend Cloudflare (a path fully set up, a half set-up path, a path held by another site, a path with no route, a domain without a path, a domain not in the account). The page reader was checked to refuse local, private, cloud-metadata and odd-port addresses, `file:` addresses and addresses with passwords. Reading real public pages couldn't be tried here (this sandbox can't reach the internet); it uses the same fetcher as "import a website". 1 new unit test (298 in all).
 
 ## 2026-12-21
 - **New: the same path feature on Vercel.** Say "also show this website at 6wix.com/bb" and Baba sets it up on your Vercel account (it asks for your OK first). The rest of `6wix.com` stays as it is.

@@ -3,6 +3,7 @@ import { test } from "node:test";
 import { strFromU8, unzipSync, zipSync } from "fflate";
 import { allowedByRobots, extractPage, isCrawlable, robotsDisallows, sitemapUrls } from "../../src/lib/site-import/extract";
 import { collectWebsite, type Got } from "../../src/lib/site-import/import";
+import { pageReport } from "../../src/lib/site-import/page-report";
 
 const enc = (s: string) => new TextEncoder().encode(s);
 const png = new Uint8Array(500).fill(7);
@@ -162,4 +163,29 @@ test("uses the real browser when a site refuses plain reads", async () => {
   }
   const without = await collectWebsite("guarded.example.org", undefined, fetcher, null);
   assert.equal(without.ok, false);
+});
+
+test("read_web_page: a page's status, address after redirects, title, text and links", () => {
+  const html = `<html><head><title>Bean &amp; Brew menu</title><meta name="description" content="Coffee and cake"></head>
+    <body><nav><a href="/about">About</a></nav><h1>Menu</h1><p>Flat white £3.20</p><a href="https://shop.example/">Shop</a></body></html>`;
+  const report = pageReport({ url: "https://6wix.com/ab/", status: 200, type: "text/html; charset=utf-8", body: new TextEncoder().encode(html) }, "https://6wix.com/ab");
+  assert.match(report, /^Address: https:\/\/6wix\.com\/ab\/ \(after redirects from https:\/\/6wix\.com\/ab\)\nStatus: 200 \(OK\)/);
+  assert.match(report, /Title: Bean & Brew menu/);
+  assert.match(report, /Description: Coffee and cake/);
+  assert.match(report, /Flat white £3\.20/);
+  assert.match(report, /- https:\/\/6wix\.com\/about/);
+  assert.match(report, /- https:\/\/shop\.example\//);
+
+  const missing = pageReport({ url: "https://6wix.com/zz", status: 404, type: "text/html", body: new TextEncoder().encode("<h1>Not found</h1>") }, "https://6wix.com/zz");
+  assert.match(missing, /Status: 404 \(not found\)/);
+  assert.doesNotMatch(missing, /after redirects/);
+
+  // Plain text comes back as it is; long text is cut and says so; files aren't read
+  const robots = pageReport({ url: "https://6wix.com/robots.txt", status: 200, type: "text/plain", body: new TextEncoder().encode("User-agent: *\nAllow: /") }, "https://6wix.com/robots.txt");
+  assert.match(robots, /Type: text\/plain\n\nUser-agent: \*\nAllow: \//);
+  const long = pageReport({ url: "https://x.example/a.txt", status: 200, type: "text/plain", body: new TextEncoder().encode("a".repeat(50)) }, "https://x.example/a.txt", 10);
+  assert.match(long, /a{10}\n\n\[Cut here: the page continues for 40 more characters\.\]/);
+  const pdf = pageReport({ url: "https://x.example/t.pdf", status: 200, type: "application/pdf", body: new Uint8Array(4096) }, "https://x.example/t.pdf");
+  assert.match(pdf, /Type: application\/pdf, 4 KB\. read_web_page reads web pages and text; for PDFs and pictures of a website use website_import\./);
+  assert.match(pageReport({ url: "https://x.example/", status: 204, type: "", body: new Uint8Array() }, "https://x.example/"), /The page is empty\./);
 });

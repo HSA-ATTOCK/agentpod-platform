@@ -10,6 +10,7 @@ import { dbQuery } from "@/lib/integrations/databases";
 import { deleteMemory, memoryText, saveMemory, searchKnowledge } from "@/lib/knowledge/knowledge";
 import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
+import { readWebPage } from "@/lib/site-import/read-page";
 import { listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
 
 /**
@@ -38,6 +39,7 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "request_database_connection",
   "db_query",
   "website_import",
+  "read_web_page",
 ]);
 
 /** Changes a person must approve first. */
@@ -62,6 +64,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   request_database_connection: "Asking you to connect a database",
   db_query: "Querying your database (read-only)",
   website_import: "Reading the website: pages, logo, photos and documents",
+  read_web_page: "Reading a web page",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -141,6 +144,8 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return await dbQuery(ctx.workspace.id, input);
       case "website_import":
         return await importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
+      case "read_web_page":
+        return await readWebPage(ctx, str(input, "url"));
       default:
         return { text: `Unknown tool "${name}".`, isError: true };
     }

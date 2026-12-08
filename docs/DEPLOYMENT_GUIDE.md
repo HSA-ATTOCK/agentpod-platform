@@ -183,6 +183,10 @@ Nothing to set up: deploy and run `npm run baba:setup` once. How it works, for w
 - Running Baba outside Docker: install Chromium and set `CHROMIUM_PATH` (for example `/usr/bin/chromium`) to enable the browser; without it, JavaScript-built pages are read from their raw HTML and the README says so.
 - Some sites block every automated visitor even in a browser (strong bot protection or a login). Baba then says so and asks for the content to be uploaded instead.
 
+### Reading web pages (read_web_page)
+
+Baba's sandbox network (`baba/team.mjs`, `environment`) allows only package registries, so code the agents run can't send data out. `web_fetch` follows that setting, so it is switched off. Baba (and custom agents with web access) read pages with the **`read_web_page`** tool instead. It runs on this server (`src/lib/site-import/read-page.ts`) with the same safe fetcher as "import a website": public addresses only, checked at connection time and after every redirect; ports 80/443; 5 MB and 25 s per page; 200 pages an hour per workspace. Your server needs normal outbound internet access for it. `web_search` is unaffected.
+
 ### C9. Vercel (putting websites and apps on the customer's own Vercel account)
 
 Nothing to set up on the server: deploy, run `npm run baba:setup` once and start a new chat. Each workspace connects its own Vercel account:
