@@ -38,7 +38,7 @@ create index if not exists trusted_actions_lookup_idx
 alter table public.trusted_actions enable row level security;
 drop policy if exists "trusted_actions: members read" on public.trusted_actions;
 create policy "trusted_actions: members read" on public.trusted_actions
-  for select to authenticated using (public.is_workspace_member(workspace_id));
+  for select to authenticated using ((select private.is_workspace_member(workspace_id)));
 revoke insert, update, delete on table public.trusted_actions from anon, authenticated;
 
 comment on table public.trusted_actions is 'Steps Baba may do without asking each time (Settings → AI & spending → Trusted actions).';

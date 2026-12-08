@@ -44,7 +44,7 @@ create index if not exists vercel_deploys_created_by_idx on public.vercel_deploy
 alter table public.vercel_deploys enable row level security;
 drop policy if exists "vercel_deploys: members read" on public.vercel_deploys;
 create policy "vercel_deploys: members read" on public.vercel_deploys
-  for select to authenticated using (public.is_workspace_member(workspace_id));
+  for select to authenticated using ((select private.is_workspace_member(workspace_id)));
 revoke insert, update, delete on table public.vercel_deploys from anon, authenticated;
 
 comment on table public.vercel_deploys is 'Deploys Baba made to the workspace''s Vercel account (Websites page).';

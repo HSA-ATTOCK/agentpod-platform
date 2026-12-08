@@ -26,7 +26,7 @@ create index if not exists chat_model_picks_workspace_idx on public.chat_model_p
 alter table public.chat_model_picks enable row level security;
 drop policy if exists "chat_model_picks: members read" on public.chat_model_picks;
 create policy "chat_model_picks: members read" on public.chat_model_picks
-  for select to authenticated using (public.is_workspace_member(workspace_id));
+  for select to authenticated using ((select private.is_workspace_member(workspace_id)));
 revoke insert, update, delete on table public.chat_model_picks from anon, authenticated;
 
 create table if not exists public.user_chat_settings (
