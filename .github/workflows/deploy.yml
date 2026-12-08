@@ -1,12 +1,20 @@
 name: Deploy to AWS
 
-# Manual only: Actions → "Deploy to AWS" → Run workflow.
+# Runs by hand: Actions → "Deploy to AWS" → Run workflow (pick the branch, then the environment).
+# Or automatically on every push to one branch: set the repository variable AUTO_DEPLOY_BRANCH to
+# that branch's name (e.g. claude/phase-1-foundation). Leave it unset to deploy only by hand.
+#
 # One-time setup (see docs/DEPLOYMENT_GUIDE.md):
 #   - repository variables: AWS_REGION, ECR_REPOSITORY_URL, ECS_CLUSTER, APP_URL,
 #     NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
 #   - repository secret:   AWS_DEPLOY_ROLE_ARN (the github_deploy_role_arn Terraform output: a role
 #     GitHub assumes through OIDC, allowed only to push to ECR and update the ECS service).
 #     No AWS keys are stored in GitHub.
+#   - optional secrets:    SMOKE_EMAIL, SMOKE_PASSWORD (from npm run smoke:setup): after each deploy,
+#     a real chat with Baba is tried end to end on the live site (a few cents of Claude usage).
+#
+# Each run: checks (type check, lint, unit tests) → build the image and roll it out → make sure the
+# new version is the one answering → the smoke test, when its account is set up.
 on:
   workflow_dispatch:
     inputs:
@@ -15,20 +23,44 @@ on:
         type: choice
         options: [production, staging]
         default: production
+  push:
 
 permissions:
   contents: read
   id-token: write
 
-concurrency:
-  group: deploy-${{ inputs.environment }}
-  cancel-in-progress: false
-
 jobs:
-  deploy:
+  checks:
+    # A push deploys only when it's to the AUTO_DEPLOY_BRANCH (any other push: nothing runs)
+    if: github.event_name == 'workflow_dispatch' || (vars.AUTO_DEPLOY_BRANCH != '' && github.ref_name == vars.AUTO_DEPLOY_BRANCH)
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
+    timeout-minutes: 15
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: sb_publishable_placeholder
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+
+  deploy:
+    needs: checks
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment || 'production' }}
+    # One deploy at a time per environment (on the job, so skipped pushes from other branches never queue)
+    concurrency:
+      group: deploy-${{ inputs.environment || 'production' }}
+      cancel-in-progress: false
     timeout-minutes: 30
+    outputs:
+      app_url: ${{ vars.APP_URL }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,6 +79,8 @@ jobs:
       - name: Log in to ECR
         run: aws ecr get-login-password | docker login --username AWS --password-stdin "${{ vars.ECR_REPOSITORY_URL }}"
 
+      # The image records which commit, branch and repository it was built from, and when: Admin →
+      # System health shows them, with the branch's updates that aren't live yet.
       - name: Build and push the image
         run: |
           TAG="${GITHUB_SHA::12}"
@@ -55,6 +89,9 @@ jobs:
             --build-arg NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY="${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}" \
             --build-arg NEXT_PUBLIC_SITE_URL="${{ vars.APP_URL }}" \
             --build-arg BABA_VERSION="$TAG" \
+            --build-arg BABA_BRANCH="$GITHUB_REF_NAME" \
+            --build-arg BABA_REPO="$GITHUB_REPOSITORY" \
+            --build-arg BABA_BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
             -t "${{ vars.ECR_REPOSITORY_URL }}:$TAG" -t "${{ vars.ECR_REPOSITORY_URL }}:latest" .
           docker push --all-tags "${{ vars.ECR_REPOSITORY_URL }}"
 
@@ -63,5 +100,53 @@ jobs:
           aws ecs update-service --cluster "${{ vars.ECS_CLUSTER }}" --service web --force-new-deployment > /dev/null
           aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" --services web
 
-      - name: Check health
-        run: curl -fsS "${{ vars.APP_URL }}/api/health"
+      # "Stable" is also what AWS says after rolling back to the old version, so check which
+      # version actually answers.
+      - name: Check the new version is live
+        run: |
+          TAG="${GITHUB_SHA::12}"
+          for _ in $(seq 1 24); do
+            BODY="$(curl -fsS "${{ vars.APP_URL }}/api/health" || true)"
+            LIVE="$(printf '%s' "$BODY" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("version") or "")' 2>/dev/null || true)"
+            if [ "$LIVE" = "$TAG" ]; then echo "Live: $TAG ($BODY)"; exit 0; fi
+            echo "Waiting for $TAG to answer (now: ${LIVE:-no answer})"
+            sleep 5
+          done
+          echo "::error::The site still runs ${LIVE:-an unknown version}, not $TAG. AWS probably rolled back because the new version didn't start: check the ECS service's events and the app logs in CloudWatch."
+          exit 1
+
+  # A real chat on the live site: send a message, a file, an approval, a model switch, a reload.
+  smoke:
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      HAS_ACCOUNT: ${{ secrets.SMOKE_EMAIL != '' && secrets.SMOKE_PASSWORD != '' }}
+      SMOKE_URL: ${{ needs.deploy.outputs.app_url }}
+      SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+      SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+    steps:
+      - name: No smoke test account set up (skipping)
+        if: env.HAS_ACCOUNT != 'true'
+        run: echo "Run npm run smoke:setup, then add SMOKE_EMAIL and SMOKE_PASSWORD as repository secrets to try a real chat after each deploy."
+      - uses: actions/checkout@v4
+        if: env.HAS_ACCOUNT == 'true'
+      - uses: actions/setup-node@v4
+        if: env.HAS_ACCOUNT == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.HAS_ACCOUNT == 'true'
+        run: npm ci
+      - if: env.HAS_ACCOUNT == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Smoke test
+        if: env.HAS_ACCOUNT == 'true'
+        run: npm run smoke
+      - name: Keep the failure screenshot
+        if: failure() && env.HAS_ACCOUNT == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-test-failure
+          path: test-results/
+          retention-days: 7

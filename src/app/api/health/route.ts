@@ -1,9 +1,12 @@
+import { liveRelease } from "@/lib/platform/release";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
 /**
  * GET /api/health — for load balancers and uptime monitors.
- * 200 when the app and the database answer; 503 otherwise. Shows no configuration details.
+ * 200 when the app and the database answer; 503 otherwise. Shows no configuration details: only the
+ * running version (the commit it was built from), which the deploy workflow checks to be sure the new
+ * version is the one answering (AWS quietly keeps the old one if the new one fails to start).
  */
 export async function GET() {
   const started = Date.now();
@@ -21,7 +24,7 @@ export async function GET() {
     database = false;
   }
   return Response.json(
-    { status: database ? "ok" : "degraded", database, ms: Date.now() - started },
+    { status: database ? "ok" : "degraded", database, version: liveRelease().version, ms: Date.now() - started },
     { status: database ? 200 : 503, headers: { "Cache-Control": "no-store" } },
   );
 }

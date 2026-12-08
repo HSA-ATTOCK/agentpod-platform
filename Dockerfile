@@ -27,9 +27,16 @@ RUN mkdir -p public && npm run build
 
 FROM public.ecr.aws/docker/library/node:22-alpine AS run
 WORKDIR /app
-# Which commit this is (shown in error report emails)
+# Which commit this is (shown in error report emails), and where it came from: Admin → System health
+# compares it with the branch on GitHub to show the updates that aren't live yet
 ARG BABA_VERSION=unknown
-ENV BABA_VERSION=$BABA_VERSION
+ARG BABA_BRANCH=
+ARG BABA_REPO=
+ARG BABA_BUILT_AT=
+ENV BABA_VERSION=$BABA_VERSION \
+    BABA_BRANCH=$BABA_BRANCH \
+    BABA_REPO=$BABA_REPO \
+    BABA_BUILT_AT=$BABA_BUILT_AT
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \

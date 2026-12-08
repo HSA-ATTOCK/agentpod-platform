@@ -2,6 +2,7 @@ import { CircleCheck, CircleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { AdminPage } from "@/components/admin/admin-page";
 import { ErrorEmailTest } from "@/components/admin/error-email-test";
+import { ReleaseStatus } from "@/components/admin/release-status";
 import { AdminTable, Section, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
@@ -26,6 +27,9 @@ async function Content() {
           </div>
         ))}
       </div>
+      <Section title="Live version" description="The version running now, and the updates on its branch that aren't live yet (checked with GitHub every few minutes).">
+        <ReleaseStatus />
+      </Section>
       <Section title="Error emails" description="Every server error, browser error and failed task is emailed with the details. Send a test to check it arrives.">
         <ErrorEmailTest status={errorAlertsStatus()} />
       </Section>

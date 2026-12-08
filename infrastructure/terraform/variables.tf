@@ -50,7 +50,7 @@ variable "memory" {
 }
 
 variable "optional_secret_keys" {
-  description = "Optional server settings you've added to the app secret, e.g. [\"BABA_PROFILE\", \"GOOGLE_CLIENT_ID\", \"GOOGLE_CLIENT_SECRET\", \"STRIPE_SECRET_KEY\", \"STRIPE_WEBHOOK_SECRET\", \"OPENAI_API_KEY\", \"GEMINI_API_KEY\", \"VOYAGE_API_KEY\", \"ALERT_WEBHOOK_URL\", \"CRON_SECRET\"]. Only list keys that exist in the secret."
+  description = "Optional server settings you've added to the app secret, e.g. [\"BABA_PROFILE\", \"GOOGLE_CLIENT_ID\", \"GOOGLE_CLIENT_SECRET\", \"STRIPE_SECRET_KEY\", \"STRIPE_WEBHOOK_SECRET\", \"OPENAI_API_KEY\", \"GEMINI_API_KEY\", \"VOYAGE_API_KEY\", \"ALERT_WEBHOOK_URL\", \"CRON_SECRET\", \"BABA_GITHUB_TOKEN\"]. Only list keys that exist in the secret."
   type        = list(string)
   default     = []
 }

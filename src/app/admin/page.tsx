@@ -1,4 +1,6 @@
+import { Suspense } from "react";
 import { AdminPage } from "@/components/admin/admin-page";
+import { ReleaseBanner } from "@/components/admin/release-status";
 import { AdminTable, Section, Stat, Td } from "@/components/admin/admin-table";
 import { formatCents } from "@/lib/format";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
@@ -11,6 +13,10 @@ async function Content() {
   const successRate = o.tasks30d.total ? Math.round((o.tasks30d.succeeded / o.tasks30d.total) * 100) : 0;
   return (
     <div className="space-y-8">
+      {/* Asks GitHub: shown when it answers, never holding up the page */}
+      <Suspense fallback={null}>
+        <ReleaseBanner />
+      </Suspense>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Total users" value={o.users.total} hint={`${o.users.approved} approved`} />
         <Stat label="Waiting for approval" value={o.users.pending_approval} />
