@@ -2,12 +2,14 @@
 
 import { ArrowDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { isConnectionNoise } from "@/lib/baba/client";
 import { itemToPlainText } from "@/lib/chat-meta";
 import { cn } from "@/lib/utils";
 import type { ChatItem } from "@/types/chat";
 import { ApprovalCard } from "./approval-card";
 import { BabaRow } from "./baba-avatar";
 import { BudgetPausedCard } from "./budget-paused-card";
+import { Clamped } from "./clamped";
 import {
   AnswerView,
   ErrorMessage,
@@ -35,6 +37,8 @@ type MessageListProps = {
   /** Spend so far, shown on the "paused at cap" card. */
   cost?: { cents: number; capCents: number | null };
   onRetry: () => void;
+  /** Continue a task that stopped on an error, from where it stopped. */
+  onCarryOn?: () => void;
   /** For the Connect / API-key cards Baba can put in the chat. */
   canManage: boolean;
   conversationId: string;
@@ -53,7 +57,12 @@ type MessageListProps = {
 type Handlers = Pick<
   MessageListProps,
   "onUpdateItem" | "onToolDecision" | "onContinue" | "cost" | "working" | "canManage" | "conversationId" | "onSend"
->;
+> & {
+  /** Set on the error a task stopped on (the latest one), when it can be carried on. */
+  carryOn?: () => void;
+  /** An update Baba wrote while working (not the turn's last reply): long ones fold up. */
+  interim?: boolean;
+};
 
 // Item types that get Copy / Retry / Helpful buttons underneath
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
@@ -64,7 +73,7 @@ const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
 function renderItem(
   item: ChatItem,
-  { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend }: Handlers,
+  { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, carryOn, interim }: Handlers,
 ): ReactNode {
   const cardProps = { canManage, conversationId, onSend, busy: working, onUpdate: (patch: Partial<ChatItem>) => onUpdateItem(item.id, patch) };
   switch (item.type) {
@@ -79,11 +88,17 @@ function renderItem(
     case "approval":
       return <ApprovalCard item={item} onChange={(patch) => onUpdateItem(item.id, patch)} />;
     case "error":
-      return <ErrorMessage item={item} />;
+      return <ErrorMessage item={item} onContinue={carryOn} />;
     case "text":
       return <TextReply item={item} />;
     case "markdown":
-      return <MarkdownReply text={item.text} />;
+      return interim ? (
+        <Clamped maxHeight={220} fadeClassName="from-background" label="update">
+          <MarkdownReply text={item.text} />
+        </Clamped>
+      ) : (
+        <MarkdownReply text={item.text} />
+      );
     case "tool_approval":
       return (
         <ToolApprovalCard item={item} onDecide={(allow) => onToolDecision(item.id, item.toolUseId, allow)} />
@@ -113,13 +128,14 @@ function renderItem(
 
 /** Scrollable list of chat items with a "Jump to latest" button. */
 export function MessageList({
-  items,
+  items: allItems,
   working,
   onUpdateItem,
   onToolDecision,
   onContinue,
   cost,
   onRetry,
+  onCarryOn,
   canManage,
   conversationId,
   onSend,
@@ -129,7 +145,25 @@ export function MessageList({
   focusItemId,
   focusKey,
 }: MessageListProps) {
+  // Messages saved by older versions when the connection dropped ("Load failed"): Baba carried on
+  // regardless, so they only confuse
+  const items = allItems.filter((i) => i.type !== "error" || !isConnectionNoise(i.text));
   const lastUserId = [...items].reverse().find((i) => i.type === "user")?.id;
+  const lastUserIndex = items.findLastIndex((i) => i.type === "user");
+  // The error the latest task stopped on (when nothing came after it): it gets a Continue button
+  const stoppedOn = !working && lastUserIndex >= 0 ? items.slice(lastUserIndex + 1).findLast((i) => i.type === "error") : undefined;
+  const carryOnId = stoppedOn && items.slice(items.indexOf(stoppedOn) + 1).every((i) => i.type === "task_time" || i.type === "progress" || i.type === "file") ? stoppedOn.id : undefined;
+  // Each task's last reply is shown in full; the updates Baba wrote before it fold up when long
+  const interimIds = new Set<string>();
+  let turnHasReply = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.type === "user") turnHasReply = false;
+    else if (item.type === "markdown") {
+      if (turnHasReply) interimIds.add(item.id);
+      turnHasReply = true;
+    }
+  }
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -215,12 +249,23 @@ export function MessageList({
                 {!canWrite && NEEDS_ACTION.has(item.type) ? (
                   <div>
                     <div inert className="opacity-70">
-                      {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })}
+                      {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, interim: interimIds.has(item.id) })}
                     </div>
                     <p className="mt-1.5 text-xs text-subtle">Waiting for a member, admin or owner: viewers can&apos;t respond to this.</p>
                   </div>
                 ) : (
-                  renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend })
+                  renderItem(item, {
+                    onUpdateItem,
+                    onToolDecision,
+                    onContinue,
+                    cost,
+                    working,
+                    canManage,
+                    conversationId,
+                    onSend,
+                    interim: interimIds.has(item.id),
+                    carryOn: canWrite && item.id === carryOnId ? onCarryOn : undefined,
+                  })
                 )}
                 {WITH_ACTIONS.has(item.type) && (
                   <MessageActions copyText={itemToPlainText(item)} onRetry={canWrite ? onRetry : undefined} />

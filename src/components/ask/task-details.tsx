@@ -1,6 +1,7 @@
 import { ClipboardList, Download } from "lucide-react";
 import type { ReactNode } from "react";
 import { fileKindMeta, getTaskDetails, toolMeta } from "@/lib/chat-meta";
+import { groupSteps } from "@/lib/chat/steps";
 import type { Conversation } from "@/types/chat";
 import { StepStatusIcon } from "./step-status-icon";
 
@@ -69,13 +70,14 @@ export function TaskDetails({ conversation }: { conversation: Conversation | nul
       {steps.length > 0 && (
         <Section title={`Plan (${done}/${steps.length})`}>
           <ol className="space-y-2.5">
-            {steps.map((step) => (
-              <li key={step.id} className="flex items-start gap-2.5 text-sm">
+            {groupSteps(steps).map(({ key, step, count }) => (
+              <li key={key} className="flex items-start gap-2.5 text-sm">
                 <span className="mt-0.5 flex">
                   <StepStatusIcon status={step.status} size="sm" />
                 </span>
                 <span className={step.status === "pending" ? "text-muted" : "text-foreground"}>
                   {step.label}
+                  {count > 1 && <span className="ml-1.5 text-xs text-subtle">×{count}</span>}
                   {step.agent && <span className="block text-[11px] text-subtle">{step.agent}</span>}
                 </span>
               </li>

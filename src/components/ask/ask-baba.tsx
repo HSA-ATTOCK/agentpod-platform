@@ -10,6 +10,7 @@ import {
   fileKindFromName,
   formatBytes,
   interruptBaba,
+  isConnectionError,
   resumeBaba,
   streamBaba,
   watchBaba,
@@ -40,8 +41,23 @@ import { NewChat } from "./new-chat";
 import type { StartState } from "@/lib/data/getting-started";
 import { TaskDetails } from "./task-details";
 
-// How many times to reconnect automatically if the connection drops mid-task
-const MAX_RECONNECTS = 5;
+/** Waits until this page is on screen and online (a locked phone or a backgrounded app can't reconnect). */
+function whenVisibleAndOnline(signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    const ready = () => document.visibilityState === "visible" && navigator.onLine !== false;
+    if (ready() || signal.aborted) return resolve();
+    const check = () => {
+      if (!ready() && !signal.aborted) return;
+      document.removeEventListener("visibilitychange", check);
+      window.removeEventListener("online", check);
+      signal.removeEventListener("abort", check);
+      resolve();
+    };
+    document.addEventListener("visibilitychange", check);
+    window.addEventListener("online", check);
+    signal.addEventListener("abort", check);
+  });
+}
 
 // Wait this long after the last change before saving a conversation's messages
 const SAVE_DELAY_MS = 800;
@@ -357,6 +373,14 @@ export function AskBaba({
     }));
   }
 
+  /** Changes the title of this turn's progress block (its steps stay as they are). */
+  function titleProgress(conversationId: string, progressId: string, title: string) {
+    updateConversation(conversationId, (c) => ({
+      ...c,
+      items: c.items.map((i) => (i.id === progressId && i.type === "progress" ? { ...i, title } : i)),
+    }));
+  }
+
   /** Marks this turn's progress block as paused at the spending cap. */
   function pauseProgress(conversationId: string, progressId: string) {
     updateConversation(conversationId, (c) => ({
@@ -411,6 +435,8 @@ export function AskBaba({
     /** Aborted because the page was left (not the Stop button): the task is still running elsewhere. */
     const detachedFromPage = () => controller.signal.aborted && !stoppedRef.current.has(conversationId) && runsRef.current.get(conversationId) !== controller;
     let pausedAtCap = false;
+    // Stopped until someone approves a step (the server picks the task up again then)
+    let waitingForOk = false;
     let gotDone = false;
     // Approvals already shown in this chat (a reconnect replays them)
     const seenApprovals = new Set(
@@ -531,6 +557,7 @@ export function AskBaba({
           endedAt = event.at;
           serverStartedAt = event.startedAt;
           if (event.reason === "budget_reached") pausedAtCap = true;
+          else if (event.reason === "needs_approval") waitingForOk = true;
           else finishProgress(conversationId, progressId);
           break;
       }
@@ -545,30 +572,34 @@ export function AskBaba({
         await open(options);
       } catch (error) {
         if (isAbort(error)) throw error;
+        // Our server said no (e.g. signed out, over the limit): show why
+        if (!isConnectionError(error)) throw error;
         lastError = error;
       }
 
-      // The connection dropped before the task finished (proxy or time limit):
-      // reconnect and catch up. Baba keeps working on Claude's side meanwhile.
-      for (let attempt = 1; !gotDone && currentSessionId && attempt <= MAX_RECONNECTS; attempt++) {
-        await new Promise((resolve) => setTimeout(resolve, 1500 * attempt));
+      // The connection dropped before the task finished (the phone locked, the app went to the
+      // background, the network changed): keep reconnecting quietly while it's running. Baba keeps
+      // working on the server meanwhile, and the server sends the notifications, so nothing is lost.
+      for (let attempt = 0; !gotDone && currentSessionId && !controller.signal.aborted; attempt++) {
+        await whenVisibleAndOnline(controller.signal);
+        await new Promise((resolve) => setTimeout(resolve, Math.min(15_000, 1000 * 2 ** Math.min(attempt, 4))));
         if (controller.signal.aborted) break;
         try {
           lastError = undefined;
           await watchBaba(conversationId, options);
+          attempt = -1; // it connected: the next drop starts with a short wait again
         } catch (error) {
           if (isAbort(error)) throw error;
+          if (!isConnectionError(error)) throw error;
           lastError = error;
         }
       }
 
       if (!gotDone && controller.signal.aborted && stoppedRef.current.has(conversationId)) outcome = "stopped";
-      if (!gotDone && !controller.signal.aborted) {
-        const message =
-          lastError instanceof Error && !/network|fetch|protocol/i.test(lastError.message)
-            ? lastError.message
-            : "Lost the connection to Baba. It may still be working; try sending a short follow-up in a minute.";
-        appendItems(conversationId, [{ id: crypto.randomUUID(), type: "error", text: message }]);
+      if (!gotDone && !controller.signal.aborted && !currentSessionId && lastError) {
+        // The message never reached Baba (the connection failed before it started)
+        appendItems(conversationId, [{ id: crypto.randomUUID(), type: "error", text: "Your message couldn't reach Baba (no connection). Check your internet and send it again." }]);
+        outcome = "failed";
       }
     } catch (error) {
       if (isAbort(error)) {
@@ -589,6 +620,7 @@ export function AskBaba({
         // Nothing finished: keep "Working on it" and pick the task up again when the page is back
         outcome = null;
       } else if (pausedAtCap) pauseProgress(conversationId, progressId);
+      else if (waitingForOk) titleProgress(conversationId, progressId, "Waiting for your OK");
       else finishProgress(conversationId, progressId);
       if (runInfoRef.current.get(conversationId) === info) runInfoRef.current.delete(conversationId);
       if (outcome) {
@@ -724,8 +756,15 @@ export function AskBaba({
     if (!working) {
       const id = active.id;
       const progress = [...active.items].reverse().find((i) => i.type === "progress");
+      if (progress?.type === "progress" && progress.title === "Waiting for your OK") titleProgress(id, progress.id, "Working on it");
       void runBaba(id, active.sessionId, (options) => watchBaba(id, options), progress?.id, lastSentAt(active.items));
     }
+  }
+
+  /** Continue on a task that stopped on an error: Baba picks it up from where it stopped. */
+  function carryOn() {
+    if (!active || working || active.paused) return;
+    void send("Please carry on from where you stopped. Check what's already done and don't start again from the beginning.", []);
   }
 
   function retry() {
@@ -1011,6 +1050,7 @@ export function AskBaba({
               onContinue={continueAfterCap}
               cost={active.cost}
               onRetry={retry}
+              onCarryOn={carryOn}
               canManage={canManage}
               conversationId={active.id}
               onSend={(text) => void send(text, [])}

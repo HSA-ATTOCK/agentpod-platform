@@ -401,16 +401,21 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     }
     if (approval) {
       const admin = getSupabaseAdmin();
-      await admin.from("tool_approvals").upsert(
-        {
-          workspace_id: scope.workspaceId,
-          conversation_id: scope.conversationId,
-          tool_use_id: event.id,
-          tool_name: event.name,
-          input: input as Json,
-        },
-        { onConflict: "tool_use_id", ignoreDuplicates: true },
-      );
+      const { data: inserted } = await admin
+        .from("tool_approvals")
+        .upsert(
+          {
+            workspace_id: scope.workspaceId,
+            conversation_id: scope.conversationId,
+            tool_use_id: event.id,
+            tool_name: event.name,
+            input: input as Json,
+          },
+          { onConflict: "tool_use_id", ignoreDuplicates: true },
+        )
+        .select("tool_use_id");
+      // Already asked for earlier (this is a catch-up): show it again, but don't notify again
+      const fresh = (inserted?.length ?? 0) > 0;
       // Show it as waiting in Activity
       await admin
         .from("tasks")
@@ -418,7 +423,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         .eq("conversation_id", scope.conversationId)
         .eq("status", "running");
       emit({ type: "step", id: stepId, label: `Waiting for your approval: ${stepLabel.toLowerCase()}`, status: "running" });
-      emit({ type: "approval", toolUseId: event.id, toolName: stepLabel, summary: summary(event.name, input) });
+      emit({ type: "approval", toolUseId: event.id, toolName: stepLabel, summary: summary(event.name, input), fresh });
       return "awaiting_approval";
     }
 

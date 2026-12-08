@@ -1,6 +1,25 @@
-import { babaGate, loadConversation, notFound } from "@/lib/baba/conversations";
+import { after } from "next/server";
+import { babaGate, loadConversation, notFound, type ConversationRow } from "@/lib/baba/conversations";
 import { decidePendingTool } from "@/lib/baba/custom-tools";
+import { followConversation } from "@/lib/baba/follower";
 import { errorMessage, getClaude } from "@/lib/baba/server";
+import { appOrigin } from "@/lib/email/mailer";
+import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import type { AppContext } from "@/lib/data/context";
+
+/**
+ * Baba carries on once a decision is in: follow it on the server straight away, so its next
+ * steps (tools, the next approval, the result) happen and notify even with the app closed.
+ */
+function followAfterDecision(conversation: ConversationRow, ctx: AppContext, origin: string) {
+  after(async () => {
+    try {
+      await followConversation(conversation, ctx, origin);
+    } catch (error) {
+      console.error("[baba/confirm] follow", error);
+    }
+  });
+}
 
 /**
  * POST /api/baba/confirm — the user's answer to an approval card.
@@ -33,6 +52,7 @@ export async function POST(request: Request) {
       ctx: gate.ctx,
     });
     if (decided) {
+      followAfterDecision(conversation, gate.ctx, appOrigin(request));
       return decided.ok
         ? Response.json({ ok: true, message: decided.message })
         : Response.json({ error: decided.message }, { status: 409 });
@@ -42,6 +62,10 @@ export async function POST(request: Request) {
     await getClaude().beta.sessions.events.send(conversation.claude_session_id, {
       events: [{ type: "user.tool_confirmation", tool_use_id: toolUseId, result: allow ? "allow" : "deny" }],
     });
+    if (isAdminConfigured()) {
+      await getSupabaseAdmin().from("tasks").update({ status: "running" }).eq("conversation_id", conversation.id).eq("status", "needs_approval");
+    }
+    followAfterDecision(conversation, gate.ctx, appOrigin(request));
     return Response.json({ ok: true });
   } catch (error) {
     return Response.json({ error: errorMessage(error) }, { status: 502 });

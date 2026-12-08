@@ -13,6 +13,31 @@ async function readError(response: Response) {
   }
 }
 
+/** Our server answered with an error (as opposed to the connection dropping). */
+export class BabaRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * True for a connection that dropped: the phone locked, the app went to the background, Wi-Fi
+ * changed, a proxy closed a long request ("Load failed" on iPhone, "Failed to fetch" in Chrome).
+ * Baba keeps working on the server meanwhile; the chat just reconnects.
+ */
+export function isConnectionError(error: unknown) {
+  if (error instanceof BabaRequestError) return error.status >= 500 || error.status === 408 || error.status === 429;
+  return error instanceof TypeError || (error instanceof Error && /load failed|failed to fetch|network|fetch|protocol|connection|terminated|aborted|socket|timed? ?out/i.test(error.message));
+}
+
+/** Messages older versions of the chat saved when the connection dropped: not worth showing. */
+export function isConnectionNoise(text: string) {
+  return /^(load failed|failed to fetch|networkerror when attempting to fetch resource\.?|the network connection was lost\.?|network error|lost the connection to baba\b.*)$/i.test(text.trim());
+}
+
 export type StreamOptions = { signal: AbortSignal; onEvent: (event: BabaStreamEvent) => void };
 
 /** Sends a message to Baba and calls onEvent for every progress event until the turn ends. */
@@ -37,7 +62,7 @@ async function postAndStream(url: string, payload: unknown, { signal, onEvent }:
     body: JSON.stringify(payload),
     signal,
   });
-  if (!response.ok || !response.body) throw new Error(await readError(response));
+  if (!response.ok || !response.body) throw new BabaRequestError(await readError(response), response.status);
 
   // Newline-delimited JSON: one event per line
   const reader = response.body.getReader();

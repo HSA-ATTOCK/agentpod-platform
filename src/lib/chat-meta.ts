@@ -1,3 +1,4 @@
+import { latestByName } from "@/lib/chat/steps";
 import {
   Code,
   FileSpreadsheet,
@@ -58,7 +59,8 @@ export function getTaskDetails(conversation: Conversation | null) {
   const latestProgress = [...items].reverse().find((i) => i.type === "progress");
   return {
     steps: latestProgress?.type === "progress" ? latestProgress.steps : [],
-    files: items.flatMap((i) => (i.type === "file" ? [i.file] : [])),
+    // A file saved again under the same name is a newer version: list it once
+    files: latestByName(items.flatMap((i) => (i.type === "file" ? [i.file] : []))),
     sources: items.flatMap((i) => (i.type === "sources" ? i.sources : [])),
     tools: conversation?.tools ?? [],
   };

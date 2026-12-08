@@ -1,0 +1,209 @@
+/**
+ * Following a task on the server (src/lib/baba/stream-turn.ts) against a fake Claude API over real HTTP:
+ * - Claude's event stream closes mid-task: it reconnects and catches up on what it missed, once each;
+ * - a temporary error stops the task: it tells Baba to carry on from where it stopped;
+ * - an error that a retry can't fix (no credit), or an old failure found later, isn't carried on.
+ */
+import assert from "node:assert/strict";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
+import { after, before, beforeEach, test } from "node:test";
+import type { BabaStreamEvent } from "../../src/lib/baba/protocol";
+
+type Ev = Record<string, unknown> & { id: string; type: string };
+
+const state = {
+  history: [] as Ev[],
+  /** What each new event-stream connection sends before it closes (or stays open: `hold`). */
+  streams: [] as { events: Ev[]; hold?: boolean }[],
+  connections: 0,
+  sent: [] as Ev[],
+  /** Runs when Baba's server sends events (e.g. the automatic carry-on): what happens next on Claude's side. */
+  onSend: (() => {}) as (events: Ev[]) => void,
+};
+
+let n = 0;
+const at = (msAgo = 0) => new Date(Date.now() - msAgo).toISOString();
+const ev = (type: string, extra: Record<string, unknown> = {}, msAgo = 0): Ev => ({ id: `ev_${++n}`, type, processed_at: at(msAgo), ...extra });
+const userMessage = (text: string) => ev("user.message", { content: [{ type: "text", text }] });
+const agentMessage = (text: string) => ev("agent.message", { content: [{ type: "text", text }] });
+const idle = (stop: string, msAgo = 0) => ev("session.status_idle", { stop_reason: { type: stop } }, msAgo);
+const sessionError = (type: string) => ev("session.error", { error: { type, message: `${type} happened`, retry_status: { type: "exhausted" } } });
+
+function json(res: ServerResponse, body: unknown) {
+  res.writeHead(200, { "content-type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+
+async function readBody(req: IncomingMessage) {
+  let raw = "";
+  for await (const chunk of req) raw += chunk;
+  return raw ? JSON.parse(raw) : {};
+}
+
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  if (process.env.DEBUG_FAKE) console.error("FAKE", req.method, url.pathname + url.search);
+  if (url.pathname.endsWith("/events/stream")) {
+    const script = state.streams[state.connections++] ?? { events: [], hold: true };
+    res.writeHead(200, { "content-type": "text/event-stream" });
+    res.flushHeaders();
+    for (const event of script.events) res.write(`event: message\ndata: ${JSON.stringify(event)}\n\n`);
+    if (!script.hold) res.end();
+    return;
+  }
+  if (url.pathname.endsWith("/events") && req.method === "POST") {
+    const body = (await readBody(req)) as { events: Ev[] };
+    const events = body.events.map((e) => ({ ...e, id: `sent_${++n}`, processed_at: at() }));
+    state.sent.push(...events);
+    state.history.push(...events);
+    state.onSend(events);
+    return json(res, { data: events });
+  }
+  if (url.pathname.endsWith("/events")) return json(res, { data: state.history, next_page: null });
+  if (url.pathname.startsWith("/v1/sessions/")) return json(res, { id: "sess_1", type: "session", status: "running" });
+  if (url.pathname.startsWith("/v1/files")) {
+    return json(res, { data: [{ id: "file_1", type: "file", filename: "out.txt", size_bytes: 3, created_at: at(), mime_type: "text/plain" }], has_more: false, first_id: "file_1", last_id: "file_1" });
+  }
+  res.writeHead(404).end();
+});
+
+let runTurn: typeof import("../../src/lib/baba/stream-turn").runTurn;
+let AUTO_CONTINUE_TAG: string;
+
+before(async () => {
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  process.env.ANTHROPIC_API_KEY = "test-key";
+  process.env.ANTHROPIC_BASE_URL = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const mod = await import("../../src/lib/baba/stream-turn");
+  runTurn = mod.runTurn;
+  AUTO_CONTINUE_TAG = mod.AUTO_CONTINUE_TAG;
+  mod.turnTimings.autoContinueDelaysMs = [5, 5];
+  mod.turnTimings.reconnectBaseMs = 5;
+  mod.turnTimings.reconnectMaxMs = 20;
+});
+
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+beforeEach(() => {
+  state.history = [];
+  state.streams = [];
+  state.connections = 0;
+  state.sent = [];
+  state.onSend = () => {};
+});
+
+async function run(catchUp = false) {
+  const events: BabaStreamEvent[] = [];
+  const finishes: string[] = [];
+  const controller = new AbortController();
+  await runTurn({
+    logName: "test",
+    catchUp,
+    prepare: async () => "sess_1",
+    emit: (event) => events.push(event),
+    track: { event: () => {}, finish: async (reason) => void finishes.push(reason) },
+    signal: controller.signal,
+  });
+  controller.abort(); // close any stream left open
+  return { events, finishes, messages: events.flatMap((e) => (e.type === "message" ? [e.text] : [])) };
+}
+
+test("reconnects after Claude's stream closes mid-task and catches up on what it missed, once each", async () => {
+  const first = agentMessage("Started the research");
+  const missed = agentMessage("Finished the design spec");
+  const end = idle("end_turn");
+  state.history = [userMessage("Build my site"), first];
+  // The stream closes after one message; meanwhile the task carries on and ends
+  state.streams = [{ events: [first] }];
+  const original = state.history;
+  server.once("request", () => {
+    // by the time Baba's server reconnects, Claude has moved on
+    setTimeout(() => original.push(missed, end), 0);
+  });
+
+  const { events, finishes, messages } = await run();
+  assert.deepEqual(messages, ["Started the research", "Finished the design spec"]);
+  assert.ok(state.connections >= 2, "reconnected");
+  assert.equal(events.at(-1)?.type, "done");
+  assert.equal((events.at(-1) as { reason: string }).reason, "end_turn");
+  assert.deepEqual(finishes, ["end_turn"]);
+  assert.equal(events.filter((e) => e.type === "error").length, 0);
+});
+
+test("carries on from where it stopped after a temporary error, without showing an error", async () => {
+  const err = sessionError("model_overloaded_error");
+  const failed = idle("retries_exhausted");
+  state.history = [userMessage("Build my site"), err, failed];
+  state.streams = [{ events: [err, failed] }];
+  state.onSend = (sent) => {
+    if (sent[0]?.type !== "user.message") return;
+    state.history.push(ev("session.status_running"), agentMessage("Picked up where I left off"), idle("end_turn"));
+  };
+
+  const { events, finishes, messages } = await run();
+  const carryOn = state.sent.find((e) => e.type === "user.message");
+  assert.ok(carryOn, "sent a message to carry on");
+  const text = (carryOn!.content as { text: string }[])[0].text;
+  assert.ok(text.startsWith(AUTO_CONTINUE_TAG));
+  assert.match(text, /from where you stopped/);
+  assert.deepEqual(messages, ["Picked up where I left off"]);
+  assert.equal(events.filter((e) => e.type === "error").length, 0);
+  const step = events.findLast((e) => e.type === "step" && e.id.startsWith("auto-continue-"));
+  assert.equal(step?.type === "step" && step.status, "done");
+  assert.deepEqual(finishes, ["end_turn"]);
+});
+
+test("stops after two automatic tries, and says how to carry on", async () => {
+  const err = sessionError("model_overloaded_error");
+  state.history = [userMessage("Build my site"), err, idle("retries_exhausted")];
+  state.streams = [{ events: state.history.slice(1) }];
+  // Every carry-on fails the same way
+  state.onSend = (sent) => {
+    if (sent[0]?.type === "user.message") state.history.push(ev("session.status_running"), sessionError("model_overloaded_error"), idle("retries_exhausted"));
+  };
+  const { events, finishes } = await run();
+  assert.equal(state.sent.filter((e) => e.type === "user.message").length, 2);
+  const errors = events.filter((e) => e.type === "error");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0].type === "error" ? errors[0].message : "", /Press Continue/);
+  assert.deepEqual(finishes, ["failed"]);
+});
+
+test("doesn't carry on when the AI account is out of credit", async () => {
+  const err = sessionError("billing_error");
+  const failed = idle("retries_exhausted");
+  state.history = [userMessage("Build my site"), err, failed];
+  state.streams = [{ events: [err, failed] }];
+  const { events, finishes } = await run();
+  assert.equal(state.sent.length, 0);
+  const error = events.find((e) => e.type === "error");
+  assert.match(error?.type === "error" ? error.message : "", /run out of credit/);
+  assert.deepEqual(finishes, ["failed"]);
+});
+
+test("opening an old chat that failed hours ago doesn't restart the work", async () => {
+  state.history = [userMessage("Build my site"), sessionError("model_overloaded_error"), idle("retries_exhausted", 2 * 60 * 60 * 1000)];
+  const { finishes } = await run(true);
+  assert.equal(state.sent.length, 0);
+  assert.deepEqual(finishes, ["failed"]);
+});
+
+test("a task carried on earlier counts from the person's own message, not the automatic one", async () => {
+  state.history = [
+    userMessage("Build my site"),
+    agentMessage("Started"),
+    sessionError("model_overloaded_error"),
+    idle("retries_exhausted"),
+    { ...userMessage(`${AUTO_CONTINUE_TAG} carry on`) },
+    ev("session.status_running"),
+    agentMessage("Carried on"),
+    idle("end_turn"),
+  ];
+  const { messages, finishes } = await run(true);
+  assert.deepEqual(messages, ["Started", "Carried on"]);
+  assert.deepEqual(finishes, ["end_turn"]);
+});

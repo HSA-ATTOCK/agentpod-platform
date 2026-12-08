@@ -131,7 +131,9 @@ async function notify(
   detail?: string,
   approval?: { toolUseId: string },
 ) {
-  const { data } = await ctx.supabase
+  // The secret-key client when there is one: a task followed in the background has no signed-in browser
+  const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as AppContext["supabase"]) : ctx.supabase;
+  const { data } = await db
     .from("notification_preferences")
     .select("prefs")
     .eq("user_id", ctx.user.id)
@@ -172,6 +174,22 @@ async function chatsWaiting(ctx: AppContext, current: string) {
   for (const row of [...(tools.data ?? []), ...(tasks.data ?? [])]) if (row.conversation_id) ids.add(row.conversation_id);
   return ids.size;
 }
+
+/**
+ * Approvals already notified by this server. Each approval is announced once, when it's first
+ * asked for: catching up on a task later (opening the chat, a server restart) doesn't repeat it.
+ */
+const notifiedApprovals = (globalThis as unknown as { __babaNotifiedApprovals?: Set<string> }).__babaNotifiedApprovals ??= new Set<string>();
+function firstNotice(toolUseId: string) {
+  if (notifiedApprovals.has(toolUseId)) return false;
+  notifiedApprovals.add(toolUseId);
+  // Keep the memory small: forget the oldest
+  if (notifiedApprovals.size > 5000) notifiedApprovals.delete(notifiedApprovals.values().next().value as string);
+  return true;
+}
+
+/** An ending found this long after it happened (a server catching up) is recorded without notifications. */
+const STALE_ENDING_MS = 6 * 60 * 60 * 1000;
 
 const EMAIL_FOR: Partial<Record<"succeeded" | "failed" | "paused" | "needs_approval", TaskEmailKind>> = {
   succeeded: "task_finished",
@@ -240,7 +258,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
         lastError = event.message;
       } else if (event.type === "files") {
         void saveFiles(event.files);
-      } else if (event.type === "approval" && chatUrl && !approvalsEmailed.has(event.toolUseId)) {
+      } else if (event.type === "approval" && chatUrl && !approvalsEmailed.has(event.toolUseId) && event.fresh !== false && firstNotice(event.toolUseId)) {
         approvalsEmailed.add(event.toolUseId);
         void (async () => {
           const id = await currentTaskId();
@@ -252,7 +270,8 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       }
     },
 
-    async finish(reason: Extract<BabaStreamEvent, { type: "done" }>["reason"]) {
+    async finish(reason: Extract<BabaStreamEvent, { type: "done" }>["reason"], endedAt?: number) {
+      const stale = endedAt !== undefined && Date.now() - endedAt > STALE_ENDING_MS;
       const status = STATUS_FOR[reason];
       const task = await currentTaskId();
       const spent = costCents !== undefined ? Math.max(0, Math.round(costCents)) : undefined;
@@ -318,7 +337,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       if (spent !== undefined) await checkSpendAlerts(ctx);
 
       // Tell the platform owner about a task that failed (once, not on a replay of the same ending)
-      if (status === "failed" && previous && previous.status !== "failed") {
+      if (status === "failed" && previous && previous.status !== "failed" && !stale) {
         reportErrorLater({
           source: "baba-task",
           name: "Task failed",
@@ -334,7 +353,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
 
       // Email once per change of outcome (a reconnect replaying the same ending sends nothing)
       const kind = EMAIL_FOR[status];
-      if (kind && chatUrl && previous && previous.status !== status) {
+      if (kind && chatUrl && previous && previous.status !== status && !stale) {
         await notify(ctx, kind, previous.request, chatUrl, conversation.id, status === "failed" ? (lastError ?? undefined) : undefined).catch((error) =>
           console.error("[baba/track] email", error),
         );

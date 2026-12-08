@@ -1,16 +1,14 @@
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
-import { createCustomToolHandler } from "@/lib/baba/custom-tools";
 import {
   babaGate,
   conversationCapCents,
   loadConversation,
   monthlyLimitReached,
   notFound,
-  trackTurn,
 } from "@/lib/baba/conversations";
+import { follow, followerResponse } from "@/lib/baba/follower";
+import { memberContext } from "@/lib/baba/member-context";
 import { errorMessage, getClaude } from "@/lib/baba/server";
-import { streamTurn } from "@/lib/baba/stream-turn";
-import { blockedAgentNames } from "@/lib/platform/limits";
 
 import { appOrigin } from "@/lib/email/mailer";
 
@@ -68,21 +66,23 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (task) await db.from("tasks").update({ status: "running", cap_cents: newCapCents }).eq("id", task.id);
 
-  const blockedAgents = await blockedAgentNames(ctx.supabase, ctx.workspace.limits);
-  return streamTurn({
-    request,
-    logName: "baba/resume",
-    blockedAgents,
-    track: trackTurn(ctx, conversation, task?.id, appOrigin(request)),
-    customTools: createCustomToolHandler({ workspaceId: conversation.workspace_id, conversationId: conversation.id, ctx }),
-    async prepare() {
-      return sessionId;
+  const owner = (await memberContext(conversation.workspace_id, ctx.user.id)) ?? ctx;
+  const follower = await follow(
+    {
+      conversation,
+      ctx: owner,
+      origin: appOrigin(request),
+      logName: "baba/resume",
+      taskId: task?.id,
+      async kickoff(id) {
+        // Raising the budget resumes the paused work automatically
+        await claude.beta.sessions.update(id, {
+          budget: { type: "limit", max_list_cost: { amount: String(newCapCents), currency: "USD" } },
+        });
+      },
     },
-    async kickoff(id) {
-      // Raising the budget resumes the paused work automatically
-      await claude.beta.sessions.update(id, {
-        budget: { type: "limit", max_list_cost: { amount: String(newCapCents), currency: "USD" } },
-      });
-    },
-  });
+    { takeOver: true },
+  );
+  if (!follower) return Response.json({ error: "Baba couldn't continue this task. Please try again." }, { status: 503 });
+  return followerResponse(follower);
 }

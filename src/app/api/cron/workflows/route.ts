@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
+import { followRunningTasks } from "@/lib/baba/follower";
 import { runDueWorkflows } from "@/lib/workflows/runner";
 
 export const maxDuration = 300;
@@ -15,6 +16,8 @@ export async function GET(request: Request) {
   if (!ok) return Response.json({ error: "Unauthorized." }, { status: 401 });
 
   const { summary, finished } = await runDueWorkflows();
+  // Also pick up running tasks no server is following (see src/lib/baba/follower.ts)
+  await followRunningTasks().catch((error) => console.error("[baba/follow] check failed:", error));
   // Keep the server alive until the started runs finish (hosted platforms stop idle functions)
   after(() => finished);
   return Response.json(summary);

@@ -1,12 +1,14 @@
 "use client";
 
-import { ChevronDown, CircleAlert, Download, FileText, Pencil } from "lucide-react";
+import { ChevronDown, CircleAlert, Download, FileText, Pencil, RotateCw } from "lucide-react";
 import { useId, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink } from "@/components/ui/button";
 import { fileKindMeta } from "@/lib/chat-meta";
 import { cn } from "@/lib/utils";
+import { groupSteps } from "@/lib/chat/steps";
 import type { AnswerBlock, ChatItem, ChatSource } from "@/types/chat";
+import { Clamped } from "./clamped";
 import { StepStatusIcon } from "./step-status-icon";
 
 type ItemOf<T extends ChatItem["type"]> = Extract<ChatItem, { type: T }>;
@@ -40,63 +42,101 @@ export function UserMessage({ item, onEdit }: { item: ItemOf<"user">; onEdit?: (
             ))}
           </ul>
         )}
-        <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-foreground">{item.text}</p>
+        {/* A long brief shows its start; the rest opens with Show more */}
+        <Clamped maxHeight={168} label="message">
+          <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-foreground">{item.text}</p>
+        </Clamped>
       </div>
     </div>
   );
 }
 
-/** "Working on it" block with live steps. */
+/** How many of the latest steps a running task shows before "Show all steps". */
+const LATEST_STEPS = 4;
+
+/**
+ * "Working on it" block with live steps. While it runs it shows the latest few; once the task has
+ * finished it folds up to its title, and "Show steps" opens the full list.
+ */
 export function ProgressBlock({ item }: { item: ItemOf<"progress"> }) {
+  const [open, setOpen] = useState<boolean | null>(null);
   const [showDetails, setShowDetails] = useState(false);
-  const detailsId = useId();
+  const listId = useId();
   const done = item.steps.filter((s) => s.status === "done").length;
-  const hasDetails = item.steps.some((s) => s.detail);
+  const running = item.title === "Working on it";
+  const rows = groupSteps(item.steps);
+  const hasDetails = rows.some((r) => r.details.length > 0);
+  // Running: the latest few steps; finished: folded up (unless opened)
+  const expanded = open ?? false;
+  const shown = expanded ? rows : running ? rows.slice(-LATEST_STEPS) : [];
+  const hiddenCount = rows.length - shown.length;
+  const failed = item.steps.filter((s) => s.status === "failed").length;
 
   return (
     <div className="rounded-card border border-border bg-surface p-4">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold text-foreground">{item.title}</span>
           <Badge tone="accent" className="text-[11px]">
             {done} of {item.steps.length} done
           </Badge>
+          {failed > 0 && !running && <span className="text-[11px] text-subtle">{failed} couldn&apos;t be done</span>}
         </div>
-        {hasDetails && (
-          <button
-            type="button"
-            onClick={() => setShowDetails((v) => !v)}
-            aria-expanded={showDetails}
-            aria-controls={detailsId}
-            className="flex items-center gap-1 rounded-md px-1 py-1 text-xs text-muted transition-colors hover:text-foreground"
-          >
-            {showDetails ? "Hide details" : "Show details"}
-            <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", showDetails && "rotate-180")} />
-          </button>
-        )}
+        <div className="flex items-center gap-1">
+          {expanded && hasDetails && (
+            <button
+              type="button"
+              onClick={() => setShowDetails((v) => !v)}
+              aria-pressed={showDetails}
+              className="rounded-md px-1 py-1 text-xs text-muted transition-colors hover:text-foreground"
+            >
+              {showDetails ? "Hide details" : "Details"}
+            </button>
+          )}
+          {rows.length > shown.length || expanded ? (
+            <button
+              type="button"
+              onClick={() => setOpen(!expanded)}
+              aria-expanded={expanded}
+              aria-controls={listId}
+              className="flex items-center gap-1 rounded-md px-1 py-1 text-xs text-muted transition-colors hover:text-foreground"
+            >
+              {expanded ? "Show less" : running ? `Show all ${item.steps.length} steps` : "Show steps"}
+              <ChevronDown aria-hidden="true" className={cn("size-4 transition-transform", expanded && "rotate-180")} />
+            </button>
+          ) : null}
+        </div>
       </div>
-      <ol id={detailsId} className="space-y-2.5">
-        {item.steps.map((step) => (
-          <li key={step.id}>
-            <div className="flex items-start gap-2.5">
-              <span className="mt-0.5 flex">
-                <StepStatusIcon status={step.status} />
-              </span>
-              <span className={cn("text-sm", step.status === "pending" ? "text-muted" : "text-foreground")}>
-                {step.label}
-                {step.agent && (
-                  <span className="ml-2 inline-flex rounded-full border border-border bg-surface-raised px-2 py-0.5 align-middle text-[11px] text-subtle">
-                    {step.agent}
-                  </span>
-                )}
-              </span>
-            </div>
-            {showDetails && step.detail && (
-              <p className="mt-1 whitespace-pre-line break-words pl-7 text-xs text-muted">{step.detail}</p>
-            )}
-          </li>
-        ))}
-      </ol>
+      {shown.length > 0 && (
+        <ol id={listId} className="mt-4 space-y-2.5">
+          {!expanded && hiddenCount > 0 && (
+            <li className="pl-7 text-xs text-subtle">
+              {hiddenCount} earlier step{hiddenCount === 1 ? "" : "s"}
+            </li>
+          )}
+          {shown.map(({ key, step, count, details }) => (
+            <li key={key}>
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex">
+                  <StepStatusIcon status={step.status} />
+                </span>
+                <span className={cn("text-sm", step.status === "pending" ? "text-muted" : "text-foreground")}>
+                  {step.label}
+                  {count > 1 && <span className="ml-1.5 text-xs text-subtle">×{count}</span>}
+                  {step.agent && (
+                    <span className="ml-2 inline-flex rounded-full border border-border bg-surface-raised px-2 py-0.5 align-middle text-[11px] text-subtle">
+                      {step.agent}
+                    </span>
+                  )}
+                </span>
+              </div>
+              {showDetails && expanded && details.length > 0 && (
+                <p className="mt-1 whitespace-pre-line break-words pl-7 text-xs text-muted">{details.slice(-3).join("\n")}</p>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
     </div>
   );
 }
@@ -242,8 +282,8 @@ export function FileCard({ item }: { item: ItemOf<"file"> }) {
   );
 }
 
-/** Baba reporting a problem, with an optional fix-it button. */
-export function ErrorMessage({ item }: { item: ItemOf<"error"> }) {
+/** Baba reporting a problem, with an optional fix-it button (or Continue, when a task stopped on it). */
+export function ErrorMessage({ item, onContinue }: { item: ItemOf<"error">; onContinue?: () => void }) {
   return (
     <div role="alert" className="relative overflow-hidden rounded-card border border-danger/30 bg-danger/10 p-4">
       <div aria-hidden="true" className="absolute inset-y-0 left-0 w-1 bg-danger" />
@@ -252,11 +292,16 @@ export function ErrorMessage({ item }: { item: ItemOf<"error"> }) {
           <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-danger" />
           <p className="text-sm text-foreground">{item.text}</p>
         </div>
-        {item.action && (
+        {item.action ? (
           <ButtonLink href={item.action.href} variant="secondary" size="sm">
             {item.action.label}
           </ButtonLink>
-        )}
+        ) : onContinue ? (
+          <Button variant="secondary" size="sm" onClick={onContinue}>
+            <RotateCw aria-hidden="true" className="size-3.5" />
+            Continue
+          </Button>
+        ) : null}
       </div>
     </div>
   );

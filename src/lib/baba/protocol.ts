@@ -14,7 +14,8 @@ export type BabaStreamEvent =
       status: "running" | "done" | "failed";
     }
   | { type: "message"; id: string; text: string }
-  | { type: "approval"; toolUseId: string; toolName: string; summary: string }
+  /** `fresh`: false when this approval was asked for earlier and is only being shown again (no new notification). */
+  | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean }
   | { type: "files"; files: { id: string; name: string; sizeBytes: number }[] }
   | { type: "usage"; costCents: number; capCents: number | null }
   /** Baba asks the user to connect a service: show a Connect button in the chat. */

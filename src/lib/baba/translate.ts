@@ -17,6 +17,29 @@ function clip(text: string, max: number) {
   return oneLine.length > max ? `${oneLine.slice(0, max - 1)}…` : oneLine;
 }
 
+/** What a shell command is for, in plain words (instead of a row of identical "Running code" steps). */
+export function describeCommand(command: string): string {
+  const c = command.replace(/\s+/g, " ").trim();
+  const rules: [RegExp, string][] = [
+    [/\b(npm|pnpm|yarn|bun) (ci|install|i|add)\b|pip3? install|apt(-get)? install/, "Installing packages"],
+    [/\b(next build|npm run build|pnpm (run )?build|yarn build|vite build|astro build|tsc\b)/, "Building the project"],
+    [/lighthouse/, "Checking speed and accessibility"],
+    [/playwright|puppeteer|screenshot|chromium/, "Testing it in a browser"],
+    [/\b(npm (run )?test|vitest|jest|pytest|node --test)\b/, "Running the tests"],
+    [/\b(npm run (dev|start)|next (dev|start)|http\.server|serve\b)/, "Starting a preview server"],
+    [/\bunzip\b|\btar (-?x|--extract)/, "Unpacking files"],
+    [/\bzip\b|\btar (-?c|--create)/, "Packing the files"],
+    [/\bcurl\b|\bwget\b/, "Checking a web address"],
+    [/\bgit\b/, "Saving a version"],
+    [/\b(python3?|node)\b[^|;&]*\.(py|m?js)\b|python3? -c|node -e/, "Running a script"],
+    [/\b(convert|magick|ffmpeg|sharp|pillow)\b/, "Preparing images"],
+    [/\b(pandoc|libreoffice|soffice|docx|openpyxl|xlsx|pdf)/, "Preparing a document"],
+    [/^(mkdir|cp|mv|rm|ln|touch)\b/, "Organising files"],
+    [/\b(ls|cat|head|tail|find|grep|rg|wc|tree|du|stat|file)\b/, "Looking through files"],
+  ];
+  return rules.find(([pattern]) => pattern.test(c))?.[1] ?? "Running code";
+}
+
 /** Short label for the progress list. */
 function describeTool(name: string, input: ToolInput): string {
   switch (name) {
@@ -36,7 +59,7 @@ function describeTool(name: string, input: ToolInput): string {
     case "read":
       return str(input, "file_path") ? `Reading ${fileName(str(input, "file_path"))}` : "Reading a file";
     case "bash":
-      return "Running code";
+      return describeCommand(str(input, "command"));
     case "glob":
     case "grep":
       return "Looking through files";
@@ -187,8 +210,10 @@ export function createTranslator() {
         return { out: [{ type: "usage", costCents: Number(cost), capCents: cap ? Number(cap) : null }] };
       }
 
+      // Claude retries most errors by itself, and Baba's server carries a task on after the rest
+      // (src/lib/baba/stream-turn.ts): an error is only shown if the task really stops on it
       case "session.error":
-        return { out: [{ type: "error", message: event.error.message || "Claude reported an error." }] };
+        return { out: [] };
 
       case "session.status_idle": {
         const reason = event.stop_reason.type;
@@ -203,12 +228,7 @@ export function createTranslator() {
             finished: { type: "done", reason: "refusal", at },
           };
         }
-        if (reason === "retries_exhausted") {
-          return {
-            out: [{ type: "error", message: "Claude couldn't finish after several retries. Please try again." }],
-            finished: { type: "done", reason: "failed", at },
-          };
-        }
+        if (reason === "retries_exhausted") return { out: [], finished: { type: "done", reason: "failed", at } };
         return { out: [], finished: { type: "done", reason: "end_turn", at } };
       }
 

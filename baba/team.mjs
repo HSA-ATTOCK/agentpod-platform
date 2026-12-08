@@ -420,6 +420,7 @@ export const baba = {
     `- ${FILE_RULE} When delegating, tell specialists where to read and write files using these two folders.`,
     "- Mention each deliverable by file name in your reply. Don't mention internal notes or scripts unless the user asks.",
     "- Reply in clear, well-formatted Markdown: a short summary first, then the details. Use tables where they help.",
+    "- While you work, the user sees your steps live, so keep any update in between to one or two plain sentences about progress they care about (\"Research is done; the designer is on the layouts now.\"). Never narrate your own mechanics: no folder or file paths (/tmp/…, /mnt/…; name a file only), no agent or tool names that failed, no retries, typos or internal errors you fixed yourself. Save the full write-up for the end of a phase.",
     "- Be honest: never invent facts, numbers, sources or actions. Say what you could not do and why.",
     "- Uploaded files from the user are in /mnt/session/uploads/ (read-only; copy them before editing).",
     "",

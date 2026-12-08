@@ -30,7 +30,8 @@ type TurnOptions = {
   /** Records the turn in the database (cost, agents, files, how it ended). */
   track?: {
     event: (event: BabaStreamEvent) => void;
-    finish: (reason: Finished["reason"]) => Promise<void>;
+    /** `endedAt`: when Claude says the task ended (an ending found long after the fact sends no notifications). */
+    finish: (reason: Finished["reason"], endedAt?: number) => Promise<void>;
   };
   /** Runs the custom tools Baba calls (Google…). */
   customTools?: CustomToolHandler;
@@ -53,16 +54,76 @@ type RunOptions = Omit<TurnOptions, "request"> & {
 };
 
 /**
+ * Starts the messages Baba's server sends by itself to carry on after an error, so they are
+ * never mistaken for the person's own message (a task's start is the person's last message).
+ */
+export const AUTO_CONTINUE_TAG = "[Sent automatically by Baba's server]";
+/** How many times one task is carried on automatically after an error before it's left for a person. */
+export const MAX_AUTO_CONTINUES = 2;
+/** Errors worth carrying on after: temporary problems on Claude's side, or a limit a fresh turn resets. */
+const RECOVERABLE_ERRORS = new Set([
+  "model_overloaded_error",
+  "model_rate_limited_error",
+  "model_request_failed_error",
+  "unknown_error",
+  "timeout_error",
+  "tool_use_limit_reached_error",
+  "compaction_limit_reached_error",
+  "mcp_connection_failed_error",
+]);
+/** Waits, in ms (tests shorten them). */
+export const turnTimings = {
+  /** Before each automatic carry-on: an overloaded or rate-limited model often recovers within a minute. */
+  autoContinueDelaysMs: [20_000, 90_000],
+  reconnectBaseMs: 1000,
+  reconnectMaxMs: 15_000,
+};
+const backoff = (attempt: number) => Math.min(turnTimings.reconnectMaxMs, turnTimings.reconnectBaseMs * 2 ** attempt);
+
+/** A failure older than this (found when catching up on an old chat) isn't carried on automatically. */
+const AUTO_CONTINUE_WITHIN_MS = 30 * 60_000;
+/** Keep trying to reach Claude this long after the connection keeps failing, before giving up. */
+const RECONNECT_GIVE_UP_MS = 30 * 60_000;
+
+type HistoryEvent = BetaManagedAgentsSessionEvent & { processed_at?: string | null };
+
+export function isAutoContinue(event: { type: string; content?: unknown }) {
+  if (event.type !== "user.message" || !Array.isArray(event.content)) return false;
+  return (event.content as { type: string; text?: string }[]).some((block) => block.type === "text" && block.text?.startsWith(AUTO_CONTINUE_TAG));
+}
+
+/** The message that carries a task on after an error. */
+export function autoContinueMessage(reason: string) {
+  return `${AUTO_CONTINUE_TAG} Your work was interrupted by an error (${reason.slice(0, 300)}). Carry on with the same task from where you stopped: check your notes and the files you've already made, don't redo finished steps, and don't start again from the beginning. Don't mention this message to the user.`;
+}
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+/**
  * Runs one "turn" of a Baba session: opens Claude's event stream, starts the work,
  * passes translated events to `emit` until the turn ends, then reports output files.
- * Used by the browser stream below and by scheduled workflow runs (no browser).
+ * Used by the server's own follower (src/lib/baba/follower.ts) and by scheduled workflow runs.
+ *
+ * It doesn't depend on anyone watching: if Claude's stream closes or the network drops, it
+ * reconnects and catches up on what it missed; after a temporary error on Claude's side it tells
+ * Baba to carry on from where it stopped (at most MAX_AUTO_CONTINUES times per task).
  */
 export async function runTurn({ logName, prepare, kickoff, catchUp, track, customTools, headless, blockedAgents, emit: rawEmit, signal }: RunOptions) {
   const claude = getClaude();
   // Baba's replies in this task: a file it names there is offered even if it was made earlier
   let replies = "";
+  // A tool call is waiting for a person's OK
+  let awaitingApproval = false;
   const emit = (event: BabaStreamEvent) => {
     if (event.type === "message") replies += `\n${event.text}`;
+    if (event.type === "approval") awaitingApproval = true;
     if (event.type !== "ping") track?.event(event);
     rawEmit(event);
   };
@@ -74,87 +135,185 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     const sessionId = await prepare(emit);
     const translate = createTranslator();
     let finished: Finished | undefined;
-
-    // Open the event stream BEFORE anything else, so no events are missed
-    const events = await claude.beta.sessions.events.stream(sessionId, {}, { signal });
+    /** Claude events already handled (a reconnect replays the turn and skips these). */
+    const seen = new Set<string>();
+    /** The latest error Claude reported in this turn (decides whether to carry on automatically). */
+    let lastError: { type: string; message: string } | undefined;
+    let autoContinues = 0;
 
     // A custom tool call (Google…): run it, or note that it waits for approval
-    let awaitingApproval = false;
     const onCustomTool = async (event: BetaManagedAgentsStreamSessionEvents) => {
       if (event.type !== "agent.custom_tool_use" || !customTools) return;
       const outcome = await customTools(event, sessionId, emit);
       if (outcome === "awaiting_approval") awaitingApproval = true;
     };
 
-    // Reconnecting: replay this turn's events so far
-    const seen = new Set<string>();
-    if (catchUp) {
-      const history: BetaManagedAgentsSessionEvent[] = [];
+    const handle = async (event: BetaManagedAgentsStreamSessionEvents, isNew: boolean, runTools: boolean) => {
+      if (event.type === "session.error") lastError = { type: event.error.type, message: event.error.message };
+      // Running again: any approval it waited for has been answered
+      if (event.type === "session.status_running") awaitingApproval = false;
+      const result = translate(event);
+      if (isNew) {
+        result.out.forEach(emit);
+        if (runTools) await onCustomTool(event);
+      }
+      return result;
+    };
+
+    /**
+     * Replays the current task's events from Claude's record: everything on the first connection
+     * when catching up, and whatever was missed after a reconnect. Tools that already have an answer
+     * aren't run again; the task's end is worked out from the whole record.
+     */
+    const catchUpOnTurn = async (first: boolean) => {
+      const history: HistoryEvent[] = [];
       for await (const event of claude.beta.sessions.events.list(sessionId, { order: "asc" })) {
-        history.push(event);
+        history.push(event as HistoryEvent);
       }
-      const turnStart = history.findLastIndex((event) => event.type === "user.message");
+      // The task starts at the person's last message (not one sent automatically to carry on)
+      const turnStart = history.findLastIndex((event) => event.type === "user.message" && !isAutoContinue(event as { type: string; content?: unknown }));
       const turn = history.slice(turnStart + 1);
-      const sentAt = turnStart >= 0 ? (history[turnStart] as { processed_at?: string | null }).processed_at : null;
-      if (sentAt && Number.isFinite(Date.parse(sentAt))) turnStartedAt = Date.parse(sentAt);
-      // Custom tool calls that already have an answer mustn't run again
-      const answered = new Set(
-        turn.flatMap((event) => (event.type === "user.custom_tool_result" ? [event.custom_tool_use_id] : [])),
-      );
+      const sentAt = turnStart >= 0 ? history[turnStart].processed_at : null;
+      if (first && sentAt && Number.isFinite(Date.parse(sentAt))) turnStartedAt = Date.parse(sentAt);
+      autoContinues = turn.filter((event) => isAutoContinue(event as { type: string; content?: unknown })).length;
+      const answered = new Set(turn.flatMap((event) => (event.type === "user.custom_tool_result" ? [event.custom_tool_use_id] : [])));
+      let ended: Finished | undefined;
       for (const event of turn) {
+        const isNew = !seen.has(event.id);
         seen.add(event.id);
-        const result = translate(event as BetaManagedAgentsStreamSessionEvents);
-        result.out.forEach(emit);
-        if (event.type === "agent.custom_tool_use" && !answered.has(event.id)) {
-          await onCustomTool(event as BetaManagedAgentsStreamSessionEvents);
-        }
+        const result = await handle(event as BetaManagedAgentsStreamSessionEvents, isNew, !answered.has(event.id));
         // An earlier pause (e.g. at the budget) that was later resumed doesn't end the turn
-        if (result.finished) finished = result.finished;
-        else if (event.type === "session.status_running") finished = undefined;
+        if (result.finished) ended = result.finished;
+        else if (event.type === "session.status_running" || isAutoContinue(event as { type: string; content?: unknown })) ended = undefined;
       }
-      if (headless && awaitingApproval && !finished) finished = { type: "done", reason: "needs_approval" };
-    }
+      finished = ended;
+    };
 
-    if (kickoff) await kickoff(sessionId);
+    /** Checks Claude's own record of the session: has the task ended while nobody was listening? */
+    let idleChecks = 0;
+    const checkSession = async () => {
+      if (finished) return;
+      const session = await claude.beta.sessions.retrieve(sessionId);
+      if (session.status === "terminated") finished = { type: "done", reason: "terminated" };
+      // Waiting for a person (an approval, or a tool only a signed-in member may run)
+      else if (session.status === "idle" && (awaitingApproval || !customTools)) finished = { type: "done", reason: "needs_approval" };
+      // Idle twice in a row with nothing left to do: the task is over
+      else if (session.status === "idle" && ++idleChecks >= 2) finished = { type: "done", reason: "end_turn" };
+      else if (session.status !== "idle") idleChecks = 0;
+    };
 
-    // Live events until the turn is over (skipped if the replay already reached the end)
-    if (!finished) {
-      for await (const event of events) {
-        if ("id" in event && typeof event.id === "string" && seen.has(event.id)) continue;
-        // Enforced here, not left to the AI: a specialist that's off for this workspace stops the task
-        if (event.type === "session.thread_created" && blockedAgents?.includes(event.agent_name)) {
-          await claude.beta.sessions.events.send(sessionId, { events: [{ type: "user.interrupt" }] }).catch(() => {});
-          emit({ type: "error", message: `${event.agent_name} isn't available on this workspace's plan, so the task was stopped. Ask an administrator to enable it.` });
-          continue;
+    /** After a temporary error: tell Baba to carry on where it stopped. True when it was sent. */
+    const tryAutoContinue = async (reason: string, endedAt?: number) => {
+      if (autoContinues >= MAX_AUTO_CONTINUES || signal?.aborted) return false;
+      if (lastError && !RECOVERABLE_ERRORS.has(lastError.type)) return false;
+      // Only a task that has just stopped: opening an old chat never restarts work by itself
+      if (endedAt !== undefined && Date.now() - endedAt > AUTO_CONTINUE_WITHIN_MS) return false;
+      autoContinues++;
+      const stepId = `auto-continue-${autoContinues}-${Date.now()}`;
+      const label = "Hit a temporary error, carrying on from where it stopped";
+      emit({ type: "step", id: stepId, label, detail: reason.slice(0, 200), status: "running" });
+      await sleep(turnTimings.autoContinueDelaysMs[Math.min(autoContinues, turnTimings.autoContinueDelaysMs.length) - 1], signal);
+      if (signal?.aborted) return false;
+      await claude.beta.sessions.events.send(sessionId, {
+        events: [{ type: "user.message", content: [{ type: "text", text: autoContinueMessage(reason) }] }],
+      });
+      emit({ type: "step", id: stepId, label, detail: reason.slice(0, 200), status: "done" });
+      lastError = undefined;
+      return true;
+    };
+
+    let connected = false;
+    let failingSince: number | undefined;
+    let attempt = 0;
+    while (!signal?.aborted) {
+      let events: Awaited<ReturnType<typeof claude.beta.sessions.events.stream>>;
+      // Open the event stream BEFORE anything else, so no events are missed
+      try {
+        events = await claude.beta.sessions.events.stream(sessionId, {}, { signal });
+        if (connected) {
+          await catchUpOnTurn(false);
+          await checkSession();
         }
-        const result = translate(event);
-        result.out.forEach(emit);
-        await onCustomTool(event);
-        if (result.finished) {
-          finished = result.finished;
-          break;
+      } catch (error) {
+        if (signal?.aborted) return;
+        if (!connected) throw error;
+        failingSince ??= Date.now();
+        if (Date.now() - failingSince > RECONNECT_GIVE_UP_MS) throw error;
+        console.warn(`[${logName}] reconnecting to Claude:`, errorMessage(error));
+        await sleep(backoff(attempt++), signal);
+        continue;
+      }
+      if (!connected) {
+        connected = true;
+        if (catchUp) {
+          await catchUpOnTurn(true);
+          if (!finished && awaitingApproval) await checkSession();
         }
-        if (headless && awaitingApproval) {
-          finished = { type: "done", reason: "needs_approval" };
-          break;
+        if (kickoff) await kickoff(sessionId);
+      }
+      failingSince = undefined;
+
+      // Live events until the turn is over (skipped if the catch-up already reached the end)
+      if (!finished) {
+        try {
+          for await (const event of events) {
+            attempt = 0;
+            if ("id" in event && typeof event.id === "string") {
+              if (seen.has(event.id)) continue;
+              seen.add(event.id);
+            }
+            // Enforced here, not left to the AI: a specialist that's off for this workspace stops the task
+            if (event.type === "session.thread_created" && blockedAgents?.includes(event.agent_name)) {
+              await claude.beta.sessions.events.send(sessionId, { events: [{ type: "user.interrupt" }] }).catch(() => {});
+              emit({ type: "error", message: `${event.agent_name} isn't available on this workspace's plan, so the task was stopped. Ask an administrator to enable it.` });
+              continue;
+            }
+            const result = await handle(event, true, true);
+            if (result.finished) {
+              finished = result.finished;
+              break;
+            }
+            if (awaitingApproval && (headless || (event.type === "session.status_idle" && event.stop_reason.type === "requires_action"))) {
+              // Everything else in this step has been answered: only a person's OK is missing.
+              // Stop following here (nothing happens until then); approving starts it again.
+              if (headless) {
+                finished = { type: "done", reason: "needs_approval" };
+                break;
+              }
+              await checkSession();
+              if (finished) break;
+            }
+          }
+        } catch (error) {
+          if (signal?.aborted) return;
+          console.warn(`[${logName}] Claude's event stream dropped:`, errorMessage(error));
         }
       }
-    }
 
-    if (finished) {
-      // Files the agents saved to /mnt/session/outputs/ during this task (indexing can lag a moment)
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const files = filesToOffer(await listSessionFiles(sessionId), turnStartedAt, replies);
-        if (files.length > 0) {
-          emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
-          break;
-        }
-        if (finished.reason === "budget_reached") break; // don't wait on a paused task
-        await new Promise((resolve) => setTimeout(resolve, 1500));
+      if (finished?.reason === "failed" && (await tryAutoContinue(lastError?.message ?? "Claude couldn't finish after several retries", finished.at))) {
+        finished = undefined;
+        continue;
       }
-      await track?.finish(finished.reason).catch((error) => console.error(`[${logName}] track`, error));
-      emit({ ...finished, startedAt: turnStartedAt });
+      if (finished?.reason === "failed") emit({ type: "error", message: failureMessage(lastError) });
+      if (finished) break;
+      // The stream ended but the task hasn't: reconnect and catch up
+      if (signal?.aborted) return;
+      await sleep(backoff(attempt++), signal);
     }
+    if (!finished || signal?.aborted) return;
+
+    // Files the agents saved to /mnt/session/outputs/ during this task (indexing can lag a moment)
+    for (let tries = 0; tries < 3; tries++) {
+      const files = filesToOffer(await listSessionFiles(sessionId), turnStartedAt, replies);
+      if (files.length > 0) {
+        emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
+        break;
+      }
+      if (finished.reason === "budget_reached" || finished.reason === "needs_approval") break; // don't wait on a paused task
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+    }
+    await track?.finish(finished.reason, finished.at).catch((error) => console.error(`[${logName}] track`, error));
+    emit({ ...finished, startedAt: turnStartedAt });
   } catch (error) {
     if (!signal?.aborted) {
       console.error(`[${logName}]`, error);
@@ -163,6 +322,15 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       emit({ type: "done", reason: "failed" });
     }
   }
+}
+
+/** What the chat says when a task stops on an error Baba couldn't get past by itself. */
+export function failureMessage(error?: { type: string; message: string }) {
+  if (error?.type === "billing_error") {
+    return "Baba's AI account has run out of credit, so the task stopped. Once the platform owner tops it up, press Continue and Baba carries on from where it stopped.";
+  }
+  const detail = error?.message ? ` (${error.message.slice(0, 200)})` : "";
+  return `Baba hit an error it couldn't get past by itself${detail}. Press Continue and it carries on from where it stopped.`;
 }
 
 /**

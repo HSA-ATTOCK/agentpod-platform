@@ -1,18 +1,17 @@
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { syncSessionTools } from "@/lib/baba/agent-sync";
-import { createCustomToolHandler } from "@/lib/baba/custom-tools";
 import {
   babaGate,
   conversationCapCents,
   loadConversation,
   monthlyLimitReached,
   notFound,
-  trackTurn,
   withBusinessContext,
 } from "@/lib/baba/conversations";
+import { follow, followerResponse } from "@/lib/baba/follower";
+import { memberContext } from "@/lib/baba/member-context";
 import type { BabaChatRequest } from "@/lib/baba/protocol";
 import { babaConfig, getClaude } from "@/lib/baba/server";
-import { streamTurn } from "@/lib/baba/stream-turn";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
@@ -28,6 +27,8 @@ export const maxDuration = 300;
  * POST /api/baba/chat — body: { conversationId, text }
  * Sends the user's message to Baba and streams progress back as newline-delimited JSON.
  * Creates the conversation's Claude session (with its spending cap) on the first message.
+ * The server follows the task to the end itself (src/lib/baba/follower.ts): closing the app
+ * doesn't stop its tools, cost tracking or notifications.
  */
 export async function POST(request: Request) {
   const gate = await babaGate({ write: true });
@@ -122,59 +123,66 @@ export async function POST(request: Request) {
   let isFirstMessage = false;
 
   const blockedAgents = await blockedAgentNames(ctx.supabase, ctx.workspace.limits);
-  return streamTurn({
-    request,
-    logName: "baba/chat",
-    blockedAgents,
-    track: trackTurn(ctx, conversation, task.id, appOrigin(request)),
-    customTools: createCustomToolHandler({ workspaceId: conversation.workspace_id, conversationId: conversation.id, ctx }),
-    async prepare(emit) {
-      // One Claude session per conversation, with a spending cap
-      let sessionId = conversation.claude_session_id;
-      if (!sessionId) {
-        isFirstMessage = true;
-        const session = await claude.beta.sessions.create({
-          agent: agentId!,
-          environment_id: environmentId!,
-          title: sessionTitle(text),
-          budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
-          metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
-        });
-        sessionId = session.id;
-        const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
-        const { error } = await db
-          .from("conversations")
-          .update({ claude_session_id: sessionId, cap_cents: capCents })
-          .eq("id", conversation.id);
-        if (error) throw new Error(`Couldn't link the conversation: ${error.message}`);
-      }
-      // An older conversation: give it Baba's latest tools (e.g. after npm run baba:setup)
-      else await syncSessionTools(sessionId);
-      emit({ type: "session", sessionId });
-      return sessionId;
-    },
-    async kickoff(sessionId) {
-      // The first message of a conversation carries the workspace's "About your business" notes
-      let message = isFirstMessage ? await withBusinessContext(ctx.supabase, conversation.workspace_id, text) : text;
-      // Attached files: mounted in the agents' workspace (for code and the specialists),
-      // and images/PDFs also shown to Baba directly
-      type Block = { type: "text"; text: string } | { type: "image" | "document"; source: { type: "file"; file_id: string } };
-      const blocks: Block[] = [];
-      if (attachments.length > 0) {
-        const paths: string[] = [];
-        for (const file of attachments) {
-          const path = `/mnt/session/uploads/${file.fileId.slice(-8)}-${safeFileName(file.name)}`;
-          await claude.beta.sessions.resources.add(sessionId, { type: "file", file_id: file.fileId, mount_path: path });
-          paths.push(`- ${file.name}: ${path}`);
-          if (file.mimeType.startsWith("image/")) blocks.push({ type: "image", source: { type: "file", file_id: file.fileId } });
-          else if (file.mimeType === "application/pdf") blocks.push({ type: "document", source: { type: "file", file_id: file.fileId } });
+  // The person's own background identity: a browser sign-in expires after an hour, tasks run longer
+  const owner = (await memberContext(conversation.workspace_id, ctx.user.id)) ?? ctx;
+  const follower = await follow(
+    {
+      conversation,
+      ctx: owner,
+      origin: appOrigin(request),
+      logName: "baba/chat",
+      taskId: task.id,
+      async prepare(emit) {
+        // One Claude session per conversation, with a spending cap
+        let sessionId = conversation.claude_session_id;
+        if (!sessionId) {
+          isFirstMessage = true;
+          const session = await claude.beta.sessions.create({
+            agent: agentId!,
+            environment_id: environmentId!,
+            title: sessionTitle(text),
+            budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
+            metadata: { workspace_id: conversation.workspace_id, conversation_id: conversation.id },
+          });
+          sessionId = session.id;
+          const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
+          const { error } = await db
+            .from("conversations")
+            .update({ claude_session_id: sessionId, cap_cents: capCents })
+            .eq("id", conversation.id);
+          if (error) throw new Error(`Couldn't link the conversation: ${error.message}`);
         }
-        message += `\n\n[Files I attached, available in your workspace (read-only; copy before editing):\n${paths.join("\n")}]`;
-      }
-      message += blockedAgentsNote(blockedAgents);
-      await claude.beta.sessions.events.send(sessionId, {
-        events: [{ type: "user.message", content: [...blocks, { type: "text", text: message }] }],
-      });
+        // An older conversation: give it Baba's latest tools (e.g. after npm run baba:setup)
+        else await syncSessionTools(sessionId);
+        emit({ type: "session", sessionId });
+        return sessionId;
+      },
+      async kickoff(sessionId) {
+        // The first message of a conversation carries the workspace's "About your business" notes
+        let message = isFirstMessage ? await withBusinessContext(ctx.supabase, conversation.workspace_id, text) : text;
+        // Attached files: mounted in the agents' workspace (for code and the specialists),
+        // and images/PDFs also shown to Baba directly
+        type Block = { type: "text"; text: string } | { type: "image" | "document"; source: { type: "file"; file_id: string } };
+        const blocks: Block[] = [];
+        if (attachments.length > 0) {
+          const paths: string[] = [];
+          for (const file of attachments) {
+            const path = `/mnt/session/uploads/${file.fileId.slice(-8)}-${safeFileName(file.name)}`;
+            await claude.beta.sessions.resources.add(sessionId, { type: "file", file_id: file.fileId, mount_path: path });
+            paths.push(`- ${file.name}: ${path}`);
+            if (file.mimeType.startsWith("image/")) blocks.push({ type: "image", source: { type: "file", file_id: file.fileId } });
+            else if (file.mimeType === "application/pdf") blocks.push({ type: "document", source: { type: "file", file_id: file.fileId } });
+          }
+          message += `\n\n[Files I attached, available in your workspace (read-only; copy before editing):\n${paths.join("\n")}]`;
+        }
+        message += blockedAgentsNote(blockedAgents);
+        await claude.beta.sessions.events.send(sessionId, {
+          events: [{ type: "user.message", content: [...blocks, { type: "text", text: message }] }],
+        });
+      },
     },
-  });
+    { takeOver: true },
+  );
+  if (!follower) return Response.json({ error: "Baba couldn't start this task. Please try again." }, { status: 503 });
+  return followerResponse(follower);
 }

@@ -18,6 +18,11 @@ export function startScheduler() {
   let lastBriefingCheck = 0;
   const tick = () => {
     void runDueWorkflows().catch((error) => console.error("[workflows] check failed:", error));
+    // Running tasks nobody follows (after a restart or deploy): follow them, so their tools run
+    // and the notifications go out even with the app closed
+    void import("@/lib/baba/follower")
+      .then(({ followRunningTasks }) => followRunningTasks())
+      .catch((error) => console.error("[baba/follow] check failed:", error));
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {
       lastBriefingCheck = Date.now();

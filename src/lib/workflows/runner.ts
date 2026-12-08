@@ -3,13 +3,11 @@ import { allRows } from "@/lib/data/all-rows";
 import {
   conversationCapCents,
   monthlyLimitReached,
-  trackTurn,
   withBusinessContext,
   type ConversationRow,
 } from "@/lib/baba/conversations";
-import { createCustomToolHandler } from "@/lib/baba/custom-tools";
+import { follow } from "@/lib/baba/follower";
 import { babaConfig, babaUnavailable, getClaude } from "@/lib/baba/server";
-import { runTurn } from "@/lib/baba/stream-turn";
 import { createTranscript } from "@/lib/baba/transcript";
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
@@ -264,32 +262,41 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
 
   try {
     const blockedAgents = await blockedAgentNames(getSupabaseAdmin(), ctx.workspace.limits);
-    await runTurn({
-      logName: `workflow:${wf.name}`,
-      blockedAgents,
-      track: trackTurn(ctx, conversation, task.id, serverOrigin()),
-      emit: (event) => transcript.add(event),
-      customTools: createCustomToolHandler({ workspaceId: wf.workspace_id, conversationId, ctx }),
-      // Nobody is watching: a send that needs approval waits in the conversation (and you get an email)
-      headless: true,
-      async prepare() {
-        const session = await claude.beta.sessions.create({
-          agent: agentId!,
-          environment_id: environmentId!,
-          title: sessionTitle(`${wf.name} (scheduled)`),
-          budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
-          metadata: { workspace_id: wf.workspace_id, conversation_id: conversationId, workflow_id: wf.id },
-        });
-        await admin.from("conversations").update({ claude_session_id: session.id }).eq("id", conversationId);
-        return session.id;
+    // Followed like any task (src/lib/baba/follower.ts), so it's never followed twice
+    const follower = await follow(
+      {
+        conversation,
+        ctx,
+        origin: serverOrigin(),
+        logName: `workflow:${wf.name}`,
+        taskId: task.id,
+        // Nobody is watching: a send that needs approval waits in the conversation (and you get an email)
+        headless: true,
+        async prepare() {
+          const session = await claude.beta.sessions.create({
+            agent: agentId!,
+            environment_id: environmentId!,
+            title: sessionTitle(`${wf.name} (scheduled)`),
+            budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
+            metadata: { workspace_id: wf.workspace_id, conversation_id: conversationId, workflow_id: wf.id },
+          });
+          await admin.from("conversations").update({ claude_session_id: session.id }).eq("id", conversationId);
+          return session.id;
+        },
+        async kickoff(sessionId) {
+          const message = (await withBusinessContext(ctx.supabase, wf.workspace_id, instruction)) + blockedAgentsNote(blockedAgents);
+          await claude.beta.sessions.events.send(sessionId, {
+            events: [{ type: "user.message", content: [{ type: "text", text: message }] }],
+          });
+        },
       },
-      async kickoff(sessionId) {
-        const message = (await withBusinessContext(ctx.supabase, wf.workspace_id, instruction)) + blockedAgentsNote(blockedAgents);
-        await claude.beta.sessions.events.send(sessionId, {
-          events: [{ type: "user.message", content: [{ type: "text", text: message }] }],
-        });
-      },
-    });
+      { takeOver: true },
+    );
+    if (!follower) throw new Error("Couldn't start following the run.");
+    // What happened so far, then live: the conversation as you'll see it when you open it
+    follower.buffer.forEach((event) => transcript.add(event));
+    follower.listeners.add({ event: (event) => transcript.add(event), end: () => {} });
+    await follower.done;
   } finally {
     clearInterval(saver);
     await save();
