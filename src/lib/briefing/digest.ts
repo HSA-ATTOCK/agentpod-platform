@@ -5,7 +5,8 @@ import { sendEmail } from "@/lib/email/mailer";
 import { weeklyDigestEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
-import { digestDueWeek, safeTimeZone } from "./time";
+import { approvedTimeZones } from "./briefing";
+import { digestDueWeek } from "./time";
 
 /**
  * The weekly digest: an email every Monday morning (the person's own time zone) with the last
@@ -100,15 +101,13 @@ export async function runDueDigests() {
     db.from("weekly_digests").select("user_id, workspace_id, last_sent_on").eq("enabled", true).order("user_id").order("workspace_id").range(from, to),
   );
   if (!rows.length) return { sent: 0 };
-  const ids = [...new Set(rows.map((r) => r.user_id))];
-  const zones = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data: profiles } = await db.from("profiles").select("id, timezone").in("id", ids.slice(i, i + 200));
-    for (const p of profiles ?? []) zones.set(p.id, safeTimeZone(p.timezone));
-  }
+  const zones = await approvedTimeZones(db, rows.map((r) => r.user_id));
   let sent = 0;
   for (const row of rows) {
-    const week = digestDueWeek(zones.get(row.user_id) ?? "UTC", row.last_sent_on);
+    // Suspended, rejected or not-yet-approved accounts get no emails
+    const zone = zones.get(row.user_id);
+    if (!zone) continue;
+    const week = digestDueWeek(zone, row.last_sent_on);
     if (!week) continue;
     const { data: claimed } = await db
       .from("weekly_digests")

@@ -48,10 +48,10 @@ export async function POST(request: Request) {
   }
   const device = typeof body.device === "string" ? body.device.replace(/[^\w ·./()-]/g, "").slice(0, 100) : "";
 
-  // One device belongs to one person: if someone else used this browser before, it moves to you
+  // One device belongs to one person: if someone else used this browser before, it moves to you.
+  // One save (not delete, then add), so turning it on twice at once can't fail half-way.
   const db = getSupabaseAdmin();
-  await db.from("push_subscriptions").delete().eq("endpoint", endpoint);
-  const { error } = await db.from("push_subscriptions").insert({ user_id: ctx.user.id, endpoint, p256dh, auth, device });
+  const { error } = await db.from("push_subscriptions").upsert({ user_id: ctx.user.id, endpoint, p256dh, auth, device }, { onConflict: "endpoint" });
   if (error) {
     console.error("[push] couldn't save", error.message);
     return Response.json({ error: "Couldn't turn on notifications. Please try again." }, { status: 500 });

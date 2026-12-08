@@ -1,16 +1,6 @@
 /** Time-zone helpers for the daily briefing (no external libraries). */
 
-export function safeTimeZone(tz: string | null | undefined) {
-  try {
-    if (tz) {
-      new Intl.DateTimeFormat("en-US", { timeZone: tz });
-      return tz;
-    }
-  } catch {
-    // fall through
-  }
-  return "UTC";
-}
+export { safeTimeZone } from "@/lib/schedule";
 
 /** The local date (YYYY-MM-DD) and hour (0–23) in a time zone. */
 export function localNow(tz: string, at = new Date()) {

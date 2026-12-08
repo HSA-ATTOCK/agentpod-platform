@@ -174,14 +174,12 @@ export function ProfileView({ profile, role, usage, hasPassword }: ProfileViewPr
   async function deleteAccount() {
     setDeleting(true);
     setDeleteError(null);
-    const { error } = await supabase.rpc("delete_my_account");
-    if (error) {
+    // On the server, so paid plans of workspaces that go with the account are cancelled first
+    const response = await fetch("/api/account/delete", { method: "POST" }).catch(() => null);
+    if (!response?.ok) {
+      const body = (await response?.json().catch(() => ({}))) as { error?: string } | undefined;
       setDeleting(false);
-      setDeleteError(
-        /transfer ownership/i.test(error.message)
-          ? `${error.message.replace(/^.*?(transfer)/i, "Transfer")}. Do it in Settings → Team.`
-          : "Couldn't delete your account. Please try again.",
-      );
+      setDeleteError(body?.error ?? "Couldn't delete your account. Check your connection and try again.");
       return;
     }
     await supabase.auth.signOut();

@@ -1,4 +1,5 @@
 import "server-only";
+import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
  * Limits the platform administrator sets for a workspace (its plan plus any overrides),
@@ -27,8 +28,11 @@ const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
 
 export async function platformLimits(db: Db, workspaceId: string): Promise<PlatformLimits> {
   const { data: limits } = await db.from("workspace_limits").select("*").eq("workspace_id", workspaceId).maybeSingle();
+  // Read with the secret key when there is one: members can only see plans that are still on sale,
+  // and a plan the admin switched off must keep applying its limits to the workspaces on it
+  const plans = (isAdminConfigured() ? getSupabaseAdmin() : db) as Db;
   const { data: plan } = limits?.plan_id
-    ? await db.from("subscription_plans").select("*").eq("id", limits.plan_id).maybeSingle()
+    ? await plans.from("subscription_plans").select("*").eq("id", limits.plan_id).maybeSingle()
     : { data: null };
   // Without a plan (none yet, or a subscription that ended) the platform's default limits apply,
   // field by field, so a workspace is never left "unlimited"

@@ -7,6 +7,7 @@ import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
 import { accountDecisionEmail, adminPasswordResetEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import { cancelSubscriptionsFor } from "@/lib/billing/stripe";
 import type { ExternalModel } from "@/lib/ai/gateway";
 import type { Json, TablesUpdate } from "@/types/database";
 import { audit, notifyInApp, type AccountStatus } from "./account";
@@ -149,6 +150,12 @@ export async function deleteAccount(ctx: AdminContext, userId: string) {
       link: routes.settings,
     }]).catch(() => {});
   }
+  // Workspaces that go with the account: end their paid plans first, so nobody keeps being charged
+  try {
+    await cancelSubscriptionsFor(removed);
+  } catch (error) {
+    throw new AdminError(error instanceof Error ? error.message : "Couldn't cancel the paid plan, so nothing was deleted.");
+  }
   const { error } = await ctx.db.auth.admin.deleteUser(userId);
   if (error) throw new AdminError(error.message);
   // Their own workspaces nobody else uses go with them (the database removes everything inside)
@@ -238,6 +245,13 @@ export async function savePlan(ctx: AdminContext, input: PlanInput) {
     active: input.active,
     sort: input.sort,
   };
+  // Stripe tells Baba which plan a payment is for by its price: two plans can't share one
+  if (input.stripePriceId) {
+    let others = ctx.db.from("subscription_plans").select("name").eq("stripe_price_id", input.stripePriceId);
+    if (input.id) others = others.neq("id", input.id);
+    const { data: clash } = await others.limit(1);
+    if (clash?.length) throw new AdminError(`The plan "${clash[0].name}" already uses that Stripe price. Each plan needs its own price.`);
+  }
   const { data, error } = input.id
     ? await ctx.db.from("subscription_plans").update(row).eq("id", input.id).select("id").single()
     : await ctx.db.from("subscription_plans").insert(row).select("id").single();

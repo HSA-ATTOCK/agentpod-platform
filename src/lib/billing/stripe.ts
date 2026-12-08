@@ -38,7 +38,7 @@ export function formEncode(params: Record<string, unknown>, prefix = ""): string
   return out;
 }
 
-async function stripe<T>(method: "GET" | "POST", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+async function stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new BillingError("Online payment isn't set up yet.");
   const body = formEncode(params).join("&");
@@ -75,6 +75,28 @@ async function customerFor(workspaceId: string, workspaceName: string, email: st
   // Without this record the next checkout would make a second Stripe customer
   if (error) throw new BillingError("Couldn't start the payment. Please try again.");
   return customer.id;
+}
+
+/**
+ * Before workspaces are deleted: ends their Stripe subscriptions straight away, so nobody keeps
+ * paying for a workspace that no longer exists. Throws if Stripe can't be reached (the caller then
+ * doesn't delete, and the person can try again); a subscription that's already gone is fine.
+ */
+export async function cancelSubscriptionsFor(workspaceIds: string[]) {
+  if (!workspaceIds.length || !process.env.STRIPE_SECRET_KEY) return;
+  const db = getSupabaseAdmin();
+  const { data, error } = await db.from("workspace_billing").select("workspace_id, stripe_subscription_id, status").in("workspace_id", workspaceIds);
+  if (error) throw new BillingError("Couldn't check the workspace's plan. Please try again.");
+  for (const row of data ?? []) {
+    if (!row.stripe_subscription_id || !LIVE_SUBSCRIPTION.includes(row.status ?? "")) continue;
+    try {
+      await stripe("DELETE", `/subscriptions/${encodeURIComponent(row.stripe_subscription_id)}`);
+    } catch (cancelError) {
+      if (cancelError instanceof BillingError && (cancelError.status === 404 || cancelError.code === "resource_missing")) continue;
+      throw new BillingError("Couldn't cancel the workspace's paid plan with Stripe, so nothing was deleted. Please try again in a minute.");
+    }
+    await audit({ actorEmail: "stripe", workspaceId: row.workspace_id, action: "billing.subscription_cancelled_on_delete", targetType: "workspace", targetId: row.workspace_id, details: {} });
+  }
 }
 
 /** Subscription states that still bill (or will): a second checkout would start a second subscription. */
@@ -165,6 +187,15 @@ type Subscription = {
   metadata: Record<string, string>;
 };
 
+/**
+ * The plan for a Stripe price. Normally exactly one; if old data has several, the active one
+ * (or the one the subscription was bought as) wins, instead of none.
+ */
+export function pickPlan<P extends { id: string; active: boolean }>(plans: P[], boughtPlanId?: string): P | null {
+  if (plans.length <= 1) return plans[0] ?? null;
+  return plans.find((p) => p.id === boughtPlanId && p.active) ?? plans.find((p) => p.active) ?? plans.find((p) => p.id === boughtPlanId) ?? plans[0];
+}
+
 /** Brings a workspace's plan and limits in line with its Stripe subscription. */
 async function applySubscription(sub: Subscription, deleted = false) {
   const db = getSupabaseAdmin();
@@ -174,9 +205,18 @@ async function applySubscription(sub: Subscription, deleted = false) {
     workspaceId = data?.workspace_id;
   }
   if (!workspaceId) return;
+  // The workspace was deleted (its billing record went with it): nothing left to update
+  const { data: workspace } = await db.from("workspaces").select("id").eq("id", workspaceId).maybeSingle();
+  if (!workspace) return;
   const priceId = sub.items.data[0]?.price.id;
-  const { data: plan } = priceId ? await db.from("subscription_plans").select("id, name").eq("stripe_price_id", priceId).maybeSingle() : { data: null };
   const active = !deleted && ["active", "trialing", "past_due"].includes(sub.status);
+  // The price is what the customer pays now (it changes when they switch plan in Stripe's portal)
+  const { data: plans } = priceId ? await db.from("subscription_plans").select("id, name, active").eq("stripe_price_id", priceId).limit(5) : { data: [] };
+  const plan = pickPlan(plans ?? [], sub.metadata?.plan_id);
+  if (active && !plan) {
+    // Throwing makes Stripe send the event again later, so it's applied once the plan is fixed
+    throw new Error(`No plan uses the Stripe price ${priceId ?? "(none)"}. Add it to a plan in Admin → Plans.`);
+  }
   const periodEnd = sub.current_period_end ?? sub.items.data[0]?.current_period_end;
 
   const { error: billingError } = await db.from("workspace_billing").upsert({
@@ -224,8 +264,10 @@ export async function handleStripeEvent(event: { id: string; type: string; data:
       // A deleted subscription can't be fetched any more: use the event's copy, marked as ended.
       // Anything else (Stripe down, bad key, rate limit) is rethrown so Stripe retries the event,
       // instead of wrongly ending a paying workspace's plan.
+      // Only subscription events carry a subscription to fall back on; for a checkout there's
+      // nothing to apply (its subscription's own "deleted" event ends the plan).
       if (error instanceof BillingError && (error.status === 404 || error.code === "resource_missing")) {
-        return { sub: object as unknown as Subscription, deleted: true };
+        return event.type.startsWith("customer.subscription.") ? { sub: object as unknown as Subscription, deleted: true } : null;
       }
       throw error;
     }
@@ -234,8 +276,9 @@ export async function handleStripeEvent(event: { id: string; type: string; data:
     case "checkout.session.completed": {
       const subscriptionId = object.subscription as string | undefined;
       if (subscriptionId) {
-        const { sub, deleted } = await latest(subscriptionId);
-        await applySubscription(sub, deleted || sub.status === "canceled");
+        const found = await latest(subscriptionId);
+        if (!found) break;
+        await applySubscription(found.sub, found.deleted || found.sub.status === "canceled");
         const workspaceId = (object.metadata as Record<string, string> | undefined)?.workspace_id;
         if (workspaceId) await notifyManagers(workspaceId, "Subscription started", "Thanks! Your new plan and limits are active.", "success");
       }
@@ -244,8 +287,9 @@ export async function handleStripeEvent(event: { id: string; type: string; data:
     case "customer.subscription.created":
     case "customer.subscription.updated":
     case "customer.subscription.deleted": {
-      const { sub, deleted } = await latest(String(object.id));
-      await applySubscription(sub, deleted || event.type === "customer.subscription.deleted" || sub.status === "canceled");
+      const found = await latest(String(object.id));
+      if (!found) break;
+      await applySubscription(found.sub, found.deleted || event.type === "customer.subscription.deleted" || found.sub.status === "canceled");
       break;
     }
     case "invoice.payment_failed": {

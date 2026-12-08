@@ -12,7 +12,7 @@ import { createTranscript } from "@/lib/baba/transcript";
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
 import { blockedAgentNames, blockedAgentsNote, platformLimits, stricter } from "@/lib/platform/limits";
-import { lastSlot } from "@/lib/schedule";
+import { lastSlot, safeTimeZone } from "@/lib/schedule";
 import { cleanSteps, workflowPrompt } from "./steps";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
@@ -79,17 +79,27 @@ export async function runDueWorkflows(nowMs = Date.now()) {
   }
 
   for (const wf of data) {
+    // One broken workflow (or a database hiccup) must not stop the others from running
+    try {
+      await checkWorkflow(wf);
+    } catch (error) {
+      console.error(`[workflows] couldn't check "${wf.name}":`, error instanceof Error ? error.message : error);
+    }
+  }
+
+  async function checkWorkflow(wf: DueWorkflow) {
     summary.checked++;
-    if (!wf.workspaces) continue;
+    if (!wf.workspaces) return;
     const slot = lastSlot(
       { frequency: wf.frequency as "daily", dayOfWeek: wf.day_of_week, timeOfDay: wf.time_of_day },
-      wf.workspaces.timezone || "UTC",
+      // An unknown time zone name would make the date maths throw: fall back to UTC
+      safeTimeZone(wf.workspaces.timezone),
       nowMs,
     );
-    if (slot === null) continue;
+    if (slot === null) return;
     // Already handled, or the workflow was created after this time
     const handledUpTo = Math.max(wf.last_run_slot ? Date.parse(wf.last_run_slot) : 0, Date.parse(wf.created_at));
-    if (slot <= handledUpTo) continue;
+    if (slot <= handledUpTo) return;
 
     // Claim the slot (only one server wins)
     const slotIso = new Date(slot).toISOString();
@@ -99,12 +109,12 @@ export async function runDueWorkflows(nowMs = Date.now()) {
       .eq("id", wf.id)
       .or(`last_run_slot.is.null,last_run_slot.lt."${slotIso}"`)
       .select("id");
-    if (!claimed?.length) continue;
+    if (!claimed?.length) return;
 
     if (nowMs - slot > CATCH_UP_MS) {
       summary.missed.push(wf.name);
       await recordProblem(wf, slotIso, "Missed: Baba wasn't running at the scheduled time. It will run at the next scheduled time.");
-      continue;
+      return;
     }
 
     summary.started.push(wf.name);
@@ -202,7 +212,7 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
   // (never above the plan's per-task cap set by the platform administrator)
   const ownCap = wf.cap_usd > 0 ? Math.max(1, Math.round(Number(wf.cap_usd) * 100)) : conversationCapCents(ctx);
   const capCents = Math.min(ownCap, conversationCapCents(ctx));
-  const dateLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: wf.workspaces!.timezone }).format(new Date(slotIso));
+  const dateLabel = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: safeTimeZone(wf.workspaces!.timezone) }).format(new Date(slotIso));
 
   // The conversation it runs in (open it from Activity or Ask Baba)
   const conversationId = crypto.randomUUID();

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { bodyTooLarge, rateLimitedShared } from "@/lib/rate-limit";
 import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
@@ -10,12 +11,16 @@ import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
 const MAX_BODY = 20_000;
 const WINDOW_MS = 60 * 60 * 1000;
 const MAX_PER_WINDOW = 30;
+const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 
 export async function POST(request: Request, { params }: { params: Promise<{ token: string }> }) {
   const { token } = await params;
-  // Per-link rate limit, shared by every server (counted atomically, so parallel requests can't all slip through)
-  if (token.length > 200) return Response.json({ error: "Unknown or disabled webhook." }, { status: 404 });
-  if (await rateLimitedShared(`hook:${token}`, MAX_PER_WINDOW, WINDOW_MS)) {
+  // Links are 24 random bytes in base64url (32 characters): anything else can't be one
+  if (!TOKEN.test(token)) return Response.json({ error: "Unknown or disabled webhook." }, { status: 404 });
+  // Per-link rate limit, shared by every server (counted atomically, so parallel requests can't all
+  // slip through). Counted under a fingerprint of the link, so the secret link itself isn't stored.
+  const key = createHash("sha256").update(token).digest("base64url").slice(0, 32);
+  if (await rateLimitedShared(`hook:${key}`, MAX_PER_WINDOW, WINDOW_MS)) {
     return Response.json({ error: "Too many runs from this webhook. Try again later." }, { status: 429 });
   }
   if (bodyTooLarge(request, MAX_BODY)) return Response.json({ error: "Body too large (max 20 KB)." }, { status: 413 });

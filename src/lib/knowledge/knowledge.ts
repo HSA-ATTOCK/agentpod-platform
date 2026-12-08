@@ -40,12 +40,15 @@ export async function saveMemory(ctx: AppContext, input: { category: string; con
   const content = input.content.trim().slice(0, 2000);
   if (!content) throw new Error("Nothing to remember.");
   if (input.id) {
-    const { error } = await ctx.supabase
+    const { data, error } = await ctx.supabase
       .from("memory_entries")
       .update({ category, content, source: input.source })
       .eq("id", input.id)
-      .eq("workspace_id", ctx.workspace.id);
+      .eq("workspace_id", ctx.workspace.id)
+      .select("id");
     if (error) throw new Error(error.message);
+    // Nothing changed: deleted meanwhile, or not allowed (Row Level Security hides it). Say so instead of "Memory updated."
+    if (!data?.length) throw new Error("That memory wasn't found. It may have been deleted; refresh the page.");
     return input.id;
   }
   const { data, error } = await ctx.supabase

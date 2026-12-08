@@ -256,6 +256,26 @@ export async function sendBriefing(userId: string, workspaceId: string) {
  * time zone, and not yet sent today. Each one is claimed first, so it goes out once even
  * with several servers.
  */
+/**
+ * The time zone of each person whose account is approved (others are left out, so suspended,
+ * rejected or waiting accounts get no scheduled emails). A few hundred people per request, as
+ * long id lists don't fit in one address.
+ */
+export async function approvedTimeZones(db: ReturnType<typeof getSupabaseAdmin>, userIds: string[]) {
+  const ids = [...new Set(userIds)];
+  const zones = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const slice = ids.slice(i, i + 200);
+    const [{ data: profiles }, { data: accounts }] = await Promise.all([
+      db.from("profiles").select("id, timezone").in("id", slice),
+      db.from("platform_accounts").select("user_id").in("user_id", slice).eq("status", "approved"),
+    ]);
+    const approved = new Set((accounts ?? []).map((a) => a.user_id));
+    for (const p of profiles ?? []) if (approved.has(p.id)) zones.set(p.id, safeTimeZone(p.timezone));
+  }
+  return zones;
+}
+
 export async function runDueBriefings() {
   if (!isAdminConfigured()) return { sent: 0 };
   const db = getSupabaseAdmin();
@@ -270,16 +290,13 @@ export async function runDueBriefings() {
       .range(from, to),
   );
   if (!rows.length) return { sent: 0 };
-  // Time zones, a few hundred people per request (long id lists don't fit in one address)
-  const ids = [...new Set(rows.map((r) => r.user_id))];
-  const zones = new Map<string, string>();
-  for (let i = 0; i < ids.length; i += 200) {
-    const { data: profiles } = await db.from("profiles").select("id, timezone").in("id", ids.slice(i, i + 200));
-    for (const p of profiles ?? []) zones.set(p.id, safeTimeZone(p.timezone));
-  }
+  const zones = await approvedTimeZones(db, rows.map((r) => r.user_id));
   let sent = 0;
   for (const row of rows) {
-    const local = localNow(zones.get(row.user_id) ?? "UTC");
+    // Suspended, rejected or not-yet-approved accounts get no emails
+    const zone = zones.get(row.user_id);
+    if (!zone) continue;
+    const local = localNow(zone);
     if (local.hour < row.send_hour || row.last_sent_on === local.date) continue;
     const { data: claimed } = await db
       .from("daily_briefings")

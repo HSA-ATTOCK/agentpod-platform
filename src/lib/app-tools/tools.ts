@@ -352,6 +352,14 @@ async function inviteMember(ctx: AppContext, input: Input) {
   if (!role || !["admin", "member", "viewer"].includes(role)) return fail("Role must be admin, member or viewer.");
   const members = await listMembers(ctx);
   if (members.some((m) => m.email.toLowerCase() === email)) return fail(`${email} is already in this workspace.`);
+  // An expired invite for the same email would block a new one: close it first (as Settings → Team does)
+  await ctx.supabase
+    .from("workspace_invites")
+    .update({ status: "revoked" })
+    .eq("workspace_id", ctx.workspace.id)
+    .eq("status", "pending")
+    .ilike("email", likeExact(email))
+    .lte("expires_at", new Date().toISOString());
   const { error } = await ctx.supabase.from("workspace_invites").insert({ workspace_id: ctx.workspace.id, email, role, invited_by: ctx.user.id });
   if (error) return fail(error.code === "23505" ? `There's already a pending invite for ${email}.` : `Couldn't create the invite: ${error.message}`);
   const url = `${serverOrigin()}/sign-up?email=${encodeURIComponent(email)}`;

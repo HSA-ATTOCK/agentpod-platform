@@ -11,6 +11,19 @@ export type Schedule = {
   timeOfDay: string | null;
 };
 
+/** A time zone name the browser / server knows, or UTC (an unknown name makes the date maths throw). */
+export function safeTimeZone(tz: string | null | undefined) {
+  try {
+    if (tz) {
+      new Intl.DateTimeFormat("en-US", { timeZone: tz });
+      return tz;
+    }
+  } catch {
+    // fall through
+  }
+  return "UTC";
+}
+
 type LocalParts = { year: number; month: number; day: number; hour: number; minute: number; weekday: number };
 
 const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
@@ -65,8 +78,9 @@ function addDays(year: number, month: number, day: number, days: number) {
 /**
  * The most recent scheduled time at or before `nowMs` (UTC ms), or null for manual workflows.
  */
-export function lastSlot(schedule: Schedule, timeZone: string, nowMs: number): number | null {
+export function lastSlot(schedule: Schedule, zone: string | null | undefined, nowMs: number): number | null {
   if (schedule.frequency === "manual") return null;
+  const timeZone = safeTimeZone(zone);
   const { hour, minute } = parseTime(schedule.timeOfDay);
   const today = localParts(nowMs, timeZone);
 
@@ -85,8 +99,9 @@ export function lastSlot(schedule: Schedule, timeZone: string, nowMs: number): n
 }
 
 /** The next scheduled time after `nowMs` (UTC ms), or null for manual workflows. */
-export function nextSlot(schedule: Schedule, timeZone: string, nowMs: number): number | null {
+export function nextSlot(schedule: Schedule, zone: string | null | undefined, nowMs: number): number | null {
   if (schedule.frequency === "manual") return null;
+  const timeZone = safeTimeZone(zone);
   const { hour, minute } = parseTime(schedule.timeOfDay);
   const today = localParts(nowMs, timeZone);
   for (let ahead = 0; ahead <= 62; ahead++) {

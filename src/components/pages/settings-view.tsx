@@ -363,10 +363,12 @@ export function SettingsView({
   async function deleteWorkspace() {
     setBusy("delete");
     setDeleteError(null);
-    const { error } = await supabase.from("workspaces").delete().eq("id", settings.id);
+    // On the server, so a paid plan is cancelled with Stripe before the workspace goes
+    const response = await fetch(`/api/workspaces/${settings.id}`, { method: "DELETE" }).catch(() => null);
     setBusy(null);
-    if (error) {
-      setDeleteError("Couldn't delete the workspace. Only the owner can do this.");
+    if (!response?.ok) {
+      const body = (await response?.json().catch(() => ({}))) as { error?: string } | undefined;
+      setDeleteError(body?.error ?? "Couldn't delete the workspace. Check your connection and try again.");
       return;
     }
     window.location.assign(routes.dashboard);

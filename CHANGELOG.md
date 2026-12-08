@@ -1,6 +1,16 @@
 # Changelog
 
 ## 2026-12-09
+- **Server fixes from a full review.**
+  - **Deleting a workspace or an account now cancels its paid plan with Stripe first.** Before, the subscription kept charging for a workspace that no longer existed. If Stripe can't be reached, nothing is deleted and you're asked to try again. The same applies when a platform admin deletes an account.
+  - Stripe messages for a deleted workspace no longer fail and repeat for days. A plan switched in Stripe's billing page always finds its Baba plan. If a price isn't on any plan, the error says so and the message is applied once it is. Admin → Plans won't let two plans use the same Stripe price.
+  - **Plans switched off by the admin keep their limits** for workspaces already on them (before, those workspaces fell back to the default limits).
+  - **Scheduled workflows: one broken workflow no longer stops the others**, and an unknown time zone name falls back to UTC instead of failing.
+  - Daily briefings and weekly digests go only to approved accounts (not suspended, rejected or waiting ones).
+  - Asking Baba to invite someone whose earlier invite expired now works (as it already did in Settings → Team).
+  - Workflow webhook links: badly formed links are turned away straight away, and the rate limit no longer stores the secret link itself.
+  - Turning on notifications twice at once can't fail half-way.
+  - Editing a memory that was deleted meanwhile says so instead of "Memory updated."
 - **App (installed Baba) fixes.**
   - **Signing out turns off Baba's notifications on that phone or computer**, so the next person using it doesn't get them. It also removes anything shared into Baba that wasn't sent yet, and clears the number on the app icon.
   - **Notifications from another workspace work.** Tapping one opens the right workspace (before, you saw "not found" if you were working in a different one), and its **Approve** / **Decline** buttons work too. Links in task emails switch workspace the same way.
