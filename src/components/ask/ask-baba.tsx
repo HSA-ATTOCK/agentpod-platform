@@ -303,6 +303,24 @@ export function AskBaba({
   // What was last saved for each item (by item id), so only changes are sent
   const savedRef = useRef(new Map<string, string>());
   const [saveError, setSaveError] = useState(false);
+  // Saves that failed are tried again by themselves (not only with the next change): bumping this
+  // re-runs the save below. A failed save waits 2 s, 4 s, 8 s… (at most a minute) before the next try.
+  const [saveRetry, setSaveRetry] = useState(0);
+  const saveFailuresRef = useRef(0);
+  const retryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    // Back online, or the app back on screen (iPhone stops requests while it's in the background)
+    const retryNow = () => {
+      if (saveFailuresRef.current > 0 && document.visibilityState === "visible") setSaveRetry((n) => n + 1);
+    };
+    window.addEventListener("online", retryNow);
+    document.addEventListener("visibilitychange", retryNow);
+    return () => {
+      window.removeEventListener("online", retryNow);
+      document.removeEventListener("visibilitychange", retryNow);
+      if (retryTimerRef.current) clearTimeout(retryTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -319,16 +337,32 @@ export function AskBaba({
         saveConversationItems(c.id, workspaceId, changed)
           .then(() => {
             snapshot.forEach(([id, json]) => savedRef.current.set(id, json));
+            saveFailuresRef.current = 0;
             setSaveError(false);
           })
           .catch((error) => {
-            console.error("Saving the conversation failed", error);
-            setSaveError(true);
+            const failures = ++saveFailuresRef.current;
+            // A dropped connection ("Load failed" on iPhone when the app goes to the background) is
+            // normal and fixed by trying again: only report it if it keeps failing while online.
+            const dropped = isConnectionError(error);
+            if (!dropped || (failures === 6 && navigator.onLine)) console.error("Saving the conversation failed", error);
+            else console.warn("Saving the conversation failed; trying again", error);
+            // One quick failure isn't worth a warning on screen
+            if (failures >= 2 || !dropped) setSaveError(true);
+            if (!retryTimerRef.current) {
+              retryTimerRef.current = setTimeout(
+                () => {
+                  retryTimerRef.current = null;
+                  setSaveRetry((n) => n + 1);
+                },
+                Math.min(60_000, 2000 * 2 ** Math.min(failures - 1, 5)),
+              );
+            }
           });
       }
     }, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [conversations, workspaceId, canWrite, canManage, userId]);
+  }, [conversations, workspaceId, canWrite, canManage, userId, saveRetry]);
 
   // ---- This device's copy, so Ask Baba opens instantly next time (lib/chat/device-cache) ----
   useEffect(() => {
@@ -1096,7 +1130,7 @@ export function AskBaba({
       )}
       {saveError && (
         <p role="status" className="mt-2 text-center text-xs text-warning">
-          Some changes couldn&apos;t be saved. Check your connection; it will retry with your next change.
+          Some changes aren&apos;t saved yet. Baba keeps trying; check your connection.
         </p>
       )}
     </>

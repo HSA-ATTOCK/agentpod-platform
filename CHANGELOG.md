@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2026-12-09
+- **Chats are saved again by themselves after "Load failed".** On iPhone, a chat's save could fail when the app went to the background or the signal dropped ("Saving the conversation failed · Load failed" under Admin → Errors). Before, it was only tried again with the chat's next change, so Baba's last answer could stay unsaved (missing on other devices). Now a failed save is tried again after 2 s, 4 s, 8 s… (at most a minute apart), and straight away when the app comes back on screen or the connection returns. A dropped connection is no longer reported as an error unless saving keeps failing while online.
 - **Pick the model and effort for a chat.** Under the Ask Baba message box, tap the model (it shows "Default (Sonnet 5.5 · Medium)" at first) to choose **Opus 5.5**, **Sonnet 5.5** or **Haiku 5.5**, and **Low**, **Medium** or **High** effort. Your pick is remembered in this browser for your next chats.
   - **You can change it part-way through a chat too.** In a chat that has started, the button shows the chat's model; pick another and it shows "old → new". The change happens with your next message.
   - How it works: Claude fixes a session's model when it starts, so Baba carries on in a new Claude session on the new model. It gets the conversation so far (the newest 40,000 characters if it's long) and the files it made earlier (up to 40), so you carry on where you left off. To the person it's the same chat.
