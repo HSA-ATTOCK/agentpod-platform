@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowUp, CircleAlert, FileText, Loader2, Paperclip, Square, X } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { uploadForBaba } from "@/lib/baba/client";
 import { clipboardFiles } from "@/lib/chat/paste";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,8 @@ type ComposerProps = {
   textareaRef?: RefObject<HTMLTextAreaElement | null>;
   /** Lets the parent attach files (e.g. ones shared into Baba from another app). */
   addFilesRef?: RefObject<((files: File[]) => void) | null>;
+  /** Shown under the text box, inside the message box (the model picker). */
+  toolbar?: ReactNode;
 };
 
 // Most files Baba can take in one message
@@ -48,6 +50,7 @@ export function Composer({
   size = "normal",
   textareaRef,
   addFilesRef,
+  toolbar,
 }: ComposerProps) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   // Small pictures of attached images (kept here only: they never leave the browser)
@@ -307,6 +310,7 @@ export function Composer({
             </button>
           )}
         </div>
+        {toolbar && <div className="mt-1 flex min-w-0 items-center">{toolbar}</div>}
       </div>
       {dragging && <p className="sr-only" aria-live="polite">Drop to attach</p>}
       {note && (

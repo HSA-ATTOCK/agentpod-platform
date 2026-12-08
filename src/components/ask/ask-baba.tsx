@@ -17,6 +17,7 @@ import {
   type StreamOptions,
 } from "@/lib/baba/client";
 import type { BabaStreamEvent } from "@/lib/baba/protocol";
+import { parseChatModel, type ChatModelChoice } from "@/lib/baba/chat-models";
 import {
   createConversation,
   deleteConversation,
@@ -38,6 +39,7 @@ import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/type
 import { ChatHeader } from "./chat-header";
 import { Composer } from "./composer";
 import { ConversationList } from "./conversation-list";
+import { ModelPicker } from "./model-picker";
 import { MessageList } from "./message-list";
 import { NewChat } from "./new-chat";
 import type { StartState } from "@/lib/data/getting-started";
@@ -101,7 +103,28 @@ type AskBabaProps = {
   workflowId?: string;
   /** Connected tools and first steps, for the getting-started checklist and task ideas. */
   startState?: StartState;
+  /** What Baba runs on when no model is picked, e.g. "Sonnet 5.5 · Medium". */
+  defaultModel?: string;
 };
+
+// The model picked for new chats, remembered in this browser
+const MODEL_KEY = "baba.chat-model";
+function readModelChoice(): ChatModelChoice | null {
+  try {
+    const raw = window.localStorage.getItem(MODEL_KEY);
+    return raw ? parseChatModel(JSON.parse(raw)) : null;
+  } catch {
+    return null;
+  }
+}
+function saveModelChoice(choice: ChatModelChoice | null) {
+  try {
+    if (choice) window.localStorage.setItem(MODEL_KEY, JSON.stringify(choice));
+    else window.localStorage.removeItem(MODEL_KEY);
+  } catch {
+    // Private window or storage turned off: the pick lasts until the page is closed
+  }
+}
 
 /**
  * The Ask Baba screen. Holds the conversations and the chat state on the client.
@@ -118,6 +141,7 @@ export function AskBaba({
   initialPrompt,
   workflowId,
   startState,
+  defaultModel = "Sonnet 5.5 · Medium",
 }: AskBabaProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
@@ -126,6 +150,16 @@ export function AskBaba({
     initialActiveId && initialConversations.some((c) => c.id === initialActiveId) ? initialActiveId : null,
   );
   const [draft, setDraft] = useState(initialPrompt ?? "");
+  const [modelChoice, setModelChoice] = useState<ChatModelChoice | null>(null);
+  // Read after the first render, so the server's page and the browser's first render match
+  useEffect(() => {
+    const timer = setTimeout(() => setModelChoice(readModelChoice()), 0);
+    return () => clearTimeout(timer);
+  }, []);
+  function changeModel(choice: ChatModelChoice | null) {
+    setModelChoice(choice);
+    saveModelChoice(choice);
+  }
   // Only the first message after "Run now" belongs to the workflow
   const [pendingWorkflow, setPendingWorkflow] = useState(workflowId);
   // This page stays alive in the background after you leave it, so a new "Ask Baba to…" link or
@@ -158,6 +192,12 @@ export function AskBaba({
   const active = conversations.find((c) => c.id === activeId) ?? null;
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
+  // A chat that has started (or is starting) keeps its model: the one on its last message sent
+  // before its session began. A chat whose first message never reached Claude can still change.
+  const chatStarted =
+    active && (active.sessionId || working)
+      ? { choice: ([...active.items].reverse().find((i) => i.type === "user" && i.model) as { model?: ChatModelChoice } | undefined)?.model ?? null }
+      : null;
   // While a chat's messages load, this device's copy of them (read-only until the real ones arrive)
   const preview = active && !active.loaded ? previews.get(active.id) : undefined;
   const shownItems = active ? (preview ? [...preview, ...active.items] : active.items) : [];
@@ -675,7 +715,10 @@ export function AskBaba({
       text,
       attachments: attachments.map(({ id, name, sizeLabel }) => ({ id, name, sizeLabel })),
       sentAt: Date.now(),
+      // The chat's model is set when its session starts (with this message, unless it already has one)
+      ...(!active?.sessionId && modelChoice ? { model: modelChoice } : {}),
     };
+    const model = active?.sessionId ? null : modelChoice;
     const files = attachments.flatMap((a) =>
       a.upload ? [{ fileId: a.upload.fileId, token: a.upload.token, name: a.name, mimeType: a.upload.mimeType }] : [],
     );
@@ -739,7 +782,7 @@ export function AskBaba({
       const workflow = pendingWorkflow;
       setPendingWorkflow(undefined);
       void runBaba(id, active?.sessionId, (options) =>
-        streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files }, options),
+        streamBaba({ conversationId: id, text, workflowId: workflow, attachments: files, model }, options),
       );
     }
   }
@@ -1027,6 +1070,15 @@ export function AskBaba({
           size={size}
           textareaRef={textareaRef}
           addFilesRef={addFilesRef}
+          toolbar={
+            <ModelPicker
+              choice={modelChoice}
+              onChange={changeModel}
+              defaultLabel={defaultModel}
+              started={chatStarted}
+              onNewChat={startNewChat}
+            />
+          }
         />
       )}
       {saveError && (

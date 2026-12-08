@@ -13,6 +13,7 @@ import { memberContext } from "@/lib/baba/member-context";
 import type { BabaChatRequest } from "@/lib/baba/protocol";
 import { babaConfig, errorMessage, getClaude } from "@/lib/baba/server";
 import { raiseSessionBudget } from "@/lib/baba/session-budget";
+import { parseChatModel } from "@/lib/baba/chat-models";
 import { blockedAgentNames, blockedAgentsNote } from "@/lib/platform/limits";
 
 import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads";
@@ -138,8 +139,10 @@ export async function POST(request: Request) {
         let sessionId = conversation.claude_session_id;
         if (!sessionId) {
           isFirstMessage = true;
+          // The model and effort picked under the message box, if any; otherwise Baba's usual setting
+          const picked = parseChatModel(body.model);
           const session = await claude.beta.sessions.create({
-            agent: agentId!,
+            agent: picked ? { type: "agent_with_overrides", id: agentId!, model: { id: picked.model, effort: picked.effort } } : agentId!,
             environment_id: environmentId!,
             title: sessionTitle(text),
             budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },

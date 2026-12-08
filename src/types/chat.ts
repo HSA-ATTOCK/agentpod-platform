@@ -1,3 +1,5 @@
+import type { ChatModelChoice } from "@/lib/baba/chat-models";
+
 /**
  * Ask Baba chat types.
  * A conversation is a list of "items". Each item is one thing shown in the chat:
@@ -66,6 +68,8 @@ export type ChatItem =
       attachments: ChatAttachment[];
       /** When it was sent (ms since 1970). Missing on messages from before task times were added. */
       sentAt?: number;
+      /** The model picked for the chat, on messages sent before its session started (the last one is the chat's model). */
+      model?: ChatModelChoice;
     }
   | { id: string; type: "progress"; title: string; steps: TaskStep[] }
   | { id: string; type: "sources"; sources: ChatSource[]; totalCount: number }

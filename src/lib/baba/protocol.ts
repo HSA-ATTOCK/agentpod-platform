@@ -1,3 +1,5 @@
+import type { ChatModelChoice } from "./chat-models";
+
 /**
  * The small, stable event format our server streams to the browser
  * (one JSON object per line). It hides the details of the Claude API
@@ -84,4 +86,6 @@ export type BabaChatRequest = {
   text: string;
   workflowId?: string;
   attachments?: BabaAttachment[];
+  /** The model and effort picked for a new chat. Only used when the chat's first message starts its session. */
+  model?: ChatModelChoice | null;
 };

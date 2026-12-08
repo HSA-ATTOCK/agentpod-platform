@@ -1,6 +1,7 @@
 import "server-only";
 import { cleanSteps } from "@/lib/workflows/steps";
 import { fileDownloadUrl } from "@/lib/baba/client";
+import { chatModelLabel, type ChatModelChoice } from "@/lib/baba/chat-models";
 import type {
   FileRecord,
   InviteRecord,
@@ -38,6 +39,18 @@ export function requestTime() {
 
 export function daysAgo(days: number) {
   return new Date(Date.now() - days * 86_400_000).toISOString();
+}
+
+/**
+ * What Baba runs on when nobody picks a model for a chat ("Sonnet 5.5 · Medium"): the admin's
+ * choice in Admin → Agents, else the setup's profile (see baba/team.mjs).
+ */
+export async function babaDefaultModelLabel(supabase: AppContext["supabase"]) {
+  const { data } = await supabase.from("agent_registry").select("model, effort").eq("key", "baba").maybeSingle();
+  const profile = modelInfo().profile;
+  const model = data?.model ?? (profile === "normal" ? "claude-sonnet-5-5" : "claude-haiku-5-5");
+  const effort = data?.model ? (data.effort ?? "medium") : profile === "test" ? "low" : "medium";
+  return chatModelLabel({ model, effort } as ChatModelChoice);
 }
 
 export function modelInfo(): ModelInfo {

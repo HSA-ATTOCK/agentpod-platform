@@ -4,6 +4,7 @@ import { FillScreen } from "@/components/layout/fill-screen";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { listConversations } from "@/lib/data/conversations";
 import { getStartState } from "@/lib/data/getting-started";
+import { babaDefaultModelLabel } from "@/lib/data/pages";
 import { Suspense } from "react";
 import { AskSkeleton } from "@/components/ui/page-skeleton";
 
@@ -15,7 +16,11 @@ function one(value: string | string[] | undefined) {
 
 async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [conversations, startState] = await Promise.all([listConversations(ctx, 50, one(params.c)), getStartState(ctx)]);
+  const [conversations, startState, defaultModel] = await Promise.all([
+    listConversations(ctx, 50, one(params.c)),
+    getStartState(ctx),
+    babaDefaultModelLabel(ctx.supabase),
+  ]);
 
   return (
     // Fills the screen between the top bar (and any notice banners) and, on phones, the bottom tab bar
@@ -31,6 +36,7 @@ async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
         initialPrompt={one(params.prompt)?.slice(0, 20000)}
         workflowId={one(params.workflow)}
         startState={startState}
+        defaultModel={defaultModel}
       />
     </main>
   );

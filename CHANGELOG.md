@@ -1,6 +1,10 @@
 # Changelog
 
 ## 2026-12-09
+- **Pick the model and effort for a chat.** Under the Ask Baba message box, tap the model (it shows "Default (Sonnet 5.5 · Medium)" at first) to choose **Opus 5.5**, **Sonnet 5.5** or **Haiku 5.5**, and **Low**, **Medium** or **High** effort. Your pick is remembered in this browser for your next chats.
+  - It's set when a chat starts and stays for that chat: Claude can't switch a running chat's model. In a chat that has started, the button shows its model with a lock, and offers to start a new chat.
+  - It changes Baba itself. Specialists (Website Builder, Writer…) keep the models set in Admin → Agents.
+  - The chat's spending cap still applies; Opus and High effort reach it sooner.
 - **Deleting a workspace.**
   - **Platform admins:** Admin → Workspaces → **Delete** on any workspace. Type its name to confirm and, if you like, give a reason; the members see the reason.
   - **Owners:** Settings → **Workspace** → **Delete workspace** at the bottom (moved here from the Security tab so it's easier to find). Only the workspace's owner sees it.
