@@ -20,15 +20,16 @@ export function CloudflareTokenSteps() {
         <a href={CLOUDFLARE_TOKENS_URL} target="_blank" rel="noreferrer" className="inline-flex items-center gap-0.5 font-medium text-accent underline">
           Cloudflare → My Profile → API Tokens <ExternalLink aria-hidden="true" className="size-3" />
         </a>{" "}
-        and press <strong>Create Token</strong>.
+        and press <strong>Create Token</strong>. Name it &ldquo;Baba&rdquo;.
       </li>
       <li>
-        Next to <strong>Edit Cloudflare Workers</strong>, press <strong>Use template</strong>.
+        Under Policies, pick <strong>Edit Cloudflare Workers</strong>.
       </li>
       <li>
-        Add two permissions: <strong>Zone → DNS → Edit</strong> and <strong>Zone → Zone → Edit</strong> (so Baba can connect your domain). Set Account Resources to your account and Zone Resources to all zones.
+        Press <strong>Add new policy</strong> → <strong>Zone policy</strong>, keep <strong>All zones</strong>, open <strong>DNS &amp; Zones</strong> and tick{" "}
+        <strong>Edit</strong> for <strong>DNS</strong> and for <strong>Zone</strong> (so Baba can connect your domain).
       </li>
-      <li>Create the token, copy it, and paste it below.</li>
+      <li>Leave IP filtering empty, press Continue to summary, then Create token. Copy it and paste it below.</li>
     </ol>
   );
 }

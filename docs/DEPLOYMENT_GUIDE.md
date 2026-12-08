@@ -257,7 +257,7 @@ Notes:
 Nothing to set up on the server and no database change: deploy, run `npm run baba:setup` once (so Baba gets the new Cloudflare tools) and start a new chat. Each workspace connects its own Cloudflare account:
 
 1. In Baba, say "put my website on Cloudflare" (or Integrations → **Hosting → Cloudflare**). A secure box appears.
-2. At **dash.cloudflare.com/profile/api-tokens** → **Create Token** → next to **Edit Cloudflare Workers**, press **Use template**. Add two permissions: **Zone → DNS → Edit** and **Zone → Zone → Edit**. Set Account Resources to the account and Zone Resources to **All zones**. Create it, copy it and paste it into the box, never into the chat. Baba checks it with Cloudflare and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
+2. At **dash.cloudflare.com/profile/api-tokens** → **Create Token**: name it "Baba" and, under Policies, pick **Edit Cloudflare Workers**. Then **Add new policy** → **Zone policy**, keep **All zones**, open **DNS & Zones** and tick **Edit** for **DNS** and for **Zone**. Leave IP filtering empty (the server's address can change), press **Continue to summary** and check the account and "All zones", then **Create token**. Copy it and paste it into the box, never into the chat. Baba checks it with Cloudflare and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
 3. If the token can reach several accounts, choose which one Baba uses on the Integrations page. If Baba can't list the account (some token types can't), paste the **Account ID** (on the account's home page in Cloudflare) in the optional box.
 
 What Baba can then do (each **deploy** and **domain change** needs a person's approval):

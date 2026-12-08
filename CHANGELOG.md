@@ -9,6 +9,7 @@
   - Baba never replaces a site or app on Cloudflare that it didn't put there unless you say so;
   - if old website records are in the way, it lists them and asks first; if connecting then fails, it puts them back;
   - email (MX), TXT and other records are never touched.
+- The token steps in the card match Cloudflare's new Create token screen (pick "Edit Cloudflare Workers", then add a zone policy with DNS and Zone set to Edit).
 - The Integrations page shows the account, the sites Baba put there with their addresses, an account picker if the token can reach several, **Replace token** and **Disconnect**.
 - **To turn it on:** run `npm run baba:setup` once after deploying, so Baba gets the new tools, then start a new chat. There is no database change.
 - **Tested only against a pretend Cloudflare**, not a real account yet: every tool end to end (deploy, unchanged files skipped, refusing to replace another Worker, records asked about then replaced, email kept, records put back after a failed attach, adding a new domain), 9 new unit tests (287 in all), and the card checked on laptop and phone sizes.
