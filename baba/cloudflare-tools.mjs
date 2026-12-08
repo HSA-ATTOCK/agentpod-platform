@@ -69,7 +69,12 @@ export const cloudflareTools = [
     },
     ["site_name", "domain"],
   ),
-  tool("cloudflare_check_domain", "Whether a domain is active on Cloudflare, which site it's connected to, and whether https://<domain> answers yet.", { domain }, ["domain"]),
+  tool(
+    "cloudflare_check_domain",
+    "Whether a domain is active on Cloudflare, which site it's connected to, and whether https://<domain> answers yet. Give a path too (6wix.com/ab) to check a site shown under a path: its Worker routes and whether that address answers. The address is opened from Baba's server, so use this (not web_fetch) to check a site Baba put on Cloudflare.",
+    { domain: { type: "string", description: "e.g. 6wix.com, or 6wix.com/ab for a path (no https://)." } },
+    ["domain"],
+  ),
   tool("cloudflare_dns_records", "Read a Cloudflare domain's DNS records (e.g. to check email records were copied before the nameservers are switched).", { domain }, ["domain"]),
 ];
 
@@ -93,7 +98,8 @@ Cloudflare and let them pick.
 - Path of a domain (the user wants the site at example.com/shop, not shop.example.com): cloudflare_add_path with
   the site_name, the domain and the path, after the site is on Cloudflare. The rest of the domain keeps working.
   Read its answer and say it plainly:
-  - done: give the address; it works straight away;
+  - done: give the address; it works straight away. To check it, call cloudflare_check_domain with the domain and
+    path (e.g. 6wix.com/ab), never web_fetch;
   - the domain's website records don't go through Cloudflare (grey cloud): explain what turning the proxy on
     means (shown in the answer) and only after they agree call again with proxy_existing: true; offer a
     subdomain (cloudflare_add_domain) as the simpler choice;

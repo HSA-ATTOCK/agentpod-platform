@@ -768,6 +768,9 @@ export async function checkAddress(host: string, timeoutMs = 10_000): Promise<{ 
 }
 
 async function checkDomain(api: CloudflareApi, conn: CloudflareConnection, input: Input): Promise<Result> {
+  // A path of a domain (6wix.com/ab): its Worker routes, and whether that address answers
+  const given = str(input, "domain").replace(/^https?:\/\//i, "");
+  if (str(input, "path") || /\/[^/]/.test(given)) return checkPath(api, conn, siteMount(given, str(input, "path") || undefined));
   const host = cloudflareDomain(str(input, "domain"));
   const zone = await api.findZone(host, conn.config.accountId);
   if (!zone) return { text: `${apexOf(host)} isn't in this Cloudflare account (cloudflare_add_domain with add_to_cloudflare: true adds it).`, isError: false };
@@ -780,6 +783,26 @@ async function checkDomain(api: CloudflareApi, conn: CloudflareConnection, input
       `${zone.name}: active (DNS run by Cloudflare).`,
       domain ? `${host} is connected to the Cloudflare site "${domain.service}".` : `${host} isn't connected to a Cloudflare site (cloudflare_add_domain connects it).`,
       `https://${host} ${answer}.`,
+    ].join("\n"),
+    isError: false,
+  };
+}
+
+async function checkPath(api: CloudflareApi, conn: CloudflareConnection, mount: SiteMount): Promise<Result> {
+  const zone = await api.findZone(mount.host, conn.config.accountId);
+  if (!zone) return { text: `${apexOf(mount.host)} isn't in this Cloudflare account, so Baba can't show a site at ${mount.host}${mount.path} there.`, isError: false };
+  if (zone.status !== "active") return { text: nameserverText(zone), isError: false };
+  const patterns = mountPatterns(mount);
+  const routes = (await api.workerRoutes(zone.id)).filter((r) => patterns.includes(r.pattern));
+  const check = await checkAddress(`${mount.host}${mount.path}`);
+  const sites = [...new Set(routes.map((r) => r.script).filter(Boolean))];
+  return {
+    text: [
+      `${zone.name}: active (DNS run by Cloudflare).`,
+      routes.length
+        ? `${mount.host}${mount.path} is sent to ${sites.length ? sites.map((w) => `the Cloudflare site "${w}"`).join(" and ") : "no Worker (an exception someone set up)"} by the Worker route${routes.length === 1 ? "" : "s"} ${routes.map((r) => r.pattern).join(" and ")}${routes.length < patterns.length ? ` (only part of it: ${patterns.filter((p) => !routes.some((r) => r.pattern === p)).join(", ")} is missing; cloudflare_add_path again fixes that)` : ""}.`
+        : `No Worker route for ${mount.host}${mount.path}: it isn't set up (cloudflare_add_path does that).`,
+      `${mountUrl(mount)} ${check.text}${check.ok ? " (checked from Baba's server just now)" : ""}.`,
     ].join("\n"),
     isError: false,
   };

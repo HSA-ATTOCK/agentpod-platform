@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-22
+- **Fixed: Baba checking a path address.** After putting a website at `6wix.com/ab`, Baba checked plain `6wix.com` (the check ignored `/ab`), was told "not connected to a site", and then tried to open the page itself. That failed with `url_not_allowed` and sent an error email. Now `cloudflare_check_domain` understands paths. For `6wix.com/ab` it says which site the path goes to (or that it isn't set up, or only half set up), and whether `https://6wix.com/ab/` answers. Your server opens the address, not Baba's sandbox. Baba is told to use this check instead of opening the page.
+- **To turn it on:** run `npm run baba:setup` once and start a new chat. No database change.
+- **Still open:** Baba's sandbox can't fetch any web page at the moment (its network only allows package registries, and `web_fetch` follows that setting). Baba's web search still works.
+- **Tested only against a pretend Cloudflare:** a path fully set up, a half set-up path, a path held by another site, a path with no route, a domain without a path, and a domain not in the account. 297 unit tests pass.
+
 ## 2026-12-21
 - **New: the same path feature on Vercel.** Say "also show this website at 6wix.com/bb" and Baba sets it up on your Vercel account (it asks for your OK first). The rest of `6wix.com` stays as it is.
 - **How it works:**
