@@ -178,6 +178,85 @@ async function sendResult(sessionId: string, toolUseId: string, text: string, is
 const store = globalThis as unknown as { __babaToolCalls?: Set<string> };
 const inFlight = (store.__babaToolCalls ??= new Set<string>());
 
+// Approved steps that run on after the click (a deploy takes minutes), until their answer is sent
+const runStore = globalThis as unknown as { __babaApprovedRuns?: Map<string, Promise<unknown>> };
+const approvedRuns = (runStore.__babaApprovedRuns ??= new Map<string, Promise<unknown>>());
+/** The longest an approved step can take (a Vercel deploy waits up to 12 minutes), plus a margin. */
+const APPROVED_STEP_MAX_MS = 14 * 60_000;
+
+/** True once Claude has the answer to this tool call (newest events first, back to the call). */
+async function hasAnswer(sessionId: string, toolUseId: string) {
+  for await (const event of getClaude().beta.sessions.events.list(sessionId, { order: "desc" })) {
+    if (event.type === "user.custom_tool_result" && event.custom_tool_use_id === toolUseId) return true;
+    if (event.id === toolUseId) return false;
+  }
+  return false;
+}
+
+/**
+ * True while a step in this session still waits for its answer from this server: an approval nobody
+ * has answered, or an approved step (a deploy) still running. Its answer must reach this session.
+ */
+export async function hasOpenApproval(conversationId: string, sessionId: string) {
+  if (!isAdminConfigured()) return false;
+  const since = new Date(Date.now() - APPROVED_STEP_MAX_MS).toISOString();
+  const { data } = await getSupabaseAdmin()
+    .from("tool_approvals")
+    .select("tool_use_id, status, decided_at")
+    .eq("conversation_id", conversationId)
+    .or(`status.eq.pending,and(status.eq.approved,decided_at.gte.${since})`);
+  for (const row of data ?? []) {
+    if (row.status === "pending" || approvedRuns.has(row.tool_use_id)) return true;
+    if (!(await hasAnswer(sessionId, row.tool_use_id).catch(() => true))) return true;
+  }
+  return false;
+}
+
+/**
+ * A replay (reconnect, or following the chat again after a click) of a tool call that a person
+ * already decided, whose answer hasn't reached Claude yet: an approved deploy still running.
+ * Never asks again: waits for its answer (or, if a server restart cut the step off, tells Baba so).
+ * Returns null if it isn't decided yet (then the approval card is shown again).
+ */
+async function alreadyDecided(sessionId: string, toolUseId: string, step: { id: string; label: string }, emit: (event: BabaStreamEvent) => void): Promise<CustomToolOutcome | null> {
+  const admin = getSupabaseAdmin();
+  const { data: row } = await admin.from("tool_approvals").select("status, decided_at").eq("tool_use_id", toolUseId).maybeSingle();
+  if (!row || row.status === "pending") return null;
+  // Declined: the answer was sent with the click
+  if (row.status === "rejected") {
+    emit({ type: "step", id: step.id, label: `Declined: ${step.label}`, status: "done" });
+    return "handled";
+  }
+  emit({ type: "step", id: step.id, label: step.label, status: "running" });
+  const running = approvedRuns.get(toolUseId);
+  if (running) {
+    // Running on this server: its answer goes to Claude when it finishes
+    await running;
+  } else {
+    // Running on another server, or cut off by a restart: wait until it's surely over
+    const until = (Date.parse(row.decided_at ?? "") || Date.now()) + APPROVED_STEP_MAX_MS;
+    let answered = await hasAnswer(sessionId, toolUseId).catch(() => false);
+    while (!answered && Date.now() < until) {
+      await new Promise((resolve) => setTimeout(resolve, 10_000));
+      answered = await hasAnswer(sessionId, toolUseId).catch(() => false);
+    }
+    if (!answered) {
+      await sendResult(
+        sessionId,
+        toolUseId,
+        "This approved step was cut off before it finished (the server restarted). Check where it got to (for a deploy, vercel_status) and tell the user. Ask to run it again only if it's needed.",
+        true,
+      ).catch((error: unknown) => console.error("[custom-tools] couldn't report a cut-off step", error));
+      await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", toolUseId).eq("status", "approved");
+      emit({ type: "step", id: step.id, label: step.label, status: "failed", detail: "Cut off by a server restart" });
+      return "handled";
+    }
+  }
+  const { data: latest } = await admin.from("tool_approvals").select("status").eq("tool_use_id", toolUseId).maybeSingle();
+  emit({ type: "step", id: step.id, label: step.label, status: latest?.status === "failed" ? "failed" : "done" });
+  return "handled";
+}
+
 export function createCustomToolHandler(scope: { workspaceId: string; conversationId: string; ctx: AppContext }): CustomToolHandler {
   return async (event, sessionId, emit) => {
     const input = (event.input ?? {}) as Input;
@@ -422,6 +501,11 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         .select("tool_use_id");
       // Already asked for earlier (this is a catch-up): show it again, but don't notify again
       const fresh = (inserted?.length ?? 0) > 0;
+      // ...unless it was already decided (e.g. an approved deploy still running): never ask twice
+      if (!fresh) {
+        const decided = await alreadyDecided(sessionId, event.id, { id: stepId, label: stepLabel }, emit);
+        if (decided) return decided;
+      }
       // Show it as waiting in Activity
       await admin
         .from("tasks")
@@ -475,7 +559,10 @@ export async function decidePendingTool(input: {
     .maybeSingle();
   if (!claimed) {
     const { data: existing } = await admin.from("tool_approvals").select("status").eq("tool_use_id", input.toolUseId).maybeSingle();
-    return existing ? { ok: false as const, message: "This was already decided." } : null;
+    if (!existing) return null;
+    // Tell the card how it was decided, so it shows that instead of an error
+    const decided = existing.status === "rejected" ? ("rejected" as const) : existing.status === "pending" ? undefined : ("approved" as const);
+    return { ok: false as const, message: "This was already decided.", decided };
   }
 
   await admin.from("tasks").update({ status: "running" }).eq("conversation_id", input.conversationId).eq("status", "needs_approval");
@@ -497,11 +584,17 @@ export async function decidePendingTool(input: {
   };
   // A deploy takes minutes: answer the click now, keep going after the response (Baba posts the result)
   if (VERCEL_LONG_RUNNING.has(claimed.tool_name)) {
-    after(() =>
-      finish().catch((error: unknown) => {
+    const run = finish()
+      .catch(async (error: unknown) => {
         console.error(`[custom-tools] ${claimed.tool_name} (after approval)`, error);
-      }),
-    );
+        // Without an answer Baba would wait for ever
+        await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
+        await sendResult(input.sessionId, input.toolUseId, `This step failed: ${error instanceof Error ? error.message : "unknown error"}`, true).catch(() => {});
+      })
+      .finally(() => approvedRuns.delete(input.toolUseId));
+    // Following the chat meanwhile waits for this instead of asking for approval again
+    approvedRuns.set(input.toolUseId, run);
+    after(() => run);
     return { ok: true as const, message: "Started. Baba will tell you here when it's finished (usually 1 to 5 minutes)." };
   }
   const result = await finish();

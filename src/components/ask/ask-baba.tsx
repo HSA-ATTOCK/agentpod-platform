@@ -555,16 +555,15 @@ export function AskBaba({
         case "approval":
           if (seenApprovals.has(event.toolUseId)) break;
           seenApprovals.add(event.toolUseId);
-          appendItems(conversationId, [
-            {
-              id: crypto.randomUUID(),
-              type: "tool_approval",
-              toolUseId: event.toolUseId,
-              toolName: event.toolName,
-              summary: event.summary,
-              status: "pending",
-            },
-          ]);
+          {
+            const card: ChatItem = { id: crypto.randomUUID(), type: "tool_approval", toolUseId: event.toolUseId, toolName: event.toolName, summary: event.summary, status: "pending" };
+            // A card for this step may already be in the chat (loaded after this run started): never twice
+            updateConversation(conversationId, (c) =>
+              c.items.some((i) => i.type === "tool_approval" && i.toolUseId === event.toolUseId)
+                ? c
+                : { ...c, items: [...c.items, card], updatedAt: new Date().toISOString() },
+            );
+          }
           break;
         case "connect_request":
         case "google_app_request":
@@ -862,10 +861,15 @@ export function AskBaba({
 
   async function decideTool(itemId: string, toolUseId: string, allow: boolean) {
     if (!active?.sessionId) throw new Error("This conversation isn't connected to Baba.");
-    await confirmBabaTool(active.id, toolUseId, allow);
-    updateItem(itemId, { status: allow ? "approved" : "rejected" });
+    const { decided } = await confirmBabaTool(active.id, toolUseId, allow);
+    // Already answered earlier: the card shows how
+    const status = decided ?? (allow ? "approved" : "rejected");
+    updateConversation(active.id, (c) => ({
+      ...c,
+      items: c.items.map((item) => (item.type === "tool_approval" && item.toolUseId === toolUseId ? { ...item, status } : item)),
+    }));
     // An approved change (workspace name, team, settings…) may show elsewhere on screen
-    if (allow) router.refresh();
+    if (status === "approved" && !decided) router.refresh();
     // Nothing is listening (e.g. a scheduled run waiting for this OK, or the page was reloaded):
     // follow Baba as it carries on
     if (!working) {

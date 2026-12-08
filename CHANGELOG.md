@@ -1,6 +1,12 @@
 # Changelog
 
 ## 2026-12-09
+- **Approving a Vercel deploy no longer asks for approval a second time.** After you pressed Approve, the deploy ran for a few minutes and the server, following the chat meanwhile, didn't see its answer yet: it showed the approval card again ("This was already decided" when pressed), set the task back to "Waiting for your approval" and stopped following, so the chat looked stuck while Baba carried on. Now:
+  - A step that was already approved is never asked for again: the server waits for it to finish, then follows Baba as it carries on.
+  - If a server restart cuts an approved step off, Baba is told after 14 minutes (so it checks where the deploy got to) instead of waiting for ever. A deploy that fails with an unexpected error tells Baba too.
+  - The chat never shows two cards for the same step, and a card that was already answered shows "Approved" (or "Rejected") instead of an error.
+  - A chat's model can't be changed while a step waits for your OK or is still running after it.
+  - Chats already stuck this way: open the chat once the fix is live and it catches up.
 - **Chats are saved again by themselves after "Load failed".** On iPhone, a chat's save could fail when the app went to the background or the signal dropped ("Saving the conversation failed · Load failed" under Admin → Errors). Before, it was only tried again with the chat's next change, so Baba's last answer could stay unsaved (missing on other devices). Now a failed save is tried again after 2 s, 4 s, 8 s… (at most a minute apart), and straight away when the app comes back on screen or the connection returns. A dropped connection is no longer reported as an error unless saving keeps failing while online.
 - **Pick the model and effort for a chat.** Under the Ask Baba message box, tap the model (it shows "Default (Sonnet 5.5 · Medium)" at first) to choose **Opus 5.5**, **Sonnet 5.5** or **Haiku 5.5**, and **Low**, **Medium** or **High** effort. Your pick is remembered in this browser for your next chats.
   - **You can change it part-way through a chat too.** In a chat that has started, the button shows the chat's model; pick another and it shows "old → new". The change happens with your next message.

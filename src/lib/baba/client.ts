@@ -101,14 +101,26 @@ export async function interruptBaba(conversationId: string) {
 }
 
 /** Approve or deny a tool call Baba paused on. */
-export async function confirmBabaTool(conversationId: string, toolUseId: string, allow: boolean) {
+/**
+ * Sends a person's answer to an approval card. `decided` is set when it had already been answered
+ * (in another tab, on a notification, or a repeated card): how it was decided then.
+ */
+export async function confirmBabaTool(conversationId: string, toolUseId: string, allow: boolean): Promise<{ decided?: "approved" | "rejected" }> {
   const response = await fetch("/api/baba/confirm", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ conversationId, toolUseId, allow }),
   });
+  if (response.status === 409) {
+    const body = (await response.clone().json().catch(() => ({}))) as { decided?: unknown };
+    if (body.decided === "approved" || body.decided === "rejected") {
+      void clearChatNotifications(conversationId);
+      return { decided: body.decided };
+    }
+  }
   if (!response.ok) throw new Error(await readError(response));
   void clearChatNotifications(conversationId);
+  return {};
 }
 
 /** Answered in the app: remove that chat's notification from the phone / computer (and the icon count). */

@@ -119,6 +119,11 @@ export async function switchChatModel(input: {
   const claude = getClaude();
   const old = await claude.beta.sessions.retrieve(input.conversation.claude_session_id);
   if (old.status === "running") throw new Error("Baba is still working on this chat. Wait for it to finish (or press Stop), then send your message again.");
+  // A step's answer must reach this session: an approval waiting, or an approved deploy still running
+  const { hasOpenApproval } = await import("./custom-tools");
+  if (await hasOpenApproval(input.conversation.id, old.id)) {
+    throw new Error("A step in this chat is waiting for your OK (or still running after it). Answer it and let it finish, then change the model.");
+  }
   const before = carryFrom(old.metadata as Record<string, string> | undefined);
   const oldSpent = Math.max(0, Math.round(Number(old.usage?.list_cost?.amount ?? 0)));
   const carry: Carry = {

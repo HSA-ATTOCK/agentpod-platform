@@ -58,7 +58,7 @@ export async function POST(request: Request) {
       followAfterDecision(conversation, gate.ctx, appOrigin(request));
       return decided.ok
         ? Response.json({ ok: true, message: decided.message })
-        : Response.json({ error: decided.message }, { status: 409 });
+        : Response.json({ error: decided.message, decided: "decided" in decided ? decided.decided : undefined }, { status: 409 });
     }
 
     // Otherwise a built-in tool waiting for permission
