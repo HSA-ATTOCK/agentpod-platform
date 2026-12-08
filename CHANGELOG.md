@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-14
+- **A video guide: a short video of every specialist and every part of the app.** A new public page, **Videos** (`/videos`), has about 9 minutes of video in three parts:
+  - **Start here**: the 1 min 19 s demo from the home page;
+  - **Meet the team**: one video per specialist (Research Analyst, Writer, Data Analyst, Website Builder, Mobile App Builder, UI/UX Designer, QA Reviewer, Marketing & SEO, Finance Analyst), each showing a request, the specialist at work and the result. The Data Analyst and Website Builder use their example clips. The Operations Agent is still "coming soon", so it has none yet;
+  - **How to use Baba**: asking Baba (suggestions, models, voice, attachments, task details, chat search), approvals, workflows, integrations, memory and knowledge, files and websites, activity and costs, team and settings, and your own agents.
+- **Where it's linked:** **Videos** in the website's top menu and footer, "More videos" under the home page demo, a "Watch it at work" link on each specialist on the **AI Agents** page (which now also lists the Mobile App Builder, and calls the Designer "UI/UX Designer" as the app does), and inside the app: **Video guide** at the bottom of the sidebar (and the phone menu), the getting-started checklist, and the Specialists heading on **AI Agents**.
+- Like the earlier videos, they were recorded from Baba's real screens with sample data for the made-up Larkspur Café & Bakery, and **the chats in them are scripted, not real Claude runs**; the page says so. Each is 20 to 31 seconds, about 1 MB, with captions on screen and a written "What happens in this video". Only the still image loads until someone presses play.
+
 ## 2026-12-13
 - **Demo videos on the website.** The home page now plays a built-in demo (1 min 19 s) instead of hiding the section until an admin sets a video. It shows:
   - a café owner asking for a website and Baba's specialists building and checking it;

@@ -15,6 +15,7 @@ const mainLinks = [
   { label: "Integrations", href: routes.connections },
   { label: "Use cases", href: routes.useCases },
   { label: "Examples", href: routes.examples },
+  { label: "Videos", href: routes.videos },
   { label: "Pricing", href: routes.pricing },
 ];
 

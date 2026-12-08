@@ -51,6 +51,11 @@ export function DemoVideo({ video }: { video: VideoEmbed | null }) {
             )}
           </div>
         )}
+        <p className="mt-6 text-center text-sm text-muted">
+          <Link href={routes.videos} className="inline-flex items-center gap-1.5 font-medium text-accent hover:underline">
+            More videos: each specialist and every part of the app <ArrowRight aria-hidden="true" className="size-4" />
+          </Link>
+        </p>
       </div>
     </section>
   );

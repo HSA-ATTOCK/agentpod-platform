@@ -2,6 +2,7 @@ import {
   Activity,
   Bot,
   Brain,
+  CirclePlay,
   FolderOpen,
   Gauge,
   GitBranch,
@@ -45,4 +46,6 @@ export const appNavigation: NavItem[] = [
 export const appSecondaryNavigation: NavItem[] = [
   { label: "Settings", href: routes.settings, icon: Settings },
   { label: "Profile", href: routes.profile, icon: User },
+  // The public video guide: a short video of each specialist and each part of the app
+  { label: "Video guide", href: routes.videos, icon: CirclePlay },
 ];

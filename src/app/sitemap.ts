@@ -16,6 +16,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     routes.pricing,
     routes.examples,
     ...EXAMPLES.map((e) => `${routes.examples}/${e.slug}`),
+    routes.videos,
     routes.about,
     routes.contact,
     routes.terms,

@@ -3,10 +3,25 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { EXAMPLES } from "../../src/lib/examples/examples";
-import { BUILT_IN_DEMO, EXAMPLE_VIDEOS, videoLength, type DemoVideoFile } from "../../src/lib/marketing/demo-videos";
+import {
+  AGENT_VIDEOS,
+  agentAnchor,
+  BUILT_IN_DEMO,
+  EXAMPLE_VIDEOS,
+  FEATURE_VIDEOS,
+  videoLength,
+  type DemoVideoFile,
+} from "../../src/lib/marketing/demo-videos";
 
 const PUBLIC = join(process.cwd(), "public");
-const all: [string, DemoVideoFile][] = [["home page", BUILT_IN_DEMO], ...Object.entries(EXAMPLE_VIDEOS)];
+// Agent videos that are example clips are checked once, as examples
+const examples = new Set(Object.values(EXAMPLE_VIDEOS));
+const all: [string, DemoVideoFile][] = [
+  ["home page", BUILT_IN_DEMO],
+  ...Object.entries(EXAMPLE_VIDEOS),
+  ...Object.entries(AGENT_VIDEOS).filter(([, v]) => !examples.has(v)),
+  ...FEATURE_VIDEOS.map((v): [string, DemoVideoFile] => [v.slug, v]),
+];
 
 /** The length in seconds written in an MP4's header (its "mvhd" box). */
 function mp4Seconds(bytes: Buffer) {
@@ -20,6 +35,26 @@ function mp4Seconds(bytes: Buffer) {
 
 test("every example project has its own video", () => {
   assert.deepEqual(Object.keys(EXAMPLE_VIDEOS).sort(), EXAMPLES.map((e) => e.slug).sort());
+});
+
+test("every specialist that's available has a video, and only those", () => {
+  // Read from the file's text: src/config/team.ts imports icons, which don't load in these tests
+  const team = readFileSync(join(process.cwd(), "src/config/team.ts"), "utf8");
+  const active = [...team.matchAll(/id: "([a-z_]+)",[\s\S]*?status: "(active|coming_soon)"/g)].filter((m) => m[2] === "active").map((m) => m[1]);
+  assert.ok(active.length >= 9, `found ${active.length} specialists`);
+  assert.deepEqual(Object.keys(AGENT_VIDEOS).sort(), active.sort());
+  assert.equal(agentAnchor("mobile_app_builder"), "agent-mobile-app-builder");
+});
+
+test("the how-to videos each have their own file and anchor", () => {
+  const slugs = FEATURE_VIDEOS.map((v) => v.slug);
+  assert.equal(new Set(slugs).size, slugs.length);
+  assert.equal(new Set(FEATURE_VIDEOS.map((v) => v.src)).size, slugs.length);
+  for (const v of FEATURE_VIDEOS) {
+    assert.match(v.slug, /^[a-z-]+$/);
+    assert.ok(!v.slug.startsWith("agent-") && !["start", "team", "how-to"].includes(v.slug), `${v.slug} clashes with another anchor`);
+    assert.ok(v.title && v.summary.length > 10);
+  }
 });
 
 for (const [name, video] of all) {

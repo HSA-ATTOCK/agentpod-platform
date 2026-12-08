@@ -12,6 +12,7 @@ const linkColumns = [
       { label: "Integrations", href: routes.connections },
       { label: "Use cases", href: routes.useCases },
       { label: "Example projects", href: routes.examples },
+      { label: "Video guide", href: routes.videos },
       { label: "Pricing", href: routes.pricing },
     ],
   },

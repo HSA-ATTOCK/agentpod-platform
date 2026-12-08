@@ -116,7 +116,10 @@ export function GettingStarted({ state, workspaceId, onSend }: { state: StartSta
             Get started with Baba
           </h2>
           <p className="text-xs text-muted">
-            {done} of {steps.length} done
+            {done} of {steps.length} done ·{" "}
+            <Link href={routes.videos} className="font-medium text-accent hover:underline">
+              Watch short videos of each part
+            </Link>
           </p>
         </div>
         <button

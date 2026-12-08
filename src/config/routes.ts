@@ -16,6 +16,8 @@ export const routes = {
   pricing: "/pricing",
   /** Example projects anyone can open (no sign-in, nothing spent). */
   examples: "/examples",
+  /** Short videos of every specialist and every part of the app. */
+  videos: "/videos",
   about: "/about",
   contact: "/contact",
 

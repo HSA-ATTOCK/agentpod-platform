@@ -171,7 +171,12 @@ export function AgentsView({ model, usage, workspaceId, businessContext, canEdit
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <h2 id="specialists-title" className="text-lg font-semibold text-foreground">Specialists</h2>
-            <p className="text-xs text-muted">Baba hands larger parts of a task to the right specialist and checks their work.</p>
+            <p className="text-xs text-muted">
+              Baba hands larger parts of a task to the right specialist and checks their work.{" "}
+              <Link href={`${routes.videos}#team`} className="font-medium text-accent hover:underline">
+                Watch each one at work
+              </Link>
+            </p>
           </div>
           <FilterTabs
             label="Filter specialists"
