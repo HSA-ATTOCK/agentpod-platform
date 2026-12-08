@@ -1,5 +1,27 @@
 # Changelog
 
+## 2026-12-11
+- **Websites in one place.** **Websites** now lists every website and app Baba made, each with its own page, instead of the details being spread across chats. A website's page shows:
+  - its **preview link** on Baba (switch off, delete, version history, form messages) and its **live links** on Vercel, your own domain first;
+  - each **domain and whether its DNS works**, with the exact records to add when it doesn't (and an "Ask Baba to set up the DNS" link when Hostinger is connected);
+  - the **last deploy**: when, by whom, from which version or zip, the chat it came from and Vercel's build log;
+  - the **zips** Baba made for it, to download;
+  - **Redeploy**: puts the newest version live (a Baba website's current version, or the newest zip of the same name from its chat; otherwise Vercel builds what's live again). The page follows the build until it's live;
+  - **Roll back** to an earlier deploy in one click (Vercel's Instant Rollback, no rebuild), or **Make this live** for a newer one. After a rollback, Vercel holds new deploys back; Redeploy puts them live, as you'd expect.
+  Apps Baba put on Vercel from a source zip get the same page. Only owners and admins can redeploy or roll back; everyone can look. The chat's deploy card links to the page. **Run** `supabase/migrations/20261211090000_websites_and_waitlist.sql` (it adds the deploy history; until then the page shows only what Vercel and the connection remember).
+- **A public home page that sells.** The home page now has:
+  - a **demo video**, set in **Admin → Settings → Home page demo video** (a YouTube, Vimeo or Loom link, or an .mp4/.webm file). Hidden until one is set; YouTube is shown in its privacy-enhanced player;
+  - **pricing from Admin → Plans** (the public, active plans, in their order, with the price label, monthly limit and features). The **Pricing** page uses them too; until there are any, it shows the plans it showed before. Saving a plan updates both pages within a minute;
+  - a **waitlist** while new sign-ups are reviewed. People leave their email, and optionally their name, company, what they'd like Baba to do and the plan they're interested in (picked for them when they come from a plan's button). They get a confirmation email; platform admins get a bell notification and an email. Joining twice doesn't create a second entry or reveal who's on the list. The form is protected against bots and repeated sign-ups.
+  The top button, the navigation and the plans' buttons go to the waitlist while **Approve new accounts** is on, and to sign-up when it's off.
+- **The waitlist feeds the approval queue.** **Admin → Registrations → Waitlist** lists everyone, waiting first, with what they want Baba to do, the plan and where they came from (e.g. `linkedin` from a `?ref=linkedin` link). **Invite** emails them a sign-up link with their email filled in, and their account is **approved automatically when they confirm their email** (no second review). Someone who had already signed up is approved straight away. If the email can't be sent, the link is shown to send yourself. **Decline** sends nothing. Both are in the audit log.
+- **Example projects anyone can open.** **/examples** (in the navigation, on the home page and on the new-chat screen) shows four finished projects for a made-up café, with no account needed and nothing spent:
+  - **Café website**: a three-page site to click through in a frame, plus the zip;
+  - **Weekly sales report**: a one-page report made from two weeks of sample till data, with its key figures, plus the CSVs;
+  - **Supplier email replies**: three emails and a draft reply to each;
+  - **A week of social posts**: seven posts with hashtags and photo ideas, as a CSV.
+  Each shows what was asked, which specialists work on it and how, and has **Try it in Baba**, which opens a new chat with a request for your own business filled in (nothing runs until you press send). The pages say clearly that the café is made up, the figures are sample data and the examples were prepared by the Baba team. The example files have no scripts and are shown under a strict security policy.
+
 ## 2026-12-10
 - **See where a chat's money went.** In Task details, under **Cost so far**, press **Where did it go?** It shows what each agent cost and on which model (e.g. "Website Builder · Sonnet 5.5 · 2 sub-tasks $31.00 60%", "Baba · Opus 5.5 $12.00", "QA Reviewer $9.00"), then the most expensive sub-tasks, each with what Baba asked for. If one specialist uses a quarter of the chat or more, it says so and links to **Admin → Agents**, where specialists' models are set. The figures come from Claude, which reports each agent's cost separately. Claude rounds each one to the cent and also charges for running time, so the rest shows as one line, "Running time and rounding". A chat that changed model is covered in full.
 - **Continue in a fresh chat.** Every message makes Claude re-read the whole chat, so a long chat costs more per message the longer it gets. Task details (and the chat's **⋯** menu) now has **Continue in a fresh chat**:

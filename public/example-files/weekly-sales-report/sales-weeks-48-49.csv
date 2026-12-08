@@ -1,0 +1,419 @@
+date,shop,category,product,quantity,unit_price,total
+2026-11-23,Mill Lane,Coffee,Flat white,46,3.40,156.40
+2026-11-23,Mill Lane,Coffee,Latte,37,3.50,129.50
+2026-11-23,Mill Lane,Coffee,Americano,28,3.00,84.00
+2026-11-23,Mill Lane,Coffee,Cappuccino,22,3.40,74.80
+2026-11-23,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,20,2.60,52.00
+2026-11-23,Mill Lane,Tea & other drinks,Chai latte,10,3.60,36.00
+2026-11-23,Mill Lane,Tea & other drinks,Hot chocolate,13,3.50,45.50
+2026-11-23,Mill Lane,Bakes,Country sourdough loaf,15,5.50,82.50
+2026-11-23,Mill Lane,Bakes,Butter croissant,31,2.90,89.90
+2026-11-23,Mill Lane,Bakes,Cardamom bun,21,3.40,71.40
+2026-11-23,Mill Lane,Bakes,Mince pie,8,2.80,22.40
+2026-11-23,Mill Lane,Bakes,Chocolate brownie,12,3.20,38.40
+2026-11-23,Mill Lane,Breakfast,Bacon sandwich,11,6.50,71.50
+2026-11-23,Mill Lane,Breakfast,Avocado on sourdough,9,8.50,76.50
+2026-11-23,Mill Lane,Lunch,Soup of the day,14,6.95,97.30
+2026-11-23,Mill Lane,Lunch,Grilled cheese toastie,13,7.50,97.50
+2026-11-23,Mill Lane,Lunch,Seasonal salad bowl,7,9.50,66.50
+2026-11-23,Kirkgate Market,Coffee,Flat white,29,3.40,98.60
+2026-11-23,Kirkgate Market,Coffee,Latte,17,3.50,59.50
+2026-11-23,Kirkgate Market,Coffee,Americano,18,3.00,54.00
+2026-11-23,Kirkgate Market,Coffee,Cappuccino,13,3.40,44.20
+2026-11-23,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,8,2.60,20.80
+2026-11-23,Kirkgate Market,Tea & other drinks,Chai latte,6,3.60,21.60
+2026-11-23,Kirkgate Market,Tea & other drinks,Hot chocolate,6,3.50,21.00
+2026-11-23,Kirkgate Market,Bakes,Country sourdough loaf,8,5.50,44.00
+2026-11-23,Kirkgate Market,Bakes,Butter croissant,14,2.90,40.60
+2026-11-23,Kirkgate Market,Bakes,Cardamom bun,12,3.40,40.80
+2026-11-23,Kirkgate Market,Bakes,Mince pie,5,2.80,14.00
+2026-11-23,Kirkgate Market,Bakes,Chocolate brownie,6,3.20,19.20
+2026-11-23,Kirkgate Market,Breakfast,Bacon sandwich,5,6.50,32.50
+2026-11-23,Kirkgate Market,Lunch,Soup of the day,6,6.95,41.70
+2026-11-23,Kirkgate Market,Lunch,Grilled cheese toastie,6,7.50,45.00
+2026-11-24,Mill Lane,Coffee,Flat white,58,3.40,197.20
+2026-11-24,Mill Lane,Coffee,Latte,33,3.50,115.50
+2026-11-24,Mill Lane,Coffee,Americano,25,3.00,75.00
+2026-11-24,Mill Lane,Coffee,Cappuccino,30,3.40,102.00
+2026-11-24,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,19,2.60,49.40
+2026-11-24,Mill Lane,Tea & other drinks,Chai latte,13,3.60,46.80
+2026-11-24,Mill Lane,Tea & other drinks,Hot chocolate,16,3.50,56.00
+2026-11-24,Mill Lane,Bakes,Country sourdough loaf,17,5.50,93.50
+2026-11-24,Mill Lane,Bakes,Butter croissant,32,2.90,92.80
+2026-11-24,Mill Lane,Bakes,Cardamom bun,26,3.40,88.40
+2026-11-24,Mill Lane,Bakes,Mince pie,10,2.80,28.00
+2026-11-24,Mill Lane,Bakes,Chocolate brownie,14,3.20,44.80
+2026-11-24,Mill Lane,Breakfast,Bacon sandwich,11,6.50,71.50
+2026-11-24,Mill Lane,Breakfast,Avocado on sourdough,8,8.50,68.00
+2026-11-24,Mill Lane,Lunch,Soup of the day,16,6.95,111.20
+2026-11-24,Mill Lane,Lunch,Grilled cheese toastie,13,7.50,97.50
+2026-11-24,Mill Lane,Lunch,Seasonal salad bowl,7,9.50,66.50
+2026-11-24,Kirkgate Market,Coffee,Flat white,37,3.40,125.80
+2026-11-24,Kirkgate Market,Coffee,Latte,23,3.50,80.50
+2026-11-24,Kirkgate Market,Coffee,Americano,16,3.00,48.00
+2026-11-24,Kirkgate Market,Coffee,Cappuccino,13,3.40,44.20
+2026-11-24,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,12,2.60,31.20
+2026-11-24,Kirkgate Market,Tea & other drinks,Chai latte,7,3.60,25.20
+2026-11-24,Kirkgate Market,Tea & other drinks,Hot chocolate,7,3.50,24.50
+2026-11-24,Kirkgate Market,Bakes,Country sourdough loaf,9,5.50,49.50
+2026-11-24,Kirkgate Market,Bakes,Butter croissant,19,2.90,55.10
+2026-11-24,Kirkgate Market,Bakes,Cardamom bun,13,3.40,44.20
+2026-11-24,Kirkgate Market,Bakes,Mince pie,5,2.80,14.00
+2026-11-24,Kirkgate Market,Bakes,Chocolate brownie,6,3.20,19.20
+2026-11-24,Kirkgate Market,Breakfast,Bacon sandwich,7,6.50,45.50
+2026-11-24,Kirkgate Market,Lunch,Soup of the day,9,6.95,62.55
+2026-11-24,Kirkgate Market,Lunch,Grilled cheese toastie,9,7.50,67.50
+2026-11-25,Mill Lane,Coffee,Flat white,58,3.40,197.20
+2026-11-25,Mill Lane,Coffee,Latte,40,3.50,140.00
+2026-11-25,Mill Lane,Coffee,Americano,31,3.00,93.00
+2026-11-25,Mill Lane,Coffee,Cappuccino,30,3.40,102.00
+2026-11-25,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,17,2.60,44.20
+2026-11-25,Mill Lane,Tea & other drinks,Chai latte,9,3.60,32.40
+2026-11-25,Mill Lane,Tea & other drinks,Hot chocolate,14,3.50,49.00
+2026-11-25,Mill Lane,Bakes,Country sourdough loaf,16,5.50,88.00
+2026-11-25,Mill Lane,Bakes,Butter croissant,39,2.90,113.10
+2026-11-25,Mill Lane,Bakes,Cardamom bun,25,3.40,85.00
+2026-11-25,Mill Lane,Bakes,Mince pie,12,2.80,33.60
+2026-11-25,Mill Lane,Bakes,Chocolate brownie,15,3.20,48.00
+2026-11-25,Mill Lane,Breakfast,Bacon sandwich,14,6.50,91.00
+2026-11-25,Mill Lane,Breakfast,Avocado on sourdough,10,8.50,85.00
+2026-11-25,Mill Lane,Lunch,Soup of the day,14,6.95,97.30
+2026-11-25,Mill Lane,Lunch,Grilled cheese toastie,11,7.50,82.50
+2026-11-25,Mill Lane,Lunch,Seasonal salad bowl,7,9.50,66.50
+2026-11-25,Kirkgate Market,Coffee,Flat white,28,3.40,95.20
+2026-11-25,Kirkgate Market,Coffee,Latte,25,3.50,87.50
+2026-11-25,Kirkgate Market,Coffee,Americano,18,3.00,54.00
+2026-11-25,Kirkgate Market,Coffee,Cappuccino,14,3.40,47.60
+2026-11-25,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,10,2.60,26.00
+2026-11-25,Kirkgate Market,Tea & other drinks,Chai latte,8,3.60,28.80
+2026-11-25,Kirkgate Market,Tea & other drinks,Hot chocolate,7,3.50,24.50
+2026-11-25,Kirkgate Market,Bakes,Country sourdough loaf,9,5.50,49.50
+2026-11-25,Kirkgate Market,Bakes,Butter croissant,16,2.90,46.40
+2026-11-25,Kirkgate Market,Bakes,Cardamom bun,13,3.40,44.20
+2026-11-25,Kirkgate Market,Bakes,Mince pie,6,2.80,16.80
+2026-11-25,Kirkgate Market,Bakes,Chocolate brownie,8,3.20,25.60
+2026-11-25,Kirkgate Market,Breakfast,Bacon sandwich,5,6.50,32.50
+2026-11-25,Kirkgate Market,Lunch,Soup of the day,8,6.95,55.60
+2026-11-25,Kirkgate Market,Lunch,Grilled cheese toastie,7,7.50,52.50
+2026-11-26,Mill Lane,Coffee,Flat white,63,3.40,214.20
+2026-11-26,Mill Lane,Coffee,Latte,42,3.50,147.00
+2026-11-26,Mill Lane,Coffee,Americano,34,3.00,102.00
+2026-11-26,Mill Lane,Coffee,Cappuccino,32,3.40,108.80
+2026-11-26,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,22,2.60,57.20
+2026-11-26,Mill Lane,Tea & other drinks,Chai latte,13,3.60,46.80
+2026-11-26,Mill Lane,Tea & other drinks,Hot chocolate,20,3.50,70.00
+2026-11-26,Mill Lane,Bakes,Country sourdough loaf,19,5.50,104.50
+2026-11-26,Mill Lane,Bakes,Butter croissant,33,2.90,95.70
+2026-11-26,Mill Lane,Bakes,Cardamom bun,25,3.40,85.00
+2026-11-26,Mill Lane,Bakes,Mince pie,14,2.80,39.20
+2026-11-26,Mill Lane,Bakes,Chocolate brownie,16,3.20,51.20
+2026-11-26,Mill Lane,Breakfast,Bacon sandwich,15,6.50,97.50
+2026-11-26,Mill Lane,Breakfast,Avocado on sourdough,8,8.50,68.00
+2026-11-26,Mill Lane,Lunch,Soup of the day,13,6.95,90.35
+2026-11-26,Mill Lane,Lunch,Grilled cheese toastie,15,7.50,112.50
+2026-11-26,Mill Lane,Lunch,Seasonal salad bowl,8,9.50,76.00
+2026-11-26,Kirkgate Market,Coffee,Flat white,36,3.40,122.40
+2026-11-26,Kirkgate Market,Coffee,Latte,26,3.50,91.00
+2026-11-26,Kirkgate Market,Coffee,Americano,14,3.00,42.00
+2026-11-26,Kirkgate Market,Coffee,Cappuccino,17,3.40,57.80
+2026-11-26,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,12,2.60,31.20
+2026-11-26,Kirkgate Market,Tea & other drinks,Chai latte,8,3.60,28.80
+2026-11-26,Kirkgate Market,Tea & other drinks,Hot chocolate,8,3.50,28.00
+2026-11-26,Kirkgate Market,Bakes,Country sourdough loaf,10,5.50,55.00
+2026-11-26,Kirkgate Market,Bakes,Butter croissant,14,2.90,40.60
+2026-11-26,Kirkgate Market,Bakes,Cardamom bun,14,3.40,47.60
+2026-11-26,Kirkgate Market,Bakes,Mince pie,8,2.80,22.40
+2026-11-26,Kirkgate Market,Bakes,Chocolate brownie,8,3.20,25.60
+2026-11-26,Kirkgate Market,Breakfast,Bacon sandwich,9,6.50,58.50
+2026-11-26,Kirkgate Market,Lunch,Soup of the day,10,6.95,69.50
+2026-11-26,Kirkgate Market,Lunch,Grilled cheese toastie,10,7.50,75.00
+2026-11-27,Mill Lane,Coffee,Flat white,72,3.40,244.80
+2026-11-27,Mill Lane,Coffee,Latte,66,3.50,231.00
+2026-11-27,Mill Lane,Coffee,Americano,36,3.00,108.00
+2026-11-27,Mill Lane,Coffee,Cappuccino,32,3.40,108.80
+2026-11-27,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,26,2.60,67.60
+2026-11-27,Mill Lane,Tea & other drinks,Chai latte,18,3.60,64.80
+2026-11-27,Mill Lane,Tea & other drinks,Hot chocolate,18,3.50,63.00
+2026-11-27,Mill Lane,Bakes,Country sourdough loaf,17,5.50,93.50
+2026-11-27,Mill Lane,Bakes,Butter croissant,39,2.90,113.10
+2026-11-27,Mill Lane,Bakes,Cardamom bun,29,3.40,98.60
+2026-11-27,Mill Lane,Bakes,Mince pie,17,2.80,47.60
+2026-11-27,Mill Lane,Bakes,Chocolate brownie,14,3.20,44.80
+2026-11-27,Mill Lane,Breakfast,Bacon sandwich,15,6.50,97.50
+2026-11-27,Mill Lane,Breakfast,Avocado on sourdough,9,8.50,76.50
+2026-11-27,Mill Lane,Lunch,Soup of the day,18,6.95,125.10
+2026-11-27,Mill Lane,Lunch,Grilled cheese toastie,15,7.50,112.50
+2026-11-27,Mill Lane,Lunch,Seasonal salad bowl,8,9.50,76.00
+2026-11-27,Kirkgate Market,Coffee,Flat white,42,3.40,142.80
+2026-11-27,Kirkgate Market,Coffee,Latte,30,3.50,105.00
+2026-11-27,Kirkgate Market,Coffee,Americano,16,3.00,48.00
+2026-11-27,Kirkgate Market,Coffee,Cappuccino,16,3.40,54.40
+2026-11-27,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,15,2.60,39.00
+2026-11-27,Kirkgate Market,Tea & other drinks,Chai latte,9,3.60,32.40
+2026-11-27,Kirkgate Market,Tea & other drinks,Hot chocolate,11,3.50,38.50
+2026-11-27,Kirkgate Market,Bakes,Country sourdough loaf,12,5.50,66.00
+2026-11-27,Kirkgate Market,Bakes,Butter croissant,20,2.90,58.00
+2026-11-27,Kirkgate Market,Bakes,Cardamom bun,18,3.40,61.20
+2026-11-27,Kirkgate Market,Bakes,Mince pie,8,2.80,22.40
+2026-11-27,Kirkgate Market,Bakes,Chocolate brownie,9,3.20,28.80
+2026-11-27,Kirkgate Market,Breakfast,Bacon sandwich,9,6.50,58.50
+2026-11-27,Kirkgate Market,Lunch,Soup of the day,10,6.95,69.50
+2026-11-27,Kirkgate Market,Lunch,Grilled cheese toastie,10,7.50,75.00
+2026-11-28,Mill Lane,Coffee,Flat white,93,3.40,316.20
+2026-11-28,Mill Lane,Coffee,Latte,74,3.50,259.00
+2026-11-28,Mill Lane,Coffee,Americano,50,3.00,150.00
+2026-11-28,Mill Lane,Coffee,Cappuccino,36,3.40,122.40
+2026-11-28,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,33,2.60,85.80
+2026-11-28,Mill Lane,Tea & other drinks,Chai latte,17,3.60,61.20
+2026-11-28,Mill Lane,Tea & other drinks,Hot chocolate,26,3.50,91.00
+2026-11-28,Mill Lane,Bakes,Country sourdough loaf,32,5.50,176.00
+2026-11-28,Mill Lane,Bakes,Butter croissant,49,2.90,142.10
+2026-11-28,Mill Lane,Bakes,Cardamom bun,40,3.40,136.00
+2026-11-28,Mill Lane,Bakes,Mince pie,20,2.80,56.00
+2026-11-28,Mill Lane,Bakes,Chocolate brownie,20,3.20,64.00
+2026-11-28,Mill Lane,Breakfast,Bacon sandwich,22,6.50,143.00
+2026-11-28,Mill Lane,Breakfast,Avocado on sourdough,17,8.50,144.50
+2026-11-28,Mill Lane,Lunch,Soup of the day,22,6.95,152.90
+2026-11-28,Mill Lane,Lunch,Grilled cheese toastie,23,7.50,172.50
+2026-11-28,Mill Lane,Lunch,Seasonal salad bowl,12,9.50,114.00
+2026-11-28,Kirkgate Market,Coffee,Flat white,56,3.40,190.40
+2026-11-28,Kirkgate Market,Coffee,Latte,45,3.50,157.50
+2026-11-28,Kirkgate Market,Coffee,Americano,35,3.00,105.00
+2026-11-28,Kirkgate Market,Coffee,Cappuccino,19,3.40,64.60
+2026-11-28,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,23,2.60,59.80
+2026-11-28,Kirkgate Market,Tea & other drinks,Chai latte,13,3.60,46.80
+2026-11-28,Kirkgate Market,Tea & other drinks,Hot chocolate,11,3.50,38.50
+2026-11-28,Kirkgate Market,Bakes,Country sourdough loaf,21,5.50,115.50
+2026-11-28,Kirkgate Market,Bakes,Butter croissant,32,2.90,92.80
+2026-11-28,Kirkgate Market,Bakes,Cardamom bun,26,3.40,88.40
+2026-11-28,Kirkgate Market,Bakes,Mince pie,13,2.80,36.40
+2026-11-28,Kirkgate Market,Bakes,Chocolate brownie,12,3.20,38.40
+2026-11-28,Kirkgate Market,Breakfast,Bacon sandwich,13,6.50,84.50
+2026-11-28,Kirkgate Market,Lunch,Soup of the day,13,6.95,90.35
+2026-11-28,Kirkgate Market,Lunch,Grilled cheese toastie,17,7.50,127.50
+2026-11-29,Mill Lane,Coffee,Flat white,85,3.40,289.00
+2026-11-29,Mill Lane,Coffee,Latte,80,3.50,280.00
+2026-11-29,Mill Lane,Coffee,Americano,43,3.00,129.00
+2026-11-29,Mill Lane,Coffee,Cappuccino,39,3.40,132.60
+2026-11-29,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,29,2.60,75.40
+2026-11-29,Mill Lane,Tea & other drinks,Chai latte,18,3.60,64.80
+2026-11-29,Mill Lane,Tea & other drinks,Hot chocolate,21,3.50,73.50
+2026-11-29,Mill Lane,Bakes,Country sourdough loaf,23,5.50,126.50
+2026-11-29,Mill Lane,Bakes,Butter croissant,44,2.90,127.60
+2026-11-29,Mill Lane,Bakes,Cardamom bun,36,3.40,122.40
+2026-11-29,Mill Lane,Bakes,Mince pie,18,2.80,50.40
+2026-11-29,Mill Lane,Bakes,Chocolate brownie,16,3.20,51.20
+2026-11-29,Mill Lane,Breakfast,Bacon sandwich,22,6.50,143.00
+2026-11-29,Mill Lane,Breakfast,Avocado on sourdough,15,8.50,127.50
+2026-11-29,Mill Lane,Lunch,Soup of the day,25,6.95,173.75
+2026-11-29,Mill Lane,Lunch,Grilled cheese toastie,16,7.50,120.00
+2026-11-29,Mill Lane,Lunch,Seasonal salad bowl,11,9.50,104.50
+2026-11-30,Mill Lane,Coffee,Flat white,56,3.40,190.40
+2026-11-30,Mill Lane,Coffee,Latte,46,3.50,161.00
+2026-11-30,Mill Lane,Coffee,Americano,28,3.00,84.00
+2026-11-30,Mill Lane,Coffee,Cappuccino,26,3.40,88.40
+2026-11-30,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,17,2.60,44.20
+2026-11-30,Mill Lane,Tea & other drinks,Chai latte,12,3.60,43.20
+2026-11-30,Mill Lane,Tea & other drinks,Hot chocolate,15,3.50,52.50
+2026-11-30,Mill Lane,Bakes,Country sourdough loaf,18,5.50,99.00
+2026-11-30,Mill Lane,Bakes,Butter croissant,27,2.90,78.30
+2026-11-30,Mill Lane,Bakes,Cardamom bun,27,3.40,91.80
+2026-11-30,Mill Lane,Bakes,Mince pie,23,2.80,64.40
+2026-11-30,Mill Lane,Bakes,Chocolate brownie,9,3.20,28.80
+2026-11-30,Mill Lane,Breakfast,Bacon sandwich,12,6.50,78.00
+2026-11-30,Mill Lane,Breakfast,Avocado on sourdough,7,8.50,59.50
+2026-11-30,Mill Lane,Lunch,Soup of the day,13,6.95,90.35
+2026-11-30,Mill Lane,Lunch,Grilled cheese toastie,14,7.50,105.00
+2026-11-30,Mill Lane,Lunch,Seasonal salad bowl,4,9.50,38.00
+2026-11-30,Kirkgate Market,Coffee,Flat white,31,3.40,105.40
+2026-11-30,Kirkgate Market,Coffee,Latte,20,3.50,70.00
+2026-11-30,Kirkgate Market,Coffee,Americano,15,3.00,45.00
+2026-11-30,Kirkgate Market,Coffee,Cappuccino,14,3.40,47.60
+2026-11-30,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,11,2.60,28.60
+2026-11-30,Kirkgate Market,Tea & other drinks,Chai latte,7,3.60,25.20
+2026-11-30,Kirkgate Market,Tea & other drinks,Hot chocolate,8,3.50,28.00
+2026-11-30,Kirkgate Market,Bakes,Country sourdough loaf,7,5.50,38.50
+2026-11-30,Kirkgate Market,Bakes,Butter croissant,17,2.90,49.30
+2026-11-30,Kirkgate Market,Bakes,Cardamom bun,12,3.40,40.80
+2026-11-30,Kirkgate Market,Bakes,Mince pie,14,2.80,39.20
+2026-11-30,Kirkgate Market,Bakes,Chocolate brownie,6,3.20,19.20
+2026-11-30,Kirkgate Market,Breakfast,Bacon sandwich,7,6.50,45.50
+2026-11-30,Kirkgate Market,Lunch,Soup of the day,8,6.95,55.60
+2026-11-30,Kirkgate Market,Lunch,Grilled cheese toastie,6,7.50,45.00
+2026-12-01,Mill Lane,Coffee,Flat white,58,3.40,197.20
+2026-12-01,Mill Lane,Coffee,Latte,42,3.50,147.00
+2026-12-01,Mill Lane,Coffee,Americano,29,3.00,87.00
+2026-12-01,Mill Lane,Coffee,Cappuccino,26,3.40,88.40
+2026-12-01,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,21,2.60,54.60
+2026-12-01,Mill Lane,Tea & other drinks,Chai latte,12,3.60,43.20
+2026-12-01,Mill Lane,Tea & other drinks,Hot chocolate,17,3.50,59.50
+2026-12-01,Mill Lane,Bakes,Country sourdough loaf,17,5.50,93.50
+2026-12-01,Mill Lane,Bakes,Butter croissant,28,2.90,81.20
+2026-12-01,Mill Lane,Bakes,Cardamom bun,27,3.40,91.80
+2026-12-01,Mill Lane,Bakes,Mince pie,30,2.80,84.00
+2026-12-01,Mill Lane,Bakes,Chocolate brownie,10,3.20,32.00
+2026-12-01,Mill Lane,Breakfast,Bacon sandwich,11,6.50,71.50
+2026-12-01,Mill Lane,Breakfast,Avocado on sourdough,8,8.50,68.00
+2026-12-01,Mill Lane,Lunch,Soup of the day,17,6.95,118.15
+2026-12-01,Mill Lane,Lunch,Grilled cheese toastie,15,7.50,112.50
+2026-12-01,Mill Lane,Lunch,Seasonal salad bowl,4,9.50,38.00
+2026-12-01,Kirkgate Market,Coffee,Flat white,31,3.40,105.40
+2026-12-01,Kirkgate Market,Coffee,Latte,29,3.50,101.50
+2026-12-01,Kirkgate Market,Coffee,Americano,16,3.00,48.00
+2026-12-01,Kirkgate Market,Coffee,Cappuccino,14,3.40,47.60
+2026-12-01,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,11,2.60,28.60
+2026-12-01,Kirkgate Market,Tea & other drinks,Chai latte,7,3.60,25.20
+2026-12-01,Kirkgate Market,Tea & other drinks,Hot chocolate,8,3.50,28.00
+2026-12-01,Kirkgate Market,Bakes,Country sourdough loaf,10,5.50,55.00
+2026-12-01,Kirkgate Market,Bakes,Butter croissant,15,2.90,43.50
+2026-12-01,Kirkgate Market,Bakes,Cardamom bun,15,3.40,51.00
+2026-12-01,Kirkgate Market,Bakes,Mince pie,17,2.80,47.60
+2026-12-01,Kirkgate Market,Bakes,Chocolate brownie,7,3.20,22.40
+2026-12-01,Kirkgate Market,Breakfast,Bacon sandwich,8,6.50,52.00
+2026-12-01,Kirkgate Market,Lunch,Soup of the day,10,6.95,69.50
+2026-12-01,Kirkgate Market,Lunch,Grilled cheese toastie,9,7.50,67.50
+2026-12-02,Mill Lane,Coffee,Flat white,54,3.40,183.60
+2026-12-02,Mill Lane,Coffee,Latte,44,3.50,154.00
+2026-12-02,Mill Lane,Coffee,Americano,32,3.00,96.00
+2026-12-02,Mill Lane,Coffee,Cappuccino,26,3.40,88.40
+2026-12-02,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,25,2.60,65.00
+2026-12-02,Mill Lane,Tea & other drinks,Chai latte,14,3.60,50.40
+2026-12-02,Mill Lane,Tea & other drinks,Hot chocolate,17,3.50,59.50
+2026-12-02,Mill Lane,Bakes,Country sourdough loaf,17,5.50,93.50
+2026-12-02,Mill Lane,Bakes,Butter croissant,33,2.90,95.70
+2026-12-02,Mill Lane,Bakes,Cardamom bun,26,3.40,88.40
+2026-12-02,Mill Lane,Bakes,Mince pie,34,2.80,95.20
+2026-12-02,Mill Lane,Bakes,Chocolate brownie,12,3.20,38.40
+2026-12-02,Mill Lane,Breakfast,Bacon sandwich,14,6.50,91.00
+2026-12-02,Mill Lane,Breakfast,Avocado on sourdough,8,8.50,68.00
+2026-12-02,Mill Lane,Lunch,Soup of the day,18,6.95,125.10
+2026-12-02,Mill Lane,Lunch,Grilled cheese toastie,13,7.50,97.50
+2026-12-02,Mill Lane,Lunch,Seasonal salad bowl,4,9.50,38.00
+2026-12-02,Kirkgate Market,Coffee,Flat white,33,3.40,112.20
+2026-12-02,Kirkgate Market,Coffee,Latte,23,3.50,80.50
+2026-12-02,Kirkgate Market,Coffee,Americano,18,3.00,54.00
+2026-12-02,Kirkgate Market,Coffee,Cappuccino,15,3.40,51.00
+2026-12-02,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,13,2.60,33.80
+2026-12-02,Kirkgate Market,Tea & other drinks,Chai latte,9,3.60,32.40
+2026-12-02,Kirkgate Market,Tea & other drinks,Hot chocolate,8,3.50,28.00
+2026-12-02,Kirkgate Market,Bakes,Country sourdough loaf,9,5.50,49.50
+2026-12-02,Kirkgate Market,Bakes,Butter croissant,20,2.90,58.00
+2026-12-02,Kirkgate Market,Bakes,Cardamom bun,15,3.40,51.00
+2026-12-02,Kirkgate Market,Bakes,Mince pie,15,2.80,42.00
+2026-12-02,Kirkgate Market,Bakes,Chocolate brownie,7,3.20,22.40
+2026-12-02,Kirkgate Market,Breakfast,Bacon sandwich,9,6.50,58.50
+2026-12-02,Kirkgate Market,Lunch,Soup of the day,9,6.95,62.55
+2026-12-02,Kirkgate Market,Lunch,Grilled cheese toastie,8,7.50,60.00
+2026-12-03,Mill Lane,Coffee,Flat white,64,3.40,217.60
+2026-12-03,Mill Lane,Coffee,Latte,44,3.50,154.00
+2026-12-03,Mill Lane,Coffee,Americano,29,3.00,87.00
+2026-12-03,Mill Lane,Coffee,Cappuccino,27,3.40,91.80
+2026-12-03,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,21,2.60,54.60
+2026-12-03,Mill Lane,Tea & other drinks,Chai latte,15,3.60,54.00
+2026-12-03,Mill Lane,Tea & other drinks,Hot chocolate,20,3.50,70.00
+2026-12-03,Mill Lane,Bakes,Country sourdough loaf,20,5.50,110.00
+2026-12-03,Mill Lane,Bakes,Butter croissant,31,2.90,89.90
+2026-12-03,Mill Lane,Bakes,Cardamom bun,32,3.40,108.80
+2026-12-03,Mill Lane,Bakes,Mince pie,32,2.80,89.60
+2026-12-03,Mill Lane,Bakes,Chocolate brownie,14,3.20,44.80
+2026-12-03,Mill Lane,Breakfast,Bacon sandwich,14,6.50,91.00
+2026-12-03,Mill Lane,Breakfast,Avocado on sourdough,9,8.50,76.50
+2026-12-03,Mill Lane,Lunch,Soup of the day,17,6.95,118.15
+2026-12-03,Mill Lane,Lunch,Grilled cheese toastie,18,7.50,135.00
+2026-12-03,Mill Lane,Lunch,Seasonal salad bowl,5,9.50,47.50
+2026-12-03,Kirkgate Market,Coffee,Flat white,35,3.40,119.00
+2026-12-03,Kirkgate Market,Coffee,Latte,24,3.50,84.00
+2026-12-03,Kirkgate Market,Coffee,Americano,18,3.00,54.00
+2026-12-03,Kirkgate Market,Coffee,Cappuccino,20,3.40,68.00
+2026-12-03,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,14,2.60,36.40
+2026-12-03,Kirkgate Market,Tea & other drinks,Chai latte,9,3.60,32.40
+2026-12-03,Kirkgate Market,Tea & other drinks,Hot chocolate,10,3.50,35.00
+2026-12-03,Kirkgate Market,Bakes,Country sourdough loaf,13,5.50,71.50
+2026-12-03,Kirkgate Market,Bakes,Butter croissant,19,2.90,55.10
+2026-12-03,Kirkgate Market,Bakes,Cardamom bun,19,3.40,64.60
+2026-12-03,Kirkgate Market,Bakes,Mince pie,15,2.80,42.00
+2026-12-03,Kirkgate Market,Bakes,Chocolate brownie,6,3.20,19.20
+2026-12-03,Kirkgate Market,Breakfast,Bacon sandwich,7,6.50,45.50
+2026-12-03,Kirkgate Market,Lunch,Soup of the day,10,6.95,69.50
+2026-12-03,Kirkgate Market,Lunch,Grilled cheese toastie,8,7.50,60.00
+2026-12-04,Mill Lane,Coffee,Flat white,70,3.40,238.00
+2026-12-04,Mill Lane,Coffee,Latte,59,3.50,206.50
+2026-12-04,Mill Lane,Coffee,Americano,38,3.00,114.00
+2026-12-04,Mill Lane,Coffee,Cappuccino,37,3.40,125.80
+2026-12-04,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,23,2.60,59.80
+2026-12-04,Mill Lane,Tea & other drinks,Chai latte,14,3.60,50.40
+2026-12-04,Mill Lane,Tea & other drinks,Hot chocolate,18,3.50,63.00
+2026-12-04,Mill Lane,Bakes,Country sourdough loaf,23,5.50,126.50
+2026-12-04,Mill Lane,Bakes,Butter croissant,41,2.90,118.90
+2026-12-04,Mill Lane,Bakes,Cardamom bun,33,3.40,112.20
+2026-12-04,Mill Lane,Bakes,Mince pie,34,2.80,95.20
+2026-12-04,Mill Lane,Bakes,Chocolate brownie,12,3.20,38.40
+2026-12-04,Mill Lane,Breakfast,Bacon sandwich,18,6.50,117.00
+2026-12-04,Mill Lane,Breakfast,Avocado on sourdough,10,8.50,85.00
+2026-12-04,Mill Lane,Lunch,Soup of the day,17,6.95,118.15
+2026-12-04,Mill Lane,Lunch,Grilled cheese toastie,19,7.50,142.50
+2026-12-04,Mill Lane,Lunch,Seasonal salad bowl,5,9.50,47.50
+2026-12-04,Kirkgate Market,Coffee,Flat white,38,3.40,129.20
+2026-12-04,Kirkgate Market,Coffee,Latte,31,3.50,108.50
+2026-12-04,Kirkgate Market,Coffee,Americano,22,3.00,66.00
+2026-12-04,Kirkgate Market,Coffee,Cappuccino,22,3.40,74.80
+2026-12-04,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,13,2.60,33.80
+2026-12-04,Kirkgate Market,Tea & other drinks,Chai latte,10,3.60,36.00
+2026-12-04,Kirkgate Market,Tea & other drinks,Hot chocolate,12,3.50,42.00
+2026-12-04,Kirkgate Market,Bakes,Country sourdough loaf,13,5.50,71.50
+2026-12-04,Kirkgate Market,Bakes,Butter croissant,23,2.90,66.70
+2026-12-04,Kirkgate Market,Bakes,Cardamom bun,19,3.40,64.60
+2026-12-04,Kirkgate Market,Bakes,Mince pie,22,2.80,61.60
+2026-12-04,Kirkgate Market,Bakes,Chocolate brownie,8,3.20,25.60
+2026-12-04,Kirkgate Market,Breakfast,Bacon sandwich,10,6.50,65.00
+2026-12-04,Kirkgate Market,Lunch,Soup of the day,11,6.95,76.45
+2026-12-04,Kirkgate Market,Lunch,Grilled cheese toastie,10,7.50,75.00
+2026-12-05,Mill Lane,Coffee,Flat white,114,3.40,387.60
+2026-12-05,Mill Lane,Coffee,Latte,80,3.50,280.00
+2026-12-05,Mill Lane,Coffee,Americano,49,3.00,147.00
+2026-12-05,Mill Lane,Coffee,Cappuccino,41,3.40,139.40
+2026-12-05,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,35,2.60,91.00
+2026-12-05,Mill Lane,Tea & other drinks,Chai latte,19,3.60,68.40
+2026-12-05,Mill Lane,Tea & other drinks,Hot chocolate,28,3.50,98.00
+2026-12-05,Mill Lane,Bakes,Country sourdough loaf,37,5.50,203.50
+2026-12-05,Mill Lane,Bakes,Butter croissant,53,2.90,153.70
+2026-12-05,Mill Lane,Bakes,Cardamom bun,44,3.40,149.60
+2026-12-05,Mill Lane,Bakes,Mince pie,39,2.80,109.20
+2026-12-05,Mill Lane,Bakes,Chocolate brownie,23,3.20,73.60
+2026-12-05,Mill Lane,Breakfast,Bacon sandwich,26,6.50,169.00
+2026-12-05,Mill Lane,Breakfast,Avocado on sourdough,17,8.50,144.50
+2026-12-05,Mill Lane,Lunch,Soup of the day,27,6.95,187.65
+2026-12-05,Mill Lane,Lunch,Grilled cheese toastie,19,7.50,142.50
+2026-12-05,Mill Lane,Lunch,Seasonal salad bowl,7,9.50,66.50
+2026-12-05,Kirkgate Market,Coffee,Flat white,63,3.40,214.20
+2026-12-05,Kirkgate Market,Coffee,Latte,40,3.50,140.00
+2026-12-05,Kirkgate Market,Coffee,Americano,33,3.00,99.00
+2026-12-05,Kirkgate Market,Coffee,Cappuccino,29,3.40,98.60
+2026-12-05,Kirkgate Market,Tea & other drinks,Pot of Yorkshire tea,17,2.60,44.20
+2026-12-05,Kirkgate Market,Tea & other drinks,Chai latte,16,3.60,57.60
+2026-12-05,Kirkgate Market,Tea & other drinks,Hot chocolate,16,3.50,56.00
+2026-12-05,Kirkgate Market,Bakes,Country sourdough loaf,24,5.50,132.00
+2026-12-05,Kirkgate Market,Bakes,Butter croissant,36,2.90,104.40
+2026-12-05,Kirkgate Market,Bakes,Cardamom bun,27,3.40,91.80
+2026-12-05,Kirkgate Market,Bakes,Mince pie,32,2.80,89.60
+2026-12-05,Kirkgate Market,Bakes,Chocolate brownie,12,3.20,38.40
+2026-12-05,Kirkgate Market,Breakfast,Bacon sandwich,17,6.50,110.50
+2026-12-05,Kirkgate Market,Lunch,Soup of the day,18,6.95,125.10
+2026-12-05,Kirkgate Market,Lunch,Grilled cheese toastie,14,7.50,105.00
+2026-12-06,Mill Lane,Coffee,Flat white,66,3.40,224.40
+2026-12-06,Mill Lane,Coffee,Latte,64,3.50,224.00
+2026-12-06,Mill Lane,Coffee,Americano,42,3.00,126.00
+2026-12-06,Mill Lane,Coffee,Cappuccino,29,3.40,98.60
+2026-12-06,Mill Lane,Tea & other drinks,Pot of Yorkshire tea,28,2.60,72.80
+2026-12-06,Mill Lane,Tea & other drinks,Chai latte,19,3.60,68.40
+2026-12-06,Mill Lane,Tea & other drinks,Hot chocolate,24,3.50,84.00
+2026-12-06,Mill Lane,Bakes,Country sourdough loaf,25,5.50,137.50
+2026-12-06,Mill Lane,Bakes,Butter croissant,43,2.90,124.70
+2026-12-06,Mill Lane,Bakes,Cardamom bun,39,3.40,132.60
+2026-12-06,Mill Lane,Bakes,Mince pie,41,2.80,114.80
+2026-12-06,Mill Lane,Bakes,Chocolate brownie,18,3.20,57.60
+2026-12-06,Mill Lane,Breakfast,Bacon sandwich,23,6.50,149.50
+2026-12-06,Mill Lane,Breakfast,Avocado on sourdough,12,8.50,102.00
+2026-12-06,Mill Lane,Lunch,Soup of the day,24,6.95,166.80
+2026-12-06,Mill Lane,Lunch,Grilled cheese toastie,20,7.50,150.00
+2026-12-06,Mill Lane,Lunch,Seasonal salad bowl,5,9.50,47.50

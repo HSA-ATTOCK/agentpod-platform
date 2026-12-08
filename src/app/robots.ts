@@ -13,7 +13,8 @@ export default function robots(): MetadataRoute.Robots {
     rules: {
       userAgent: "*",
       allow: ["/", "/terms", "/privacy", "/sign-in", "/sign-up"],
-      disallow: ["/api/", "/auth/", ...app],
+      // The example files are shown inside the example pages; the pages are what should be found
+      disallow: ["/api/", "/auth/", "/example-files/", ...app],
     },
     sitemap: `${site}/sitemap.xml`,
   };

@@ -1,0 +1,40 @@
+{
+  "totalWeek49": 18214.45,
+  "totalWeek48": 17113.4,
+  "changePct": 6.4,
+  "itemsWeek49": 4666,
+  "bestDay": {
+    "date": "2026-12-05",
+    "total": 4117.55
+  },
+  "topProduct": {
+    "name": "Flat white",
+    "total": 2424.2
+  },
+  "biggestRiser": {
+    "name": "Mince pie",
+    "changePct": 141.7
+  },
+  "biggestFaller": {
+    "name": "Seasonal salad bowl",
+    "changePct": -43.3
+  },
+  "shops": [
+    {
+      "name": "Mill Lane",
+      "total": 12583.55,
+      "changePct": 4.3
+    },
+    {
+      "name": "Kirkgate Market",
+      "total": 5630.9,
+      "changePct": 11.4
+    }
+  ],
+  "takeaways": [
+    "Sales were £18,214 in week 49, up 6.4% on week 48 (£17,113). Kirkgate Market grew faster (+11.4%) than Mill Lane (+4.3%).",
+    "Saturday 5 December was the busiest day at £4,118, and the weekend brought in 34% of the week’s takings. Monday 30 November was the quietest (£2,080).",
+    "Mince pies took off: 348 sold, up 142% on the week before and worth £974. The seasonal salad bowl went the other way, down 43% (60 sold to 34) as the weather turned colder. Soup of the day rose 12%.",
+    "Next week: bake around 36 mince pies a day for Mill Lane on weekdays and 84 for Saturday across both shops (this week averaged 31 a weekday, and 71 went on Saturday). Consider swapping the seasonal salad bowl for a warm winter bowl until spring."
+  ]
+}

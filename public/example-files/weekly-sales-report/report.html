@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Weekly sales report · week 49 · Larkspur Café &amp; Bakery</title>
+<style>
+:root{--teal:#1d4b47;--teal-dark:#123532;--teal-soft:#dce9e4;--cream:#f6efe2;--paper:#fffaf2;--line:#e2d6c1;
+--ink:#1f2a28;--muted:#56625f;--terra:#b5532f;--terra-soft:#f6e1d5;--up:#1d6b3a;--down:#a3361b;
+--c-mill:#008f98;--c-kirk:#c0623a;--serif:"Iowan Old Style","Palatino Linotype",Palatino,"Book Antiqua",Georgia,serif;
+--sans:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;color-scheme:light}
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--cream);color:var(--ink);font-family:var(--sans);font-size:1rem;line-height:1.55}
+a{color:#8f3f1f;text-underline-offset:.18em}
+:focus-visible{outline:3px solid var(--terra);outline-offset:3px;border-radius:4px}
+.example-banner{background:var(--teal-dark);color:#f6efe2;font-size:.8125rem;text-align:center;padding:7px 16px}
+.example-banner strong{color:#fff;font-weight:600}
+.page{max-width:1080px;margin:0 auto;padding:28px 16px 48px}
+header.report{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:center;justify-content:space-between;margin-bottom:24px}
+.brand{display:flex;gap:14px;align-items:center}
+.logo{width:52px;height:52px;flex:none}
+.kicker{font-size:.75rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:#8f3f1f;margin:0 0 2px}
+h1{font-family:var(--serif);font-weight:600;font-size:clamp(1.6rem,4.2vw,2.4rem);line-height:1.15;margin:0;color:var(--teal-dark)}
+h1 .sub{display:block;font-size:.55em;color:var(--muted);font-family:var(--sans);font-weight:500;margin-top:4px}
+.meta{font-size:.88rem;color:var(--muted);text-align:right}
+.meta p{margin:0}
+h2{font-family:var(--serif);font-weight:600;font-size:1.35rem;margin:0 0 4px;color:var(--teal-dark)}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:22px;box-shadow:0 1px 2px rgba(18,53,50,.05),0 6px 20px rgba(18,53,50,.06)}
+.card>p.lede{margin:0 0 16px;color:var(--muted);font-size:.93rem}
+.grid{display:grid;gap:18px;margin-bottom:18px}
+.spaced{margin-bottom:18px}
+.grid>*,.shop-wrap>*,.movers>*,.shops>*{min-width:0}
+.shop-wrap{display:grid;gap:14px}
+.kpis{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:18px}
+.kpi{background:var(--paper);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.kpi.hero{background:var(--teal);border-color:var(--teal);color:#f6efe2}
+.kpi dt{font-size:.8rem;font-weight:600;color:var(--muted);margin-bottom:4px}
+.kpi.hero dt{color:#cfe1db}
+.kpi dd{margin:0}
+.kpi .num{display:block;font-family:var(--serif);font-size:clamp(1.5rem,4vw,2.1rem);font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.kpi .cmp{display:block;font-size:.82rem;color:var(--muted);margin-top:4px}
+.kpi.hero .cmp{color:#cfe1db}
+.kpi.hero .chg.up{color:#bff0cf}.kpi.hero .chg.down{color:#ffd0c0}
+.chg{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+.chg span[aria-hidden]{font-size:.75em;margin-right:3px;position:relative;top:-1px}
+.chg.up{color:var(--up)}.chg.down{color:var(--down)}.chg.flat{color:var(--muted)}
+.brief{background:var(--paper);border:1px solid var(--line);border-left:5px solid var(--terra);border-radius:14px;padding:22px 22px 18px;margin-bottom:18px}
+.brief ol{margin:10px 0 0;padding-left:1.3em}
+.brief li{margin-bottom:10px;padding-left:4px}
+.next{background:var(--terra-soft);border-radius:12px;padding:14px 16px;margin-top:12px}
+.next strong{color:#6e2f15}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;list-style:none;margin:0 0 10px;padding:0;font-size:.85rem;color:var(--muted)}
+.legend li{display:flex;align-items:center;gap:7px}
+.sw{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.sw.mill{background:var(--c-mill)}.sw.kirk{background:var(--c-kirk)}
+.sw.prev{width:18px;height:0;border-top:2px dashed var(--ink);border-radius:0}
+.chart{display:block;width:100%;height:auto}
+.chart text{font-family:var(--sans);fill:var(--muted);font-size:12px}
+.chart text.val{fill:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+.chart text.strong{fill:var(--ink);font-weight:700}
+.chart .bar:hover path,.chart .bar:hover rect{opacity:.85}
+.chart-narrow{display:none}
+details{margin-top:12px;font-size:.9rem;max-width:100%;min-width:0}
+details abbr{text-decoration:none}
+summary{cursor:pointer;color:#8f3f1f;font-weight:600}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:.92rem}
+caption{text-align:left}
+th,td{padding:9px 8px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td:last-child,th:last-child{padding-right:0}
+thead th{font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);font-weight:700;border-bottom:2px solid var(--teal)}
+tfoot td,tfoot th{font-weight:700;border-bottom:0;border-top:2px solid var(--teal)}
+.share{display:flex;align-items:center;gap:8px;justify-content:flex-end}
+.share .track{width:70px;height:8px;background:#eee4d3;border-radius:4px;overflow:hidden;flex:none}
+.share .fill{display:block;height:100%;background:var(--teal);border-radius:0 4px 4px 0}
+.prodname{font-weight:600}
+.prodcat{display:block;font-size:.78rem;color:var(--muted);font-weight:400}
+.rank{display:inline-grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--teal-soft);color:var(--teal-dark);font-weight:700;font-size:.8rem;margin-right:8px}
+.movers{display:grid;gap:18px;grid-template-columns:1fr}
+.movers h3{font-size:.8rem;letter-spacing:.1em;text-transform:uppercase;margin:0 0 6px;color:var(--muted)}
+.mover-list{list-style:none;margin:0;padding:0}
+.mover-list li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--line)}
+.mover-list .detail{display:block;font-size:.8rem;color:var(--muted)}
+.shops{display:grid;gap:14px;grid-template-columns:1fr}
+.shop{border:1px solid var(--line);border-radius:12px;padding:16px;background:#fff}
+.shop h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:1.05rem}
+.shop .big{font-family:var(--serif);font-size:1.7rem;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.shop dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:10px 0 0;font-size:.88rem}
+.shop dt{color:var(--muted)}.shop dd{margin:0;text-align:right;font-weight:600}
+.split-bar{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:14px 0 6px;gap:2px}
+.split-bar span{display:block;height:100%}
+.split-label{display:flex;justify-content:space-between;font-size:.8rem;color:var(--muted)}
+footer.report{margin-top:26px;font-size:.84rem;color:var(--muted);border-top:1px solid var(--line);padding-top:16px}
+footer.report p{margin:0 0 6px}
+.visually-hidden{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.scroll{overflow-x:auto}
+@media (min-width:760px){
+ .page{padding:40px 28px 56px}
+ .kpis{grid-template-columns:1.25fr 1fr 1fr 1fr}
+ .two{grid-template-columns:1.15fr 1fr}
+ .shop-wrap{display:grid;grid-template-columns:.8fr 2fr;gap:28px;align-items:start}
+ .movers{grid-template-columns:1fr 1fr}
+ .shops{grid-template-columns:1fr 1fr}
+}
+@media (max-width:560px){
+ .chart-wide{display:none}.chart-narrow{display:block}
+ .meta{text-align:left}
+ .hide-sm{display:none}
+ .share .track{display:none}
+ table{font-size:.86rem}
+ th,td{padding:8px 5px}
+ .card{padding:18px 16px}
+}
+@media print{.example-banner{background:none;color:#000}body{background:#fff}.card,.kpi,.brief{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="example-banner" role="note"><strong>Example report made with Baba</strong> · Larkspur is a made-up café and the figures are sample data</div>
+<div class="page">
+<header class="report">
+  <div class="brand"><svg class="logo" viewBox="0 0 64 64" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><circle cx="32" cy="32" r="31" fill="#1d4b47"/><path d="M32 52 C32 42 32 30 32 14" stroke="#9fc3a8" stroke-width="2.2" fill="none" stroke-linecap="round"/><g fill="#f6efe2"><circle cx="32" cy="13" r="2.6"/><ellipse cx="28.2" cy="19" rx="3.4" ry="2.8"/><ellipse cx="35.8" cy="19" rx="3.4" ry="2.8"/></g><g fill="#d9774f"><ellipse cx="27" cy="26" rx="4.2" ry="3.4"/><ellipse cx="37" cy="26" rx="4.2" ry="3.4"/><ellipse cx="26.2" cy="34" rx="4.6" ry="3.7"/><ellipse cx="37.8" cy="34" rx="4.6" ry="3.7"/></g></svg>
+    <div><p class="kicker">Larkspur Café &amp; Bakery</p>
+    <h1>Weekly sales report — week 49 <span class="sub">30 Nov – 6 Dec 2026</span></h1></div>
+  </div>
+  <div class="meta"><p>Mill Lane &amp; Kirkgate Market</p><p>Compared with week 48 (23 Nov – 29 Nov)</p><p>Prepared Monday 7 December 2026</p></div>
+</header>
+<main>
+<section aria-label="Headline figures">
+<dl class="kpis">
+  <div class="kpi hero"><dt>Total sales</dt><dd><span class="num">£18,214</span>
+    <span class="cmp"><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+6.4%</span> vs £17,113 in week 48</span></dd></div>
+  <div class="kpi"><dt>Items sold</dt><dd><span class="num">4,666</span>
+    <span class="cmp"><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+8.1%</span> vs 4,316</span></dd></div>
+  <div class="kpi"><dt>Average item price</dt><dd><span class="num">£3.90</span>
+    <span class="cmp"><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−1.5%</span> vs £3.97</span></dd></div>
+  <div class="kpi"><dt>Change vs week 48</dt><dd><span class="num">+6.4%</span>
+    <span class="cmp">£1,101 more than week 48</span></dd></div>
+</dl></section>
+
+<section class="brief" aria-labelledby="brief-t">
+  <h2 id="brief-t">The week in brief</h2>
+  <ol><li>Sales were £18,214 in week 49, up 6.4% on week 48 (£17,113). Kirkgate Market grew faster (+11.4%) than Mill Lane (+4.3%).</li><li>Saturday 5 December was the busiest day at £4,118, and the weekend brought in 34% of the week’s takings. Monday 30 November was the quietest (£2,080).</li><li>Mince pies took off: 348 sold, up 142% on the week before and worth £974. The seasonal salad bowl went the other way, down 43% (60 sold to 34) as the weather turned colder. Soup of the day rose 12%.</li></ol><p class="next"><strong>Next week:</strong> bake around 36 mince pies a day for Mill Lane on weekdays and 84 for Saturday across both shops (this week averaged 31 a weekday, and 71 went on Saturday). Consider swapping the seasonal salad bowl for a warm winter bowl until spring.</p>
+</section>
+
+<section class="card spaced" aria-labelledby="days-t">
+  <h2 id="days-t">Sales by day</h2>
+  <p class="lede">Both shops stacked. The dashed line marks the same day in week 48. Kirkgate Market is closed on Sundays.</p>
+  <ul class="legend"><li><span class="sw mill" aria-hidden="true"></span>Mill Lane</li><li><span class="sw kirk" aria-hidden="true"></span>Kirkgate Market</li><li><span class="sw prev" aria-hidden="true"></span>Same day, week 48</li></ul>
+  <svg class="chart chart-wide" viewBox="0 0 720 320" role="img" aria-labelledby="cw-t cw-d" xmlns="http://www.w3.org/2000/svg">
+<title id="cw-t">Sales by day, week 49, stacked by shop</title>
+<desc id="cw-d">Busiest day Saturday 5 December at £4,118. Full figures are in the table below the chart.</desc>
+<line x1="58" x2="708" y1="280.0" y2="280.0" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="284.0" text-anchor="end" class="ax">£0</text>
+<line x1="58" x2="708" y1="229.6" y2="229.6" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="233.6" text-anchor="end" class="ax">£1,000</text>
+<line x1="58" x2="708" y1="179.2" y2="179.2" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="183.2" text-anchor="end" class="ax">£2,000</text>
+<line x1="58" x2="708" y1="128.8" y2="128.8" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="132.8" text-anchor="end" class="ax">£3,000</text>
+<line x1="58" x2="708" y1="78.4" y2="78.4" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="82.4" text-anchor="end" class="ax">£4,000</text>
+<line x1="58" x2="708" y1="28.0" y2="28.0" stroke="#e6dccb" stroke-width="1"/>
+<text x="50" y="32.0" text-anchor="end" class="ax">£5,000</text>
+<g class="bar"><title>Monday 30 November
+Mill Lane: £1,397
+Kirkgate Market: £683
+Total: £2,080
+Same day week 48: £1,890</title>
+<rect x="80.3" y="209.6" width="48.3" height="70.4" fill="#008f98"/>
+<path d="M80.3,207.6 V179.2 Q80.3,175.2 84.3,175.2 H124.6 Q128.6,175.2 128.6,179.2 V207.6 Z" fill="#c0623a"/>
+<line x1="73.3" x2="135.6" y1="184.8" y2="184.8" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="58.0" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="104.4" y="167.2" text-anchor="middle" class="val">£2,080</text>
+<text x="104.4" y="300" text-anchor="middle" class="ax">Mon 30</text>
+<g class="bar"><title>Tuesday 1 December
+Mill Lane: £1,468
+Kirkgate Market: £793
+Total: £2,260
+Same day week 48: £2,141</title>
+<rect x="173.1" y="206.0" width="48.3" height="74.0" fill="#008f98"/>
+<path d="M173.1,204.0 V170.1 Q173.1,166.1 177.1,166.1 H217.4 Q221.4,166.1 221.4,170.1 V204.0 Z" fill="#c0623a"/>
+<line x1="166.1" x2="228.4" y1="172.1" y2="172.1" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="150.9" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="197.3" y="158.1" text-anchor="middle" class="val">£2,260</text>
+<text x="197.3" y="300" text-anchor="middle" class="ax">Tue 1</text>
+<g class="bar"><title>Wednesday 2 December
+Mill Lane: £1,528
+Kirkgate Market: £796
+Total: £2,324
+Same day week 48: £2,134</title>
+<rect x="266.0" y="203.0" width="48.3" height="77.0" fill="#008f98"/>
+<path d="M266.0,201.0 V166.9 Q266.0,162.9 270.0,162.9 H310.3 Q314.3,162.9 314.3,166.9 V201.0 Z" fill="#c0623a"/>
+<line x1="259.0" x2="321.3" y1="172.4" y2="172.4" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="243.7" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="290.1" y="154.9" text-anchor="middle" class="val">£2,324</text>
+<text x="290.1" y="300" text-anchor="middle" class="ax">Wed 2</text>
+<g class="bar"><title>Thursday 3 December
+Mill Lane: £1,640
+Kirkgate Market: £856
+Total: £2,496
+Same day week 48: £2,361</title>
+<rect x="358.9" y="197.3" width="48.3" height="82.7" fill="#008f98"/>
+<path d="M358.9,195.3 V158.2 Q358.9,154.2 362.9,154.2 H403.1 Q407.1,154.2 407.1,158.2 V195.3 Z" fill="#c0623a"/>
+<line x1="351.9" x2="414.1" y1="161.0" y2="161.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="336.6" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="383.0" y="146.2" text-anchor="middle" class="val">£2,496</text>
+<text x="383.0" y="300" text-anchor="middle" class="ax">Thu 3</text>
+<g class="bar"><title>Friday 4 December
+Mill Lane: £1,859
+Kirkgate Market: £997
+Total: £2,856
+Same day week 48: £2,673</title>
+<rect x="451.7" y="186.3" width="48.3" height="93.7" fill="#008f98"/>
+<path d="M451.7,184.3 V140.1 Q451.7,136.1 455.7,136.1 H496.0 Q500.0,136.1 500.0,140.1 V184.3 Z" fill="#c0623a"/>
+<line x1="444.7" x2="507.0" y1="145.3" y2="145.3" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="429.4" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="475.9" y="128.1" text-anchor="middle" class="val">£2,856</text>
+<text x="475.9" y="300" text-anchor="middle" class="ax">Fri 4</text>
+<g class="bar"><title>Saturday 5 December
+Mill Lane: £2,611
+Kirkgate Market: £1,506
+Total: £4,118
+Same day week 48: £3,723</title>
+<rect x="544.6" y="148.4" width="48.3" height="131.6" fill="#008f98"/>
+<path d="M544.6,146.4 V76.5 Q544.6,72.5 548.6,72.5 H588.9 Q592.9,72.5 592.9,76.5 V146.4 Z" fill="#c0623a"/>
+<line x1="537.6" x2="599.9" y1="92.4" y2="92.4" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="522.3" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="568.7" y="64.5" text-anchor="middle" class="val">£4,118</text>
+<text x="568.7" y="300" text-anchor="middle" class="ax strong">Sat 5</text>
+<g class="bar"><title>Sunday 6 December
+Mill Lane: £2,081
+Total: £2,081
+Same day week 48: £2,191</title>
+<path d="M637.4,280.0 V179.1 Q637.4,175.1 641.4,175.1 H681.7 Q685.7,175.1 685.7,179.1 V280.0 Z" fill="#008f98"/>
+<line x1="630.4" x2="692.7" y1="169.6" y2="169.6" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+<rect x="615.1" y="28" width="92.9" height="252" fill="transparent"/>
+</g>
+<text x="661.6" y="161.6" text-anchor="middle" class="val">£2,081</text>
+<text x="661.6" y="300" text-anchor="middle" class="ax">Sun 6</text>
+<line x1="58" x2="708" y1="280" y2="280" stroke="#b9ad97" stroke-width="1"/>
+</svg>
+  <svg class="chart chart-narrow" viewBox="0 0 340 280" role="img" aria-labelledby="cn-t cn-d" xmlns="http://www.w3.org/2000/svg">
+<title id="cn-t">Sales by day, week 49, stacked by shop</title>
+<desc id="cn-d">Busiest day Saturday 5 December at £4,118. Full figures are in the table below the chart.</desc>
+<text x="0" y="31.0" class="ax">Mon 30</text>
+<g class="bar"><title>Monday 30 November
+Mill Lane: £1,397
+Kirkgate Market: £683
+Total: £2,080
+Same day week 48: £1,890</title>
+<rect x="58.0" y="17.0" width="75.2" height="20" fill="#008f98"/>
+<path d="M135.2,17.0 H165.9 Q169.9,17.0 169.9,21.0 V33.0 Q169.9,37.0 165.9,37.0 H135.2 Z" fill="#c0623a"/>
+<line x1="159.7" x2="159.7" y1="12.0" y2="42.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="175.9" y="31.0" class="val">£2,080</text>
+<text x="0" y="69.0" class="ax">Tue 1</text>
+<g class="bar"><title>Tuesday 1 December
+Mill Lane: £1,468
+Kirkgate Market: £793
+Total: £2,260
+Same day week 48: £2,141</title>
+<rect x="58.0" y="55.0" width="79.0" height="20" fill="#008f98"/>
+<path d="M139.0,55.0 H175.6 Q179.6,55.0 179.6,59.0 V71.0 Q179.6,75.0 175.6,75.0 H139.0 Z" fill="#c0623a"/>
+<line x1="173.2" x2="173.2" y1="50.0" y2="80.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="185.6" y="69.0" class="val">£2,260</text>
+<text x="0" y="107.0" class="ax">Wed 2</text>
+<g class="bar"><title>Wednesday 2 December
+Mill Lane: £1,528
+Kirkgate Market: £796
+Total: £2,324
+Same day week 48: £2,134</title>
+<rect x="58.0" y="93.0" width="82.2" height="20" fill="#008f98"/>
+<path d="M142.2,93.0 H179.0 Q183.0,93.0 183.0,97.0 V109.0 Q183.0,113.0 179.0,113.0 H142.2 Z" fill="#c0623a"/>
+<line x1="172.9" x2="172.9" y1="88.0" y2="118.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="189.0" y="107.0" class="val">£2,324</text>
+<text x="0" y="145.0" class="ax">Thu 3</text>
+<g class="bar"><title>Thursday 3 December
+Mill Lane: £1,640
+Kirkgate Market: £856
+Total: £2,496
+Same day week 48: £2,361</title>
+<rect x="58.0" y="131.0" width="88.3" height="20" fill="#008f98"/>
+<path d="M148.3,131.0 H188.3 Q192.3,131.0 192.3,135.0 V147.0 Q192.3,151.0 188.3,151.0 H148.3 Z" fill="#c0623a"/>
+<line x1="185.1" x2="185.1" y1="126.0" y2="156.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="198.3" y="145.0" class="val">£2,496</text>
+<text x="0" y="183.0" class="ax">Fri 4</text>
+<g class="bar"><title>Friday 4 December
+Mill Lane: £1,859
+Kirkgate Market: £997
+Total: £2,856
+Same day week 48: £2,673</title>
+<rect x="58.0" y="169.0" width="100.0" height="20" fill="#008f98"/>
+<path d="M160.0,169.0 H207.7 Q211.7,169.0 211.7,173.0 V185.0 Q211.7,189.0 207.7,189.0 H160.0 Z" fill="#c0623a"/>
+<line x1="201.8" x2="201.8" y1="164.0" y2="194.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="217.7" y="183.0" class="val">£2,856</text>
+<text x="0" y="221.0" class="ax strong">Sat 5</text>
+<g class="bar"><title>Saturday 5 December
+Mill Lane: £2,611
+Kirkgate Market: £1,506
+Total: £4,118
+Same day week 48: £3,723</title>
+<rect x="58.0" y="207.0" width="140.5" height="20" fill="#008f98"/>
+<path d="M200.5,207.0 H275.6 Q279.6,207.0 279.6,211.0 V223.0 Q279.6,227.0 275.6,227.0 H200.5 Z" fill="#c0623a"/>
+<line x1="258.3" x2="258.3" y1="202.0" y2="232.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="285.6" y="221.0" class="val">£4,118</text>
+<text x="0" y="259.0" class="ax">Sun 6</text>
+<g class="bar"><title>Sunday 6 December
+Mill Lane: £2,081
+Total: £2,081
+Same day week 48: £2,191</title>
+<path d="M58.0,245.0 H166.0 Q170.0,245.0 170.0,249.0 V261.0 Q170.0,265.0 166.0,265.0 H58.0 Z" fill="#008f98"/>
+<line x1="175.9" x2="175.9" y1="240.0" y2="270.0" stroke="#1f2a28" stroke-width="2" stroke-dasharray="3 3"/>
+</g>
+<text x="181.9" y="259.0" class="val">£2,081</text>
+<line x1="58" x2="58" y1="4" y2="276" stroke="#b9ad97" stroke-width="1"/>
+</svg>
+  <details><summary>Show the figures as a table</summary>
+  <div class="scroll"><table><caption class="visually-hidden">Sales by day and shop, week 49, with week 48 comparison</caption>
+  <thead><tr><th scope="col">Day</th><th scope="col">Mill Lane</th><th scope="col">Kirkgate</th><th scope="col">Total</th><th scope="col" class="hide-sm">Week 48</th><th scope="col">vs wk 48</th></tr></thead>
+  <tbody><tr><th scope="row"><abbr title="Monday 30 November">Mon 30</abbr></th><td>£1,397</td><td>£683</td><td>£2,080</td><td class="hide-sm">£1,890</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+10.1%</span></td></tr><tr><th scope="row"><abbr title="Tuesday 1 December">Tue 1</abbr></th><td>£1,468</td><td>£793</td><td>£2,260</td><td class="hide-sm">£2,141</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+5.6%</span></td></tr><tr><th scope="row"><abbr title="Wednesday 2 December">Wed 2</abbr></th><td>£1,528</td><td>£796</td><td>£2,324</td><td class="hide-sm">£2,134</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+8.9%</span></td></tr><tr><th scope="row"><abbr title="Thursday 3 December">Thu 3</abbr></th><td>£1,640</td><td>£856</td><td>£2,496</td><td class="hide-sm">£2,361</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+5.7%</span></td></tr><tr><th scope="row"><abbr title="Friday 4 December">Fri 4</abbr></th><td>£1,859</td><td>£997</td><td>£2,856</td><td class="hide-sm">£2,673</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+6.8%</span></td></tr><tr><th scope="row"><abbr title="Saturday 5 December">Sat 5</abbr></th><td>£2,611</td><td>£1,506</td><td>£4,118</td><td class="hide-sm">£3,723</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+10.6%</span></td></tr><tr><th scope="row"><abbr title="Sunday 6 December">Sun 6</abbr></th><td>£2,081</td><td>Closed</td><td>£2,081</td><td class="hide-sm">£2,191</td><td><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−5.0%</span></td></tr></tbody></table></div></details>
+</section>
+
+<div class="grid two">
+<section class="card" aria-labelledby="cat-t">
+  <h2 id="cat-t">By category</h2>
+  <p class="lede">Week 49 sales, both shops.</p>
+  <div class="scroll"><table>
+  <thead><tr><th scope="col">Category</th><th scope="col">Week 49</th><th scope="col" class="hide-sm">Week 48</th><th scope="col">Change</th><th scope="col">Share</th></tr></thead>
+  <tbody><tr><th scope="row">Coffee</th><td>£6,550.60</td><td class="hide-sm">£6,429.40</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+1.9%</span></td><td><span class="share">36%<span class="track" aria-hidden="true"><span class="fill" style="width:36.0%"></span></span></span></td></tr><tr><th scope="row">Bakes</th><td>£4,975.10</td><td class="hide-sm">£4,167.40</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+19.4%</span></td><td><span class="share">27%<span class="track" aria-hidden="true"><span class="fill" style="width:27.3%"></span></span></span></td></tr><tr><th scope="row">Lunch</th><td>£3,003.55</td><td class="hide-sm">£3,044.60</td><td><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−1.3%</span></td><td><span class="share">16%<span class="track" aria-hidden="true"><span class="fill" style="width:16.5%"></span></span></span></td></tr><tr><th scope="row">Tea &amp; other drinks</th><td>£1,937.70</td><td class="hide-sm">£1,799.00</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+7.7%</span></td><td><span class="share">11%<span class="track" aria-hidden="true"><span class="fill" style="width:10.6%"></span></span></span></td></tr><tr><th scope="row">Breakfast</th><td>£1,747.50</td><td class="hide-sm">£1,673.00</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+4.5%</span></td><td><span class="share">10%<span class="track" aria-hidden="true"><span class="fill" style="width:9.6%"></span></span></span></td></tr></tbody>
+  <tfoot><tr><th scope="row">All categories</th><td>£18,214.45</td><td class="hide-sm">£17,113.40</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+6.4%</span></td><td>100%</td></tr></tfoot>
+  </table></div>
+</section>
+<section class="card" aria-labelledby="top-t">
+  <h2 id="top-t">Top 5 products</h2>
+  <p class="lede">By sales value in week 49, both shops.</p>
+  <table><thead><tr><th scope="col">Product</th><th scope="col">Sold</th><th scope="col">Sales</th><th scope="col">vs wk 48</th></tr></thead>
+  <tbody><tr><th scope="row"><span class="rank" aria-hidden="true">1</span><span class="prodname">Flat white</span><span class="prodcat">Coffee</span></th><td>713</td><td>£2,424.20</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+1.4%</span></td></tr><tr><th scope="row"><span class="rank" aria-hidden="true">2</span><span class="prodname">Latte</span><span class="prodcat">Coffee</span></th><td>546</td><td>£1,911.00</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+1.5%</span></td></tr><tr><th scope="row"><span class="rank" aria-hidden="true">3</span><span class="prodname">Soup of the day</span><span class="prodcat">Lunch</span></th><td>199</td><td>£1,383.05</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+11.8%</span></td></tr><tr><th scope="row"><span class="rank" aria-hidden="true">4</span><span class="prodname">Grilled cheese toastie</span><span class="prodcat">Lunch</span></th><td>173</td><td>£1,297.50</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+4.8%</span></td></tr><tr><th scope="row"><span class="rank" aria-hidden="true">5</span><span class="prodname">Country sourdough loaf</span><span class="prodcat">Bakes</span></th><td>233</td><td>£1,281.50</td><td><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+12.0%</span></td></tr></tbody></table>
+</section>
+</div>
+
+<section class="card spaced" aria-labelledby="shop-t">
+  <div class="shop-wrap">
+  <div>
+  <h2 id="shop-t">By shop</h2>
+  <p class="lede">How Mill Lane and the Kirkgate Market counter compare.</p>
+  <div class="split-bar" role="img" aria-label="Share of week 49 sales: Mill Lane 69%, Kirkgate Market 31%">
+    <span style="width:69.1%;background:var(--c-mill)"></span><span style="flex:1;background:var(--c-kirk)"></span></div>
+  <div class="split-label" aria-hidden="true"><span>Mill Lane 69%</span><span>Kirkgate 31%</span></div>
+  </div>
+  <div class="shops"><div class="shop"><h3><span class="sw mill" aria-hidden="true"></span>Mill Lane</h3>
+<span class="big">£12,584</span> <span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+4.3%</span>
+<dl><dt>Week 48</dt><dd>£12,061</dd>
+<dt>Share of sales</dt><dd>69%</dd>
+<dt>Items sold</dt><dd>3,180</dd>
+<dt>Average item price</dt><dd>£3.96</dd>
+<dt>Days open</dt><dd>7</dd>
+<dt>Best day</dt><dd>Sat 5 · £2,611</dd>
+<dt>Top product</dt><dd>Flat white · £1,639</dd></dl></div><div class="shop"><h3><span class="sw kirk" aria-hidden="true"></span>Kirkgate Market</h3>
+<span class="big">£5,631</span> <span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+11.4%</span>
+<dl><dt>Week 48</dt><dd>£5,053</dd>
+<dt>Share of sales</dt><dd>31%</dd>
+<dt>Items sold</dt><dd>1,486</dd>
+<dt>Average item price</dt><dd>£3.79</dd>
+<dt>Days open</dt><dd>6</dd>
+<dt>Best day</dt><dd>Sat 5 · £1,506</dd>
+<dt>Top product</dt><dd>Flat white · £785</dd></dl></div></div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="mov-t">
+  <h2 id="mov-t">Risers and fallers</h2>
+  <p class="lede">Biggest changes in sales value on week 48 (products selling £50 or more a week).</p>
+  <div class="movers">
+    <div><h3>Up</h3><ul class="mover-list"><li><span><span class="prodname">Mince pie</span><span class="detail">144 → 348 sold · £974 this week</span></span><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+141.7%</span></li><li><span><span class="prodname">Hot chocolate</span><span class="detail">178 → 201 sold · £704 this week</span></span><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+12.9%</span></li><li><span><span class="prodname">Cardamom bun</span><span class="detail">298 → 335 sold · £1,139 this week</span></span><span class="chg up"><span aria-hidden="true">▲</span><span class="visually-hidden">up </span>+12.4%</span></li></ul></div>
+    <div><h3>Down</h3><ul class="mover-list"><li><span><span class="prodname">Seasonal salad bowl</span><span class="detail">60 → 34 sold · £323 this week</span></span><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−43.3%</span></li><li><span><span class="prodname">Chocolate brownie</span><span class="detail">156 → 144 sold · £461 this week</span></span><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−7.7%</span></li><li><span><span class="prodname">Avocado on sourdough</span><span class="detail">76 → 71 sold · £604 this week</span></span><span class="chg down"><span aria-hidden="true">▼</span><span class="visually-hidden">down </span>−6.6%</span></li></ul></div>
+  </div>
+</section>
+</main>
+<footer class="report">
+  <p>Figures come from <a href="sales-weeks-48-49.csv">sales-weeks-48-49.csv</a> (418 till lines, one per product per shop per day) and are summarised in <a href="weekly-sales-summary.csv">weekly-sales-summary.csv</a>. Sales include VAT. Orders aren’t recorded in this export, so averages are per item rather than per customer.</p>
+  <p>This is an example report made with Baba. Larkspur is a made-up café and all figures are sample data.</p>
+</footer>
+</div>
+</body>
+</html>

@@ -14,6 +14,8 @@ export const routes = {
   connections: "/connections",
   useCases: "/use-cases",
   pricing: "/pricing",
+  /** Example projects anyone can open (no sign-in, nothing spent). */
+  examples: "/examples",
   about: "/about",
   contact: "/contact",
 

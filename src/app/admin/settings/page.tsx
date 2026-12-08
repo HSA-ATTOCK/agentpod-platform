@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { SettingsForm } from "@/components/admin/admin-controls";
 import { AdminPage } from "@/components/admin/admin-page";
+import { DemoVideoForm } from "@/components/admin/landing-controls";
 import { parseExternalModels, providerConfigured } from "@/lib/ai/gateway";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
 
@@ -11,7 +12,7 @@ async function Content() {
   const { data: s } = await ctx.db.from("platform_settings").select("*").eq("id", 1).single();
   if (!s) return <p className="text-sm text-danger">Platform settings are missing. Apply the database migrations.</p>;
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl space-y-6">
       <SettingsForm
         requireApproval={s.require_approval}
         maintenanceMode={s.maintenance_mode}
@@ -22,6 +23,7 @@ async function Content() {
         externalModels={parseExternalModels(s.external_models)}
         providers={{ anthropic: providerConfigured("anthropic"), openai: providerConfigured("openai"), google: providerConfigured("google") }}
       />
+      <DemoVideoForm initial={typeof s.demo_video_url === "string" ? s.demo_video_url : ""} available={"demo_video_url" in s} />
     </div>
   );
 }

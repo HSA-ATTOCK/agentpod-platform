@@ -2,13 +2,15 @@
 
 ## Getting started
 
-1. Sign up and confirm your email. Your account is reviewed by our team; you'll get an email when it's approved.
+1. Join the waitlist on the home page (or sign up, if sign-ups are open). When you're invited, sign up from the link in the email and confirm your email: your account is ready straight away. If you signed up without an invite, our team reviews your account and emails you when it's approved.
 2. Open **Ask Baba** and describe what you need in plain words. Attach files if useful: click the paperclip, drag files onto the message box, or paste a screenshot you just took with **Ctrl+V** (**⌘V** on a Mac).
 3. Baba plans bigger jobs first and asks you to confirm. It shows its progress, and asks your OK before anything that sends, publishes or changes something.
 
 You can switch chats or pages while Baba works; tasks keep running.
 
 **Getting-started checklist.** A new chat shows a short checklist: tell Baba about your business, connect email and calendar, add a document, give a first task, turn on the daily briefing and invite a teammate. Steps tick off by themselves. Hide it with the ✕; it disappears when everything is done.
+
+**Examples.** A new chat also links to finished example projects (a café website, a weekly sales report, supplier email replies, a week of social posts). Opening one costs nothing; **Try it in Baba** fills in a similar request for your business for you to change and send.
 
 **Task ideas.** Under the message box are one-click ideas. They match what your workspace has connected (for example "Catch up on email" once Gmail or Outlook is connected). Clicking one sends it straight to Baba, which asks for any details it needs.
 
@@ -34,7 +36,7 @@ You can switch chats or pages while Baba works; tasks keep running.
 | Dashboard / Activity | What Baba did, cost and results. |
 | AI Agents | Baba's specialists, and **your own agents**: create a specialist (or start from a template) with your instructions, model (Claude, or OpenAI/Gemini if your platform allows them), web access, connected tools (read-only) and cost limit. |
 | Workflows | Saved tasks: run on demand, on a schedule (your workspace's time zone) or from a webhook link. Add steps: *Do*, *Only continue if*, *Ask me first*, *Notify me*; drag them into order and see the flow diagram. Every change is kept as a version. |
-| Websites | Preview links, version history, restore, publish live, your own domain (follow the DNS steps shown, then Check domain), form messages from your site with CSV download. |
+| Websites | Every website and app Baba made, each with its own page: the preview link, version history, restore, publish live, your own domain (follow the DNS steps shown, then Check domain), form messages with CSV download, and the zips to download. For sites on your Vercel account: the live links, each domain's DNS status (with the records to add), the last deploy, **Redeploy** (puts the newest version live) and **Roll back** to an earlier deploy (owners and admins). |
 | Memory | Facts Baba remembers about your business, and a knowledge base (PDF, Word, text files or pasted text) it searches. |
 | Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger, Stripe, GitHub, Notion, API keys and databases. Search by name or by what you want done ("hosting", "invoices"); press / to jump to the search. |
 | Usage & billing | Spend against your limits, plan allowances, plans, invoices. |

@@ -14,6 +14,7 @@ const mainLinks = [
   { label: "AI Agents", href: routes.aiAgents },
   { label: "Integrations", href: routes.connections },
   { label: "Use cases", href: routes.useCases },
+  { label: "Examples", href: routes.examples },
   { label: "Pricing", href: routes.pricing },
 ];
 
@@ -23,7 +24,9 @@ const moreLinks = [
   { label: "Contact", href: routes.contact },
 ];
 
-export function MarketingNavbar() {
+/** `waitlist`: new sign-ups are reviewed (Admin → Settings), so the main button goes to the waitlist. */
+export function MarketingNavbar({ waitlist = false }: { waitlist?: boolean }) {
+  const cta = waitlist ? { href: `${routes.home}#waitlist`, label: "Join the waitlist" } : { href: routes.signUp, label: "Get started" };
   const [open, setOpen] = useState(false);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const pathname = usePathname();
@@ -41,7 +44,7 @@ export function MarketingNavbar() {
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [open]);
 
-  const current = (href: string) => (pathname === href ? "page" : undefined);
+  const current = (href: string) => (pathname === href || (href !== routes.home && pathname.startsWith(`${href}/`)) ? "page" : undefined);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-border bg-background/80 backdrop-blur-md">
@@ -65,7 +68,7 @@ export function MarketingNavbar() {
           <ButtonLink href={routes.signIn} variant="ghost">
             Sign in
           </ButtonLink>
-          <ButtonLink href={routes.signUp}>Get started</ButtonLink>
+          <ButtonLink href={cta.href}>{cta.label}</ButtonLink>
         </div>
 
         <button
@@ -103,8 +106,8 @@ export function MarketingNavbar() {
             <ButtonLink href={routes.signIn} variant="secondary" fullWidth size="lg" onClick={() => setOpen(false)}>
               Sign in
             </ButtonLink>
-            <ButtonLink href={routes.signUp} fullWidth size="lg" onClick={() => setOpen(false)}>
-              Get started
+            <ButtonLink href={cta.href} fullWidth size="lg" onClick={() => setOpen(false)}>
+              {cta.label}
             </ButtonLink>
           </div>
         </div>

@@ -11,6 +11,11 @@ import { unzipSync } from "fflate";
  * - GET  /v13/deployments/:id   readyState QUEUED | INITIALIZING | BUILDING | READY | ERROR | CANCELED | BLOCKED
  * - GET  /v3/deployments/:id/events  build logs
  * - GET  /v2/user, /v2/teams, /v9|v10|v11 projects, /v10 env, /v10 domains, /v6 domain config
+ * - GET  /v7/deployments?projectId=   a project's deployments, newest first
+ * - GET  /v9/projects/:id/domains      a project's domains (verified, redirect)
+ * - POST /v10/projects/:id/promote/:deploymentId   make a production deployment live without a rebuild
+ * - POST /v1/projects/:id/rollback/:deploymentId   Instant Rollback to an earlier production deployment
+ *   (after one, Vercel stops making new production deployments live by itself until one is promoted)
  * Every call adds ?teamId= when the connection is set to a team.
  * No "server-only" import: the unit tests drive this file with a fake Vercel.
  */
@@ -42,6 +47,34 @@ export type VercelDeployment = {
   errorCode?: string;
   inspectorUrl?: string | null;
   target?: string | null;
+  projectId?: string;
+  createdAt?: number;
+  /** When READY: STAGED (built, not serving production), ROLLING or PROMOTED. */
+  readySubstate?: string;
+};
+/** One row of a project's deployment history. */
+export type DeploymentSummary = {
+  id: string;
+  url: string;
+  createdAt: number;
+  readyState: string;
+  readySubstate: string | null;
+  target: string | null;
+  creator: string | null;
+  inspectorUrl: string | null;
+  errorMessage: string | null;
+  isRollbackCandidate: boolean;
+  /** Set by Baba's deploys: the Baba website it came from. */
+  babaSiteId: string | null;
+};
+export type ProjectDomain = { name: string; apexName: string; verified: boolean; redirect: string | null; gitBranch: string | null; verification: { type: string; domain: string; value: string; reason: string }[] };
+/** The project, with its last promote or rollback (Vercel only sends that with rollbackInfo=true). */
+export type ProjectInfo = {
+  id: string;
+  name: string;
+  framework?: string | null;
+  targets?: Record<string, { id?: string; url?: string; alias?: string[]; readyState?: string; createdAt?: number } | null>;
+  lastAliasRequest?: { type?: string; fromDeploymentId?: string | null; toDeploymentId?: string; jobStatus?: string; requestedAt?: number } | null;
 };
 export type DeployFile = { path: string; bytes: Uint8Array };
 export type FrameworkChoice = "static" | "nextjs" | "auto";
@@ -130,14 +163,79 @@ export function createVercelApi(token: string, teamId: string | null, options: O
       }));
     },
 
-    /** The project, or null if there's none with that name. */
-    async project(name: string) {
+    /** The project, or null if there's none with that name. `rollbackInfo`: also its last promote or rollback. */
+    async project(name: string, { rollbackInfo = false }: { rollbackInfo?: boolean } = {}) {
       try {
-        return await call<{ id: string; name: string; framework?: string | null; targets?: Record<string, { alias?: string[] } | null> }>("GET", `/v9/projects/${encodeURIComponent(name)}`);
+        return await call<ProjectInfo>("GET", `/v9/projects/${encodeURIComponent(name)}`, rollbackInfo ? { query: { rollbackInfo: "true" } } : {});
       } catch (error) {
         if (error instanceof VercelError && error.status === 404) return null;
         throw error;
       }
+    },
+
+    /** A project's deployments, newest first. */
+    async deployments(projectId: string, { limit = 20, target }: { limit?: number; target?: "production" | "preview" } = {}): Promise<DeploymentSummary[]> {
+      type Raw = {
+        uid?: string;
+        id?: string;
+        url?: string;
+        created?: number;
+        createdAt?: number;
+        readyState?: string;
+        state?: string;
+        readySubstate?: string;
+        target?: string | null;
+        creator?: { username?: string; email?: string } | null;
+        inspectorUrl?: string | null;
+        errorMessage?: string | null;
+        isRollbackCandidate?: boolean | null;
+        meta?: Record<string, string> | null;
+      };
+      const data = await call<{ deployments?: Raw[] }>("GET", "/v7/deployments", { query: { projectId, limit, target } });
+      return (data.deployments ?? []).map((d) => ({
+        id: d.uid ?? d.id ?? "",
+        url: d.url ? `https://${d.url}` : "",
+        createdAt: d.createdAt ?? d.created ?? 0,
+        readyState: d.readyState ?? d.state ?? "QUEUED",
+        readySubstate: d.readySubstate ?? null,
+        target: d.target ?? null,
+        creator: d.creator?.username ?? d.creator?.email ?? null,
+        inspectorUrl: d.inspectorUrl ?? null,
+        errorMessage: d.errorMessage ?? null,
+        isRollbackCandidate: d.isRollbackCandidate === true,
+        babaSiteId: d.meta?.babaSiteId ?? null,
+      }));
+    },
+
+    /** The domains on a project. */
+    async projectDomains(project: string): Promise<ProjectDomain[]> {
+      const data = await call<{ domains?: (Partial<ProjectDomain> & { name: string })[] }>("GET", `/v9/projects/${encodeURIComponent(project)}/domains`, { query: { limit: 50 } });
+      return (data.domains ?? []).map((d) => ({
+        name: d.name,
+        apexName: d.apexName ?? d.name,
+        verified: d.verified !== false,
+        redirect: d.redirect ?? null,
+        gitBranch: d.gitBranch ?? null,
+        verification: d.verification ?? [],
+      }));
+    },
+
+    /** Makes a production deployment serve the project's production domains, without a rebuild. */
+    promote(projectId: string, deploymentId: string) {
+      return call<unknown>("POST", `/v10/projects/${encodeURIComponent(projectId)}/promote/${encodeURIComponent(deploymentId)}`);
+    },
+
+    /** Instant Rollback: an earlier production deployment serves the production domains again. */
+    rollback(projectId: string, deploymentId: string, description?: string) {
+      return call<unknown>("POST", `/v1/projects/${encodeURIComponent(projectId)}/rollback/${encodeURIComponent(deploymentId)}`, { query: { description } });
+    },
+
+    /** Builds an existing deployment again, for production (same files, current settings). */
+    rebuild(project: string, deploymentId: string, meta?: Record<string, string>) {
+      return call<VercelDeployment>("POST", "/v13/deployments", {
+        body: { name: project, project, deploymentId, target: "production", ...(meta ? { meta } : {}) },
+        query: { forceNew: 1 },
+      });
     },
 
     /** framework: a Vercel preset ("nextjs"), null for plain files, undefined to let Vercel detect it on the first build. */
@@ -223,7 +321,13 @@ export function createVercelApi(token: string, teamId: string | null, options: O
       let last = await api.deployment(id);
       for (;;) {
         const state = last.readyState;
-        const done = state === "ERROR" || state === "CANCELED" || state === "BLOCKED" || (state === "READY" && (last.target !== "production" || Boolean(last.aliasAssigned) || Boolean(last.aliasError)));
+        // A production deployment that's built but STAGED won't get its addresses by itself (the
+        // project was rolled back): done, and the caller promotes it
+        const done =
+          state === "ERROR" ||
+          state === "CANCELED" ||
+          state === "BLOCKED" ||
+          (state === "READY" && (last.target !== "production" || Boolean(last.aliasAssigned) || Boolean(last.aliasError) || last.readySubstate === "STAGED"));
         if (done || Date.now() >= until) return { deployment: last, finished: done };
         // Progress for the chat's deploy card: never lets a failed update stop the wait
         if (onPoll) await Promise.resolve(onPoll(last)).catch(() => {});
@@ -512,6 +616,8 @@ export async function runDeployment(
     onProgress?: (progress: DeployProgress) => void;
     /** When the deploy started (the card's timer), if before this call. */
     startedAt?: number;
+    /** A deployment already created (e.g. by api.rebuild, or started earlier): only waits for it. */
+    created?: VercelDeployment;
   },
 ): Promise<DeploymentRun> {
   let progress: DeployProgress = {
@@ -533,10 +639,10 @@ export async function runDeployment(
     }
   };
   report({});
-  const created = await api.deploy(input);
+  const created = input.created ?? (await api.deploy(input));
   report({ phase: deployPhase(created), url: `https://${created.url}`, inspectorUrl: created.inspectorUrl ?? undefined });
   let polls = 0;
-  const { deployment, finished } = await api.waitFor(created.id, {
+  const waited = await api.waitFor(created.id, {
     timeoutMs: input.timeoutMs ?? 12 * 60_000,
     pollMs: input.pollMs,
     onPoll: async (d) => {
@@ -547,6 +653,13 @@ export async function runDeployment(
       report({ phase, inspectorUrl: d.inspectorUrl ?? progress.inspectorUrl, ...(lines?.length ? { lines } : {}) });
     },
   });
+  let { deployment } = waited;
+  const { finished } = waited;
+  // Built but not serving production (the project was rolled back): make it live, as asked
+  if (finished && input.production && deployment.readyState === "READY" && deployment.readySubstate === "STAGED") {
+    report({ phase: "finishing" });
+    deployment = await promoteAndWait(api, deployment.projectId ?? input.project, created.id, input.pollMs);
+  }
   const current = { ...created, ...deployment };
   const url = publicUrl(current);
   const base = { url, deploymentId: created.id };
@@ -590,6 +703,21 @@ export async function runDeployment(
       .filter(Boolean)
       .join("\n"),
   };
+}
+
+/**
+ * Promotes a production deployment and waits (up to a minute) until it serves the project's
+ * domains. Returns the deployment as Vercel last reported it.
+ */
+export async function promoteAndWait(api: VercelApi, projectId: string, deploymentId: string, pollMs = 3000) {
+  await api.promote(projectId, deploymentId);
+  const until = Date.now() + 60_000;
+  let last = await api.deployment(deploymentId);
+  while (!(last.aliasAssigned || last.aliasError || last.readySubstate === "PROMOTED") && Date.now() < until) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    last = await api.deployment(deploymentId);
+  }
+  return last;
 }
 
 const DOMAIN = /^(?=.{4,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;

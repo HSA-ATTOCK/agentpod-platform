@@ -324,3 +324,57 @@ export function errorReportEmail(input: {
     text: `${input.heading}\n\n${input.summary}\n\n${input.rows.map((r) => `${r.label}: ${r.value}`).join("\n")}${input.stack ? `\n\nStack trace:\n${input.stack}` : ""}`,
   };
 }
+
+/** To platform administrators: someone joined the waitlist on the home page. */
+export function waitlistAdminEmail(input: { to: string; name: string; email: string; company: string; useCase: string; source: string; url: string }): Email {
+  const who = input.name ? `${input.name} (${input.email})` : input.email;
+  return {
+    to: input.to,
+    subject: `New on the Baba waitlist: ${input.email}`.slice(0, 150),
+    html: layout({
+      heading: "Someone joined the waitlist",
+      paragraphs: [
+        `<strong>${escape(who)}</strong>${input.company ? ` from ${escape(input.company)}` : ""} joined the waitlist${input.source ? ` (came from ${escape(input.source)})` : ""}.`,
+        ...(input.useCase ? [`What they'd like Baba to do: “${escape(input.useCase)}”`] : []),
+        "Invite them from Registrations when you're ready: they get a sign-up link and don't need approving again.",
+      ],
+      button: { label: "Open the waitlist", url: input.url },
+    }),
+    text: `${who}${input.company ? ` from ${input.company}` : ""} joined the waitlist.${input.useCase ? `\n\nWhat they'd like Baba to do: "${input.useCase}"` : ""}\n\nOpen the waitlist: ${input.url}`,
+  };
+}
+
+/** To the person: they're on the waitlist. */
+export function waitlistJoinedEmail(input: { to: string; name: string; url: string }): Email {
+  return {
+    to: input.to,
+    subject: "You're on the Baba waitlist",
+    html: layout({
+      heading: "You're on the list",
+      paragraphs: [
+        `${input.name ? `Hi ${escape(input.name)}, thanks` : "Thanks"} for joining the Baba waitlist. We're letting people in a few at a time so everyone gets proper help getting started.`,
+        "We'll email you a sign-up link as soon as there's a place for you. Meanwhile, you can look at the example projects to see what Baba does.",
+        "If this wasn't you, ignore this email: nothing else happens.",
+      ],
+      button: { label: "See example projects", url: input.url },
+    }),
+    text: `Thanks for joining the Baba waitlist. We'll email you a sign-up link as soon as there's a place for you.\n\nSee example projects: ${input.url}\n\nIf this wasn't you, ignore this email.`,
+  };
+}
+
+/** To the person: a place is ready, with their sign-up link. */
+export function waitlistInviteEmail(input: { to: string; name: string; url: string }): Email {
+  return {
+    to: input.to,
+    subject: "Your place on Baba is ready",
+    html: layout({
+      heading: "Your place on Baba is ready",
+      paragraphs: [
+        `${input.name ? `Hi ${escape(input.name)}, you're` : "You're"} in. Create your account with this email address (${escape(input.to)}) and you can start straight away: no further approval needed.`,
+        "Tip: start with one of the example projects, or just describe a task in plain English.",
+      ],
+      button: { label: "Create my account", url: input.url },
+    }),
+    text: `You're in. Create your account with this email address (${input.to}) and you can start straight away.\n\nCreate my account: ${input.url}`,
+  };
+}

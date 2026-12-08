@@ -1,11 +1,16 @@
 import { ArrowRight, Check, CirclePlay } from "lucide-react";
+import Link from "next/link";
 import { ButtonLink, buttonClasses } from "@/components/ui/button";
 import { routes } from "@/config/routes";
 import { ProductPreview } from "./product-preview";
 
 const highlights = ["Human approval for sensitive actions", "A private workspace per business"];
 
-export function Hero() {
+/**
+ * The top of the home page. While new sign-ups are reviewed (Admin → Settings), the main button
+ * goes to the waitlist; once a demo video is set, the second one plays it.
+ */
+export function Hero({ waitlist = false, hasDemo = false }: { waitlist?: boolean; hasDemo?: boolean } = {}) {
   return (
     <section className="relative overflow-hidden pb-20 pt-16 md:pb-28 md:pt-24">
       <div
@@ -32,15 +37,30 @@ export function Hero() {
             </p>
 
             <div className="flex flex-col items-center justify-center gap-4 pt-2 sm:flex-row lg:justify-start">
-              <ButtonLink href={routes.signUp} size="lg" className="w-full shadow-lg shadow-accent/10 sm:w-auto">
-                Start free
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </ButtonLink>
-              <a href="#how-it-works" className={buttonClasses({ variant: "secondary", size: "lg", className: "w-full sm:w-auto" })}>
+              {waitlist ? (
+                <a href="#waitlist" className={buttonClasses({ size: "lg", className: "w-full shadow-lg shadow-accent/10 sm:w-auto" })}>
+                  Join the waitlist
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </a>
+              ) : (
+                <ButtonLink href={routes.signUp} size="lg" className="w-full shadow-lg shadow-accent/10 sm:w-auto">
+                  Start free
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </ButtonLink>
+              )}
+              <a href={hasDemo ? "#demo" : "#how-it-works"} className={buttonClasses({ variant: "secondary", size: "lg", className: "w-full sm:w-auto" })}>
                 <CirclePlay aria-hidden="true" className="size-4 text-muted" />
-                See how it works
+                {hasDemo ? "Watch the demo" : "See how it works"}
               </a>
             </div>
+
+            <p className="text-sm text-muted">
+              Not sure yet?{" "}
+              <Link href={routes.examples} className="font-medium text-accent hover:underline">
+                Open an example project
+              </Link>{" "}
+              and see what Baba made, without signing up.
+            </p>
 
             <ul className="flex flex-col items-center justify-center gap-2 pt-4 text-xs text-subtle sm:flex-row sm:gap-6 lg:justify-start">
               {highlights.map((item) => (

@@ -1,4 +1,5 @@
 import "server-only";
+import { revalidateTag } from "next/cache";
 import { notFound } from "next/navigation";
 import { routes } from "@/config/routes";
 import { babaConfig, getClaude } from "@/lib/baba/server";
@@ -267,6 +268,8 @@ export async function savePlan(ctx: AdminContext, input: PlanInput) {
     : await ctx.db.from("subscription_plans").insert(row).select("id").single();
   if (error) throw new AdminError(error.code === "23505" ? "A plan with that key already exists." : error.message);
   await audit({ ...actor(ctx), action: input.id ? "plan.updated" : "plan.created", targetType: "plan", targetId: data.id, details: row });
+  // The public pricing (home page, /pricing) shows the new details
+  revalidateTag("public-plans", "max");
 }
 
 // ---------------------------------------------------------------------------
@@ -297,6 +300,7 @@ export async function saveSettings(ctx: AdminContext, input: SettingsInput) {
   };
   const { error } = await ctx.db.from("platform_settings").update(patch).eq("id", 1);
   if (error) throw new AdminError(error.message);
+  revalidateTag("landing", "max");
   await audit({ ...actor(ctx), action: "settings.updated", targetType: "platform", details: patch });
 }
 

@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { routes } from "@/config/routes";
+import { EXAMPLES } from "@/lib/examples/examples";
 import { serverOrigin } from "@/lib/origin";
 
 /** Public pages for search engines, on the address the site is served from. */
@@ -13,6 +14,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     routes.connections,
     routes.useCases,
     routes.pricing,
+    routes.examples,
+    ...EXAMPLES.map((e) => `${routes.examples}/${e.slug}`),
     routes.about,
     routes.contact,
     routes.terms,

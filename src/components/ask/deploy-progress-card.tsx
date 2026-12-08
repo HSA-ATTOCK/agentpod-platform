@@ -1,9 +1,11 @@
 "use client";
 
 import { CircleCheck, CircleX, Clock, ExternalLink, Rocket } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Badge, type BadgeTone } from "@/components/ui/badge";
 import { Spinner } from "@/components/ui/spinner";
+import { routes } from "@/config/routes";
 import { cn } from "@/lib/utils";
 import type { ChatItem, DeployProgress } from "@/types/chat";
 
@@ -157,6 +159,14 @@ export function DeployProgressCard({ item }: { item: DeployProgressItem }) {
           </p>
         )}
 
+        {finished && (
+          <Link
+            href={`${routes.sites}/vercel/${encodeURIComponent(p.project)}`}
+            className="inline-flex w-fit items-center gap-1 text-xs font-medium text-accent underline-offset-2 hover:underline"
+          >
+            Domains, history and roll back in Websites
+          </Link>
+        )}
         {p.inspectorUrl && (
           <a href={p.inspectorUrl} target="_blank" rel="noopener noreferrer" className="inline-flex w-fit items-center gap-1 text-xs font-medium text-muted underline-offset-2 hover:text-foreground hover:underline">
             Build details on Vercel <ExternalLink aria-hidden="true" className="size-3" />

@@ -1,0 +1,122 @@
+import { ArrowLeft, ExternalLink, MessageSquare } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { Suspense } from "react";
+import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
+import { VercelPanel } from "@/components/sites/vercel-panel";
+import { WebsiteFiles } from "@/components/sites/website-files";
+import { ButtonLink } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { PageHeader } from "@/components/ui/page-header";
+import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { routes } from "@/config/routes";
+import { canManage, requireAppContext } from "@/lib/data/context";
+import { isProductionConfigured } from "@/lib/sites/production";
+import { previewUrl } from "@/lib/sites/sites";
+import { websitePageData } from "@/lib/sites/website-page";
+
+export const metadata: Metadata = { title: "Website" };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function PageContent({ params }: PageProps<"/sites/[id]">) {
+  const [ctx, { id }] = await Promise.all([requireAppContext(), params]);
+  if (!UUID.test(id)) notFound();
+  const { data: s } = await ctx.supabase
+    .from("sites")
+    .select(
+      "id, name, slug, status, current_version, expires_at, conversation_id, production_url, production_version, published_at, custom_domain, domain_status, domain_records, updated_at, site_versions (version, note, created_at, file_count)",
+    )
+    .eq("id", id)
+    .eq("workspace_id", ctx.workspace.id)
+    .maybeSingle();
+  if (!s) notFound();
+  const [{ data: submissions }, page] = await Promise.all([
+    ctx.supabase.from("site_form_submissions").select("id, form_name, data, created_at").eq("site_id", s.id).eq("workspace_id", ctx.workspace.id).order("created_at", { ascending: false }).limit(500),
+    websitePageData(ctx, (items) => items.find((i) => i.kind === "site" && i.id === s.id), s),
+  ]);
+  const now = new Date().toISOString();
+  const site: SiteRow = {
+    id: s.id,
+    name: s.name,
+    url: previewUrl(s.slug),
+    status: s.status,
+    currentVersion: s.current_version,
+    expiresAt: s.expires_at,
+    expired: s.expires_at < now,
+    conversationId: s.conversation_id,
+    productionUrl: s.production_url,
+    productionVersion: s.production_version,
+    customDomain: s.custom_domain,
+    domainStatus: s.domain_status,
+    domainRecords: (s.domain_records as { type: string; name: string; value: string; purpose: string }[] | null) ?? [],
+    submissions: (submissions ?? []).map((f) => ({ id: f.id, form: f.form_name, data: f.data as Record<string, string>, createdAt: f.created_at })),
+    versions: (s.site_versions ?? [])
+      .map((v) => ({ version: v.version, note: v.note, createdAt: v.created_at, fileCount: v.file_count }))
+      .sort((a, b) => b.version - a.version),
+  };
+  const manage = canManage(ctx.workspace.role);
+  const live = page?.vercel.find((v) => v.data.status === "ok" && v.data.liveUrls.length)?.data;
+  const liveUrl = (live?.status === "ok" ? live.liveUrls[0] : null) ?? s.production_url;
+
+  return (
+    <>
+      <PageHeader
+        title={s.name}
+        description={page?.item.vercelProjects.length ? `Website on Baba and on Vercel (${page.item.vercelProjects.join(", ")})` : "Website on Baba"}
+        actions={
+          <>
+            {liveUrl && (
+              <ButtonLink href={liveUrl} target="_blank" rel="noopener noreferrer" size="sm">
+                <ExternalLink aria-hidden="true" className="size-3.5" /> Open live site
+              </ButtonLink>
+            )}
+            {s.conversation_id && (
+              <ButtonLink href={`${routes.ask}?c=${s.conversation_id}`} size="sm" variant="secondary">
+                <MessageSquare aria-hidden="true" className="size-3.5" /> Open the chat
+              </ButtonLink>
+            )}
+          </>
+        }
+      />
+      <div className="grid gap-4 xl:grid-cols-2">
+        <div className="space-y-4">
+          {page?.vercel.map((v) => (
+            <VercelPanel key={v.project} project={v.project} initial={v.data} canManage={manage} names={page.names} />
+          ))}
+          {!page?.vercel.length && (
+            <Card className="p-4 text-sm text-muted">
+              Not on Vercel yet. To put it live on your own Vercel account, ask Baba in{" "}
+              {s.conversation_id ? (
+                <Link href={`${routes.ask}?c=${s.conversation_id}`} className="text-accent hover:underline">
+                  the chat
+                </Link>
+              ) : (
+                "a chat"
+              )}
+              : &quot;Put this website on Vercel&quot;.
+            </Card>
+          )}
+          <Suspense fallback={<Card className="p-4 text-sm text-muted">Loading files…</Card>}>
+            <WebsiteFiles ctx={ctx} conversationIds={page?.conversationIds ?? (s.conversation_id ? [s.conversation_id] : [])} />
+          </Suspense>
+        </div>
+        <SiteManager site={site} canManage={manage} productionAvailable={isProductionConfigured()} />
+      </div>
+    </>
+  );
+}
+
+export default function Page(props: PageProps<"/sites/[id]">) {
+  return (
+    <div className="space-y-6">
+      <Link href={routes.sites} className="inline-flex items-center gap-1 text-sm text-muted hover:text-foreground">
+        <ArrowLeft aria-hidden="true" className="size-4" /> Websites
+      </Link>
+      <Suspense fallback={<PageSkeleton />}>
+        <PageContent {...props} />
+      </Suspense>
+    </div>
+  );
+}

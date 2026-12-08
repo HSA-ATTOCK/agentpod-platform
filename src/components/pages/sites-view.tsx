@@ -1,14 +1,13 @@
 "use client";
 
 import { downloadCsvFile, toCsv } from "@/lib/csv";
-import { Check, ExternalLink, Globe, RotateCcw, Undo2 } from "lucide-react";
+import { Check, ExternalLink, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
-import { Button, ButtonLink } from "@/components/ui/button";
+import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { EmptyState } from "@/components/ui/empty-state";
 import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
@@ -132,7 +131,11 @@ function SiteMessages({
   );
 }
 
-export function SitesView({ sites, canManage, productionAvailable }: { sites: SiteRow[]; canManage: boolean; productionAvailable: boolean }) {
+/**
+ * One Baba website on its page: the preview link, publishing on Baba's own hosting, its domain there,
+ * its form messages and every version (restore any of them). Vercel is shown separately (VercelPanel).
+ */
+export function SiteManager({ site: s, canManage, productionAvailable }: { site: SiteRow; canManage: boolean; productionAvailable: boolean }) {
   const router = useRouter();
   const { toast, showToast } = useToast();
   const [busy, setBusy] = useState<string | null>(null);
@@ -147,7 +150,8 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
       if (!res.ok) throw new Error(data.error ?? "That didn't work.");
       if (data.message) window.alert(data.message);
       showToast(done);
-      router.refresh();
+      if (body.action === "delete") router.push(routes.sites);
+      else router.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work.");
     } finally {
@@ -155,29 +159,16 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
     }
   }
 
-  if (sites.length === 0) {
-    return (
-      <EmptyState
-        icon={Globe}
-        title="No websites yet"
-        description="Ask Baba to build one, e.g. “Build a website for my dental clinic with services, team and contact pages.” You'll get a preview link."
-        action={<ButtonLink href={routes.ask}>Ask Baba</ButtonLink>}
-      />
-    );
-  }
-
+  const expired = s.expired;
   return (
     <div className="space-y-4">
       {toast}
       {error && <Alert variant="error">{error}</Alert>}
-      {sites.map((s) => {
-        const expired = s.expired;
-        return (
-          <Card key={s.id} className="space-y-4 p-4">
+          <Card className="space-y-4 p-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="text-base font-semibold text-foreground">{s.name}</h2>
+                  <h2 className="text-base font-semibold text-foreground">Preview on Baba</h2>
                   {s.status === "disabled" ? <Badge tone="neutral">Switched off</Badge> : expired ? <Badge tone="warning">Expired</Badge> : <Badge tone="success">Preview live</Badge>}
                   <Badge>Version {s.currentVersion ?? "—"}</Badge>
                 </div>
@@ -225,9 +216,10 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
               </div>
               <div className="flex flex-wrap gap-2">
                 {s.status !== "disabled" && !expired && (
-                  <ButtonLink href={s.url} target="_blank" rel="noopener noreferrer" size="sm">
+                  // A plain link: the preview is a website, not a page of the app (so nothing to prefetch)
+                  <a href={s.url} target="_blank" rel="noopener noreferrer" className={buttonClasses({ size: "sm" })}>
                     <ExternalLink aria-hidden="true" className="size-3.5" /> Open preview
-                  </ButtonLink>
+                  </a>
                 )}
                 {s.conversationId && (
                   <ButtonLink href={`${routes.ask}?c=${s.conversationId}`} size="sm" variant="secondary">
@@ -304,8 +296,6 @@ export function SitesView({ sites, canManage, productionAvailable }: { sites: Si
               </ul>
             </details>
           </Card>
-        );
-      })}
     </div>
   );
 }

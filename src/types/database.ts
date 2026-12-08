@@ -514,6 +514,114 @@ export type Database = {
         }
         Relationships: []
       }
+      vercel_deploys: {
+        Row: {
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          deployment_id: string
+          error: string | null
+          finished_at: string | null
+          id: string
+          production: boolean
+          project: string
+          site_id: string | null
+          site_version: number | null
+          source: "site" | "zip" | "rebuild" | "rollback"
+          status: "building" | "ready" | "failed" | "canceled" | "timeout"
+          url: string
+          workspace_id: string
+          zip_name: string | null
+        }
+        Insert: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deployment_id: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          production?: boolean
+          project: string
+          site_id?: string | null
+          site_version?: number | null
+          source: "site" | "zip" | "rebuild" | "rollback"
+          status?: "building" | "ready" | "failed" | "canceled" | "timeout"
+          url?: string
+          workspace_id: string
+          zip_name?: string | null
+        }
+        Update: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          deployment_id?: string
+          error?: string | null
+          finished_at?: string | null
+          id?: string
+          production?: boolean
+          project?: string
+          site_id?: string | null
+          site_version?: number | null
+          source?: "site" | "zip" | "rebuild" | "rollback"
+          status?: "building" | "ready" | "failed" | "canceled" | "timeout"
+          url?: string
+          workspace_id?: string
+          zip_name?: string | null
+        }
+        Relationships: []
+      }
+      waitlist_entries: {
+        Row: {
+          company: string
+          created_at: string
+          email: string
+          id: string
+          invited_at: string | null
+          joined_at: string | null
+          name: string
+          plan_key: string | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source: string
+          status: "waiting" | "invited" | "declined" | "joined"
+          use_case: string
+          user_id: string | null
+        }
+        Insert: {
+          company?: string
+          created_at?: string
+          email: string
+          id?: string
+          invited_at?: string | null
+          joined_at?: string | null
+          name?: string
+          plan_key?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source?: string
+          status?: "waiting" | "invited" | "declined" | "joined"
+          use_case?: string
+          user_id?: string | null
+        }
+        Update: {
+          company?: string
+          created_at?: string
+          email?: string
+          id?: string
+          invited_at?: string | null
+          joined_at?: string | null
+          name?: string
+          plan_key?: string | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source?: string
+          status?: "waiting" | "invited" | "declined" | "joined"
+          use_case?: string
+          user_id?: string | null
+        }
+        Relationships: []
+      }
       user_chat_settings: {
         Row: {
           effort: string | null
@@ -1053,6 +1161,7 @@ export type Database = {
           announcement: string | null
           default_monthly_limit_usd: number
           default_task_cap_usd: number
+          demo_video_url: string | null
           id: number
           maintenance_message: string
           maintenance_mode: boolean
@@ -1065,6 +1174,7 @@ export type Database = {
           announcement?: string | null
           default_monthly_limit_usd?: number
           default_task_cap_usd?: number
+          demo_video_url?: string | null
           id?: number
           maintenance_message?: string
           maintenance_mode?: boolean
@@ -1077,6 +1187,7 @@ export type Database = {
           announcement?: string | null
           default_monthly_limit_usd?: number
           default_task_cap_usd?: number
+          demo_video_url?: string | null
           id?: number
           maintenance_message?: string
           maintenance_mode?: boolean

@@ -14,6 +14,8 @@ import {
   setWorkspaceLimits,
 } from "@/lib/platform/admin";
 import { decideWorkspaceRequest } from "@/lib/platform/workspace-requests";
+import { decideWaitlist } from "@/lib/platform/waitlist";
+import { saveLandingSettings } from "@/lib/marketing/public-data";
 import { parseExternalModels } from "@/lib/ai/gateway";
 import type { AccountStatus } from "@/lib/platform/account";
 
@@ -114,6 +116,17 @@ export async function POST(request: Request) {
         const approve = body.decision === "approve";
         if (!approve && body.decision !== "decline") throw new AdminError("Choose approve or decline.");
         await decideWorkspaceRequest(ctx, id(body, "requestId"), approve, text(body, "reason", 500) || null);
+        break;
+      }
+      case "waitlist.decide": {
+        const decision = body.decision === "invite" ? "invite" : body.decision === "decline" ? "decline" : null;
+        if (!decision) throw new AdminError("Choose invite or decline.");
+        const result = await decideWaitlist(ctx, id(body, "entryId"), decision);
+        return Response.json({ ok: true, ...result });
+      }
+      case "landing.save": {
+        const raw = text(body, "demoVideoUrl", 500);
+        await saveLandingSettings(ctx, { demoVideoUrl: raw || null });
         break;
       }
       case "plan.save": {

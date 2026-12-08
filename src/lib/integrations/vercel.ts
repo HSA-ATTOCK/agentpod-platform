@@ -322,6 +322,208 @@ async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
   return { files: withStaticConfig(files), site, version: ver.version as number };
 }
 
+/** What a deploy is made from: a Baba website's current version, or an app's source zip from a chat. */
+export type DeploySource =
+  | { kind: "site"; siteId: string }
+  /** The newest file with this name in these sessions (searched in the order given). */
+  | { kind: "zip"; zipName: string; sessionIds: string[] };
+
+type Prepared = {
+  files: DeployFile[];
+  framework: FrameworkChoice;
+  notes: string[];
+  site: { id: string; name: string } | null;
+  siteVersion: number | null;
+  zipName: string | null;
+  /** The site's addresses on Vercel, saved with the deployment so its forms send visitors back there. */
+  siteAddresses: string[];
+};
+
+/** Gets the files for a deploy. Throws DeployInputError with a message for Baba (or the page) when it can't. */
+export class DeployInputError extends Error {}
+
+export async function prepareDeploy(api: VercelApi, ctx: AppContext, project: string, source: DeploySource): Promise<Prepared> {
+  const notes: string[] = [];
+  if (source.kind === "site") {
+    // The address it will have, for the sitemap and share links: the project's own domain if it has one
+    const existing = await api.project(project);
+    const aliases = existing?.targets?.production?.alias ?? [];
+    const domain = aliases.find((a) => !a.endsWith(".vercel.app")) ?? aliases[0] ?? `${project}.vercel.app`;
+    let built: Awaited<ReturnType<typeof siteFiles>>;
+    try {
+      built = await siteFiles(ctx, source.siteId, `https://${domain}`);
+    } catch (error) {
+      throw new DeployInputError(error instanceof Error ? error.message : "That website couldn't be read.");
+    }
+    notes.push(`Website "${built.site.name}" version ${built.version}; its forms still send messages to Baba (Websites page).`);
+    return {
+      files: built.files,
+      framework: "static",
+      notes,
+      site: built.site,
+      siteVersion: built.version,
+      zipName: null,
+      siteAddresses: [`https://${domain}`, ...aliases.map((a) => `https://${a}`)],
+    };
+  }
+
+  const zipName = source.zipName.split("/").pop() ?? "";
+  if (!zipName.toLowerCase().endsWith(".zip")) throw new DeployInputError("zip_file_name must be a .zip in /mnt/session/outputs/ (e.g. acme-app-source.zip).");
+  let file: Awaited<ReturnType<typeof findSessionFile>>["file"];
+  const zips = new Set<string>();
+  for (const sessionId of source.sessionIds) {
+    const found = await findSessionFile(sessionId, zipName);
+    found.files.filter((f) => f.filename.endsWith(".zip")).forEach((f) => zips.add(f.filename));
+    if (found.file) {
+      file = found.file;
+      break;
+    }
+  }
+  if (!file) throw new DeployInputError(`No file called "${zipName}" in this conversation's outputs. Zips there: ${[...zips].join(", ") || "none"}.`);
+  if (file.expires_at && Date.parse(file.expires_at) <= Date.now()) {
+    throw new DeployInputError(`"${zipName}" has expired (Baba keeps the files it makes for 30 days). Ask Baba to make it again.`);
+  }
+  let zip: Uint8Array;
+  try {
+    const download = await getClaude().beta.files.download(file.id);
+    zip = new Uint8Array(await download.arrayBuffer());
+  } catch (error) {
+    console.error("[vercel] zip download", error instanceof Error ? error.message : error);
+    throw new DeployInputError(`Couldn't download "${zipName}" just now. Try again in a minute; if it keeps failing, ask Baba in the chat to make it again.`);
+  }
+  let read: ReturnType<typeof readSourceZip>;
+  try {
+    read = readSourceZip(zip);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "";
+    if (message.startsWith("No package.json")) {
+      throw new DeployInputError(
+        "That zip has no package.json, so it's a finished static site, not an app's source. Publish it with site_publish_preview first, then call vercel_deploy with the site_id it returns (so its forms keep working).",
+      );
+    }
+    throw error;
+  }
+  if (read.files.some((f) => hasPlaceholders(f.path) && new TextDecoder().decode(f.bytes).includes(FORM_ENDPOINT_TOKEN))) {
+    notes.push(`The app still contains ${FORM_ENDPOINT_TOKEN}: those forms won't work on Vercel. Replace it with the app's own form handling.`);
+  }
+  if (read.skippedSecrets.length) {
+    notes.push(`Left out ${read.skippedSecrets.join(", ")} (secrets never get uploaded). If the app needs those settings, ask for them with vercel_request_env.`);
+  }
+  return { files: read.files, framework: read.framework, notes, site: null, siteVersion: null, zipName, siteAddresses: [] };
+}
+
+export type DeployRecordInput = {
+  project: string;
+  production: boolean;
+  deploymentId: string;
+  url: string;
+  status: "building" | "ready" | "failed" | "canceled" | "timeout";
+  source: "site" | "zip" | "rebuild" | "rollback";
+  site?: { id: string } | null;
+  siteVersion?: number | null;
+  zipName?: string | null;
+  conversationId?: string | null;
+  siteAddresses?: string[];
+  error?: string | null;
+  /** Files uploaded (for the change log). */
+  fileCount?: number;
+};
+
+/**
+ * Remembers a deploy: in Baba's deploy history (the Websites page), in the connection's recent list
+ * (vercel_status, the Integrations page and a website's forms, once it's ready) and in the change log.
+ * Returns the history row's id (null if the history isn't set up yet). Never throws.
+ */
+export async function recordDeploy(ctx: AppContext, conn: VercelConnection, input: DeployRecordInput): Promise<string | null> {
+  const db = getSupabaseAdmin();
+  let rowId: string | null = null;
+  try {
+    const { data, error } = await db
+      .from("vercel_deploys")
+      .insert({
+        workspace_id: ctx.workspace.id,
+        project: input.project,
+        deployment_id: input.deploymentId,
+        url: input.url,
+        production: input.production,
+        status: input.status,
+        source: input.source,
+        site_id: input.site?.id ?? null,
+        site_version: input.siteVersion ?? null,
+        zip_name: input.zipName ?? null,
+        conversation_id: input.conversationId ?? null,
+        created_by: ctx.user.id,
+        finished_at: input.status === "building" ? null : new Date().toISOString(),
+        error: input.error?.slice(0, 2000) ?? null,
+      })
+      .select("id")
+      .single();
+    if (error) {
+      if (!/does not exist|schema cache/i.test(error.message)) console.error("[vercel] history", error.message);
+    } else rowId = data.id;
+  } catch (error) {
+    console.error("[vercel] history", error instanceof Error ? error.message : error);
+  }
+  if (input.status === "ready" || input.status === "building") await rememberDeployment(ctx.workspace.id, conn, input).catch((e) => console.error("[vercel] remember", e instanceof Error ? e.message : e));
+  await audit({
+    actorId: ctx.user.id,
+    actorEmail: ctx.user.email,
+    workspaceId: ctx.workspace.id,
+    action: input.source === "rollback" ? "integration.vercel_rolled_back" : "integration.vercel_deployed",
+    targetType: "vercel_project",
+    targetId: input.project,
+    details: {
+      url: input.url,
+      deploymentId: input.deploymentId,
+      production: input.production,
+      status: input.status,
+      source: input.source,
+      ...(input.fileCount !== undefined ? { files: input.fileCount } : {}),
+      siteId: input.site?.id ?? null,
+      ...(input.zipName ? { zip: input.zipName } : {}),
+    },
+  });
+  return rowId;
+}
+
+/** Updates a history row once the deploy has finished. Never throws. */
+export async function finishDeployRecord(rowId: string | null, status: DeployRecordInput["status"], url: string, error?: string | null) {
+  if (!rowId) return;
+  const { error: dbError } = await getSupabaseAdmin()
+    .from("vercel_deploys")
+    .update({ status, url, finished_at: new Date().toISOString(), error: error?.slice(0, 2000) ?? null })
+    .eq("id", rowId);
+  if (dbError) console.error("[vercel] history update", dbError.message);
+}
+
+/**
+ * The connection's recent list (the latest 20, one per project and target). A website keeps the
+ * addresses it had before on this project (e.g. an own domain added since).
+ */
+async function rememberDeployment(workspaceId: string, conn: VercelConnection, input: DeployRecordInput) {
+  // Read again: another deploy may have finished since the connection was loaded
+  const fresh = (await vercelConnection(workspaceId).catch(() => null)) ?? conn;
+  const config = fresh.config;
+  // A rebuild or rollback of a Baba website's project stays that website's (its forms need its addresses)
+  const previous = (config.deployments ?? []).find((d) => d.project === input.project && d.production === input.production);
+  const babaSiteId = input.site?.id ?? (input.source === "rebuild" || input.source === "rollback" ? previous?.siteId : undefined);
+  const earlier = babaSiteId ? (config.deployments ?? []).filter((d) => d.project === input.project && d.siteId === babaSiteId).flatMap((d) => d.origins ?? []) : [];
+  const origins = babaSiteId ? vercelSiteOrigins([{ siteId: babaSiteId, url: input.url, origins: [...(input.siteAddresses ?? []), ...earlier] }], babaSiteId) : [];
+  const record: DeploymentRecord = {
+    project: input.project,
+    url: input.url,
+    id: input.deploymentId,
+    at: new Date().toISOString(),
+    production: input.production,
+    ...(babaSiteId ? { siteId: babaSiteId, origins } : {}),
+  };
+  const deployments = [record, ...(config.deployments ?? []).filter((d) => d.project !== input.project || d.production !== input.production)].slice(0, 20);
+  await getSupabaseAdmin()
+    .from("integrations")
+    .update({ config: { ...config, deployments } as unknown as Json })
+    .eq("id", fresh.id);
+}
+
 async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scope: Scope): Promise<Result> {
   const { ctx } = scope;
   if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can put websites on Vercel.", isError: true };
@@ -333,82 +535,44 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
   const startedAt = Date.now();
   scope.onProgress?.({ phase: "preparing", project, production, startedAt, updatedAt: startedAt, lines: [] });
   const siteId = str(input, "site_id");
-  const zipName = str(input, "zip_file_name").split("/").pop() ?? "";
-  let files: DeployFile[];
-  let framework: FrameworkChoice;
-  const notes: string[] = [];
-  let site: { id: string; name: string } | null = null;
-  // The site's addresses on Vercel, saved with the deployment so its forms send visitors back there
-  const siteAddresses: string[] = [];
-
-  if (siteId) {
-    // The address it will have, for the sitemap and share links: the project's own domain if it has one
-    const existing = await api.project(project);
-    const domain = existing?.targets?.production?.alias?.find((a) => !a.endsWith(".vercel.app")) ?? existing?.targets?.production?.alias?.[0] ?? `${project}.vercel.app`;
-    siteAddresses.push(`https://${domain}`, ...(existing?.targets?.production?.alias ?? []).map((a) => `https://${a}`));
-    const built = await siteFiles(ctx, siteId, `https://${domain}`);
-    files = built.files;
-    framework = "static";
-    site = built.site;
-    notes.push(`Website "${built.site.name}" version ${built.version}; its forms still send messages to Baba (Websites page).`);
-  } else if (zipName) {
-    if (!zipName.toLowerCase().endsWith(".zip")) return { text: "zip_file_name must be a .zip in /mnt/session/outputs/ (e.g. acme-app-source.zip).", isError: true };
-    const { file, files: all } = await findSessionFile(scope.sessionId, zipName);
-    if (!file) {
-      const names = all.map((f) => f.filename).filter((n) => n.endsWith(".zip"));
-      return { text: `No file called "${zipName}" in this conversation's outputs. Zips there: ${names.join(", ") || "none"}.`, isError: true };
-    }
-    const download = await getClaude().beta.files.download(file.id);
-    const zip = new Uint8Array(await download.arrayBuffer());
-    let read: ReturnType<typeof readSourceZip>;
-    try {
-      read = readSourceZip(zip);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "";
-      if (message.startsWith("No package.json")) {
-        return {
-          text: "That zip has no package.json, so it's a finished static site, not an app's source. Publish it with site_publish_preview first, then call vercel_deploy with the site_id it returns (so its forms keep working).",
-          isError: true,
-        };
-      }
-      throw error;
-    }
-    files = read.files;
-    framework = read.framework;
-    if (read.files.some((f) => hasPlaceholders(f.path) && new TextDecoder().decode(f.bytes).includes(FORM_ENDPOINT_TOKEN))) {
-      notes.push(`The app still contains ${FORM_ENDPOINT_TOKEN}: those forms won't work on Vercel. Replace it with the app's own form handling.`);
-    }
-    if (read.skippedSecrets.length) {
-      notes.push(`Left out ${read.skippedSecrets.join(", ")} (secrets never get uploaded). If the app needs those settings, ask for them with vercel_request_env.`);
-    }
-  } else {
+  const zipName = str(input, "zip_file_name");
+  if (!siteId && !zipName) {
     return { text: "Give site_id (a website Baba published as a preview) or zip_file_name (an app's source zip in /mnt/session/outputs/).", isError: true };
   }
+  let prepared: Prepared;
+  try {
+    prepared = await prepareDeploy(api, ctx, project, siteId ? { kind: "site", siteId } : { kind: "zip", zipName, sessionIds: [scope.sessionId] });
+  } catch (error) {
+    if (error instanceof DeployInputError) return { text: error.message, isError: true };
+    throw error;
+  }
 
-  const run = await runDeployment(api, { project, files, production, framework, meta: { source: "baba", ...(site ? { babaSiteId: site.id } : {}) }, notes, onProgress: scope.onProgress, startedAt });
-  if (!run.ready) return { text: run.text, isError: run.failed };
-  const { url, deploymentId } = run;
-
-  // Remember it (the latest 20) for vercel_status, the Integrations page and the site's forms.
-  // A website keeps the addresses it had before on this project (e.g. an own domain added since).
-  const babaSiteId = site?.id;
-  const earlierAddresses = babaSiteId ? (conn.config.deployments ?? []).filter((d) => d.project === project && d.siteId === babaSiteId).flatMap((d) => d.origins ?? []) : [];
-  const origins = babaSiteId ? vercelSiteOrigins([{ siteId: babaSiteId, url, origins: [...siteAddresses, ...earlierAddresses] }], babaSiteId) : [];
-  const record: DeploymentRecord = { project, url, id: deploymentId, at: new Date().toISOString(), production, ...(babaSiteId ? { siteId: babaSiteId, origins } : {}) };
-  const deployments = [record, ...(conn.config.deployments ?? []).filter((d) => d.project !== project || d.production !== production)].slice(0, 20);
-  await getSupabaseAdmin()
-    .from("integrations")
-    .update({ config: { ...conn.config, deployments } as unknown as Json })
-    .eq("id", conn.id);
-  await audit({
-    actorId: ctx.user.id,
-    actorEmail: ctx.user.email,
-    workspaceId: ctx.workspace.id,
-    action: "integration.vercel_deployed",
-    targetType: "vercel_project",
-    targetId: project,
-    details: { url, deploymentId, production, files: files.length, siteId: site?.id ?? null },
+  const run = await runDeployment(api, {
+    project,
+    files: prepared.files,
+    production,
+    framework: prepared.framework,
+    meta: { source: "baba", ...(prepared.site ? { babaSiteId: prepared.site.id } : {}) },
+    notes: prepared.notes,
+    onProgress: scope.onProgress,
+    startedAt,
   });
+  await recordDeploy(ctx, conn, {
+    project,
+    production,
+    deploymentId: run.deploymentId,
+    url: run.url,
+    status: run.ready ? "ready" : run.failed ? "failed" : "timeout",
+    source: prepared.site ? "site" : "zip",
+    site: prepared.site,
+    siteVersion: prepared.siteVersion,
+    zipName: prepared.zipName,
+    conversationId: scope.conversationId,
+    siteAddresses: prepared.siteAddresses,
+    error: run.ready ? null : run.text,
+    fileCount: prepared.files.length,
+  });
+  if (!run.ready) return { text: run.text, isError: run.failed };
   return { text: run.text, isError: false };
 }
 

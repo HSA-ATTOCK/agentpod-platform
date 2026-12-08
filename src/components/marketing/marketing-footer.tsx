@@ -11,6 +11,7 @@ const linkColumns = [
       { label: "AI Agents", href: routes.aiAgents },
       { label: "Integrations", href: routes.connections },
       { label: "Use cases", href: routes.useCases },
+      { label: "Example projects", href: routes.examples },
       { label: "Pricing", href: routes.pricing },
     ],
   },

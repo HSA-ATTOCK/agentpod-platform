@@ -234,6 +234,22 @@ Notes:
 - **Continue in a fresh chat** calls Claude Haiku 5.5 once through the Messages API (low effort, at most 6,000 output tokens). The summary's cost is saved as a task, so it counts towards the daily and monthly limits. The new chat's first message mounts the old chat's files after looking them up again through the person's access to the old chat.
 - **Trusted actions** are written only by the server (Row Level Security lets members read them). Only `vercel_deploy` (per project) and the three Hostinger DNS change tools (per domain, at most a day) can be trusted. A trusted step still runs as the person who started the chat, and only if they're an owner or admin. Audit log actions: `trust.created`, `trust.used`, `trust.removed`.
 
+### C13. Websites in one place, waitlist and example projects (2026-12-11)
+
+1. Run `supabase/migrations/20261211090000_websites_and_waitlist.sql` in the Supabase SQL editor. Safe to run more than once. It adds:
+   - `vercel_deploys`: every Vercel deploy, redeploy and rollback made through Baba (members can read their workspace's; only the server writes);
+   - `waitlist_entries`: the home page waitlist (no client access at all; only the server reads and writes it);
+   - `platform_settings.demo_video_url`;
+   - a new version of `private.approve_invited`, so an email invited from the waitlist is approved as soon as it's confirmed.
+2. Deploy. Then, in **Admin → Settings**, set the **Home page demo video** if you have one, and check **Admin → Plans**: the public, active plans are what the home and pricing pages show.
+
+Notes:
+- The public pages (home, pricing, examples) are built ahead of time. The plans and settings they show are cached for a minute and refreshed as soon as an admin saves.
+- **Redeploy** answers as soon as Vercel accepts the deploy and follows the build in the background (up to 4 minutes). The page keeps asking Vercel every 5 seconds while something builds, and marks unfinished history entries when it sees how they ended. Redeploy and roll back share the per-workspace limit of 30 Vercel deploys an hour.
+- Roll back uses Vercel's Instant Rollback (`POST /v1/projects/{id}/rollback/{deployment}`) for an older deploy and promote (`POST /v10/projects/{id}/promote/{deployment}`) for a newer one. After a rollback, Vercel builds new production deploys without making them live; a Redeploy from the page then makes its deploy live.
+- The waitlist (`POST /api/waitlist`) allows 5 sign-ups per visitor every 10 minutes and 3 a day per email address (the last quietly, since each sends an email). The hidden `website` field catches bots.
+- The example files are in `public/example-files/` and are served with their own Content-Security-Policy (no scripts; framed only by this site; see `next.config.ts`). `robots.txt` keeps search engines on the example pages rather than the raw files.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

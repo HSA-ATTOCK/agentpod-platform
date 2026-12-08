@@ -1,5 +1,9 @@
 import { CalendarRange, Database, FileText, Globe, Inbox, Mail, Megaphone, MessageSquare, Receipt, Search, ShoppingBag, Users } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
+import { EXAMPLE_ICONS } from "@/components/examples/example-card";
+import { routes } from "@/config/routes";
+import { EXAMPLES } from "@/lib/examples/examples";
 import type { StartState } from "@/lib/data/getting-started";
 import { BabaAvatar } from "./baba-avatar";
 import { GettingStarted } from "./getting-started";
@@ -75,6 +79,29 @@ export function NewChat({ composer, onSend, startState, workspaceId }: NewChatPr
           </ul>
         </section>
         )}
+
+        <section aria-labelledby="examples-title" className="mt-10 w-full">
+          <h2 id="examples-title" className="mb-3 text-center text-xs font-semibold uppercase tracking-wide text-subtle">
+            See finished examples
+          </h2>
+          <ul className="flex flex-wrap justify-center gap-2">
+            {EXAMPLES.map((example) => {
+              const Icon = EXAMPLE_ICONS[example.icon];
+              return (
+                <li key={example.slug}>
+                  <Link
+                    href={`${routes.examples}/${example.slug}`}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-surface px-3.5 py-2 text-sm text-foreground transition-colors hover:border-border-strong hover:bg-surface-raised"
+                  >
+                    <Icon aria-hidden="true" className="size-4 text-accent" />
+                    {example.title}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="mt-2 text-center text-xs text-subtle">Opening an example costs nothing. Each one has a button to try it with your own business.</p>
+        </section>
       </div>
     </div>
   );

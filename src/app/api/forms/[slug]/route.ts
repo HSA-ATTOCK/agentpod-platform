@@ -114,10 +114,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const { data: managers } = await db.from("workspace_members").select("user_id").eq("workspace_id", site.workspace_id).in("role", ["owner", "admin"]);
   const ids = (managers ?? []).map((m) => m.user_id);
   const title = submissionTitle(formName, site.name, reference);
-  await notifyInApp(ids.map((userId) => ({ userId, workspaceId: site.workspace_id, kind: "info" as const, title, body: summary, link: routes.sites })));
+  await notifyInApp(ids.map((userId) => ({ userId, workspaceId: site.workspace_id, kind: "info" as const, title, body: summary, link: `${routes.sites}/${site.id}` })));
   // Email at most 20 messages per site per hour (the rest are still saved and in the bell menu)
   if ((lastHour ?? 0) >= 20) return done(reference);
   const { data: people } = ids.length ? await db.from("profiles").select("email").in("id", ids) : { data: [] };
-  await Promise.all((people ?? []).map((p) => sendEmail(formSubmissionEmail({ to: p.email, title, rows, text: summary, url: `${serverOrigin()}${routes.sites}` }))));
+  await Promise.all((people ?? []).map((p) => sendEmail(formSubmissionEmail({ to: p.email, title, rows, text: summary, url: `${serverOrigin()}${routes.sites}/${site.id}` }))));
   return done(reference);
 }
