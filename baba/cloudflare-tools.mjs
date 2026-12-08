@@ -26,10 +26,11 @@ export const cloudflareTools = [
   tool("cloudflare_status", "The connected Cloudflare account: its workers.dev address, its domains (and whether each is active), its Workers, and the websites Baba put there."),
   tool(
     "cloudflare_deploy",
-    "Put a website Baba published as a preview on the user's Cloudflare account (waits for the user's approval), at https://<site_name>.<account>.workers.dev. Updating the same site_name replaces the site with the newest version; a domain connected to it shows the new version too. Its forms keep sending messages to Baba. Only for finished static websites (site_id from site_publish_preview / site_list).",
+    "Put a website Baba published as a preview on the user's Cloudflare account (waits for the user's approval, unless the user trusted deploys of that site), at https://<site_name>.<account>.workers.dev. Updating the same site_name replaces the site with the newest version (or the version given, to roll back); a domain connected to it shows it too. Its forms keep sending messages to Baba. Only for finished static websites (site_id from site_publish_preview / site_list).",
     {
       site_id: { type: "string", description: "The website's id from site_publish_preview or site_list." },
       site_name: siteName,
+      version: { type: "integer", description: "Only to roll back (or forward) to a saved version of the website, e.g. 3 (site_list shows the versions). Leave it out to put the newest version live." },
       replace_other_site: { type: "boolean", description: "Only when the user said to replace what's already on Cloudflare under that name (a different site, or a Worker Baba didn't make)." },
     },
     ["site_id", "site_name"],
@@ -67,5 +68,9 @@ Cloudflare and let them pick.
     Then give them the two nameservers to set at their registrar, and ask them to compare the copied records
     (cloudflare_dns_records) with what they have now, especially email (MX). If Hostinger is connected and the
     domain is there, compare with hostinger_dns_records yourself. Don't change nameservers for them.
+- Roll back: when the user wants an earlier version back, call cloudflare_deploy with the same site_id, site_name
+  and that version. Going back to the newest: call it again without version.
+- Each website's page (Websites, then the site) also has Redeploy, the deploy history and Roll back buttons for
+  Cloudflare, so the user can do this themselves.
 - Never use replace_other_site unless the user said to replace that exact site.
 `;

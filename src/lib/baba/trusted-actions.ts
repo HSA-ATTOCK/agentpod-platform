@@ -1,4 +1,5 @@
 import "server-only";
+import { workerName } from "@/lib/integrations/cloudflare-api";
 import { cleanDomain, projectName } from "@/lib/integrations/vercel-api";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -10,8 +11,10 @@ import type { Database } from "@/types/database";
  * (supabase/migrations/20261210100000_trusted_actions.sql).
  *
  * Off by default. On an approval card for a step that can be trusted, an owner or admin can choose
- * "Approve, and allow this for an hour / a day / always". Only two kinds, each for ONE named thing:
+ * "Approve, and allow this for an hour / a day / always". Only these kinds, each for ONE named thing:
  * - deploys of one Vercel project (vercel_deploy): an hour, a day, or until removed;
+ * - deploys of one website on Cloudflare (cloudflare_deploy, by its Cloudflare site name): the same
+ *   (needs supabase/migrations/20261219090000_cloudflare_trusted_deploys.sql);
  * - DNS changes for one domain at Hostinger (the three hostinger_* change tools): an hour or a day.
  * A trusted step still runs as the person who started the chat, and only if they're an owner or
  * admin (the tools check that themselves too). Creating, using and removing a trust is in the
@@ -45,8 +48,12 @@ export type TrustRule = {
 const DNS_TOOLS = new Set(["hostinger_point_to_vercel", "hostinger_dns_update", "hostinger_restore_dns"]);
 const DURATION_MS: Record<Exclude<TrustDuration, "always">, number> = { hour: 60 * 60_000, day: 24 * 60 * 60_000 };
 
+const DEPLOY_KINDS = new Set<TrustKind>(["vercel_deploy", "cloudflare_deploy"]);
+
 export function trustLabel(kind: TrustKind, target: string) {
-  return kind === "vercel_deploy" ? `deploys of the Vercel project "${target}"` : `DNS changes for ${target}`;
+  if (kind === "vercel_deploy") return `deploys of the Vercel project "${target}"`;
+  if (kind === "cloudflare_deploy") return `deploys of the Cloudflare site "${target}"`;
+  return `DNS changes for ${target}`;
 }
 
 /** The trust a step falls under, or null for steps that always ask. Pure, for tests. */
@@ -57,6 +64,11 @@ export function trustOffer(toolName: string, input: Record<string, unknown>): Tr
       // The same name the deploy itself uses
       const target = projectName(text("project_name") || text("site_name") || "baba-site");
       return target ? { kind: "vercel_deploy", target, label: trustLabel("vercel_deploy", target), durations: ["hour", "day", "always"] } : null;
+    }
+    if (toolName === "cloudflare_deploy") {
+      // The same name the deploy itself uses
+      const target = workerName(text("site_name") || "baba-site");
+      return { kind: "cloudflare_deploy", target, label: trustLabel("cloudflare_deploy", target), durations: ["hour", "day", "always"] };
     }
     if (DNS_TOOLS.has(toolName)) {
       const target = cleanDomain(text("domain"));
@@ -71,7 +83,7 @@ export function trustOffer(toolName: string, input: Record<string, unknown>): Tr
 /** When a trust made now for `duration` ends (null: until removed). Refuses "always" for DNS. */
 export function trustExpiry(kind: TrustKind, duration: TrustDuration, now = Date.now()): string | null {
   if (duration === "always") {
-    if (kind !== "vercel_deploy") throw new Error("DNS changes can be trusted for an hour or a day at most.");
+    if (!DEPLOY_KINDS.has(kind)) throw new Error("DNS changes can be trusted for an hour or a day at most.");
     return null;
   }
   return new Date(now + DURATION_MS[duration]).toISOString();
@@ -159,6 +171,10 @@ export async function createTrust(ctx: AppContext, offer: Pick<TrustOffer, "kind
     .single();
   if (error || !data) {
     console.error("[trusted-actions] create", error?.message);
+    // The database doesn't know this kind yet: the migration that adds it hasn't been run
+    if (offer.kind === "cloudflare_deploy" && error?.code === "23514") {
+      return { ok: false, status: 501, error: "Trusting Cloudflare deploys isn't set up yet (run supabase/migrations/20261219090000_cloudflare_trusted_deploys.sql). The step was still approved." };
+    }
     return { ok: false, status: 500, error: "Couldn't save that. Please try again." };
   }
   await audit({

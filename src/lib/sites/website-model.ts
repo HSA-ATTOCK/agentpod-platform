@@ -64,7 +64,63 @@ export type SiteBrief = {
 };
 
 /** A Baba website on the workspace's own Cloudflare account. `urls`: own domains first, then workers.dev. */
-export type CloudflareHosting = { siteId: string; worker: string; urls: string[]; at: string; version: number | null };
+/**
+ * One deploy Baba made to Cloudflare (newest first, 20 per site). `how`: from a chat, the website page's
+ * Redeploy, or making an earlier version live again. `by`: the person's user id.
+ */
+export type CloudflareDeployEntry = {
+  at: string;
+  by: string | null;
+  siteVersion: number | null;
+  conversationId: string | null;
+  status: "ready" | "failed";
+  how: "chat" | "redeploy" | "rollback";
+  error?: string;
+  files?: number;
+  uploaded?: number;
+};
+
+/**
+ * A Baba website on the workspace's own Cloudflare account. `urls`: own domains first, then workers.dev.
+ * `version`: the website version that's live there. `history`: its deploys, newest first.
+ */
+export type CloudflareHosting = { siteId: string; worker: string; urls: string[]; at: string; version: number | null; history: CloudflareDeployEntry[] };
+
+/** What Redeploy on a website's page would put on Cloudflare. */
+export type CloudflareRedeployPlan = { kind: "newest" | "again" | "none"; version: number | null; label: string; detail: string };
+
+export function cloudflareRedeployPlan(currentVersion: number | null, liveVersion: number | null): CloudflareRedeployPlan {
+  if (currentVersion === null) return { kind: "none", version: null, label: "nothing to deploy", detail: "This website has no published version. Publish its preview first." };
+  if (liveVersion === currentVersion) {
+    return {
+      kind: "again",
+      version: currentVersion,
+      label: `version ${currentVersion} again`,
+      detail: "The live site already has the newest version. Redeploying uploads it again (useful if it was changed on Cloudflare by hand).",
+    };
+  }
+  return {
+    kind: "newest",
+    version: currentVersion,
+    label: `version ${currentVersion} (the newest)`,
+    detail: liveVersion === null ? `Redeploy puts version ${currentVersion} live.` : `The live site is version ${liveVersion}. Redeploy puts version ${currentVersion} live.`,
+  };
+}
+
+/**
+ * The deploy history as the website's page shows it: which entry is live now, and which can be made
+ * live again (a working deploy of another version that's still saved; one button per version).
+ */
+export function cloudflareHistoryView(history: CloudflareDeployEntry[], liveVersion: number | null, savedVersions: number[]) {
+  const liveIndex = history.findIndex((h) => h.status === "ready");
+  const offered = new Set<number>();
+  return history.map((entry, index) => {
+    const v = entry.siteVersion;
+    const canMakeLive = entry.status === "ready" && v !== null && v !== liveVersion && savedVersions.includes(v) && !offered.has(v);
+    if (canMakeLive) offered.add(v);
+    return { ...entry, liveNow: index === liveIndex, canMakeLive, older: v !== null && liveVersion !== null && v < liveVersion };
+  });
+}
 
 export type WebsiteListItem = {
   /** "site" pages are /sites/<id>; "app" pages (Vercel only) are /sites/vercel/<project>. */

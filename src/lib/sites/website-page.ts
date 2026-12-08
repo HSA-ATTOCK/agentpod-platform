@@ -21,7 +21,8 @@ export async function websitePageData(ctx: AppContext, find: (items: WebsiteList
   const vercel: { project: string; data: VercelWebsite }[] = await Promise.all(item.vercelProjects.map(async (project) => ({ project, data: await vercelWebsite(ctx, project) })));
   // Every chat this website came up in, for the files and the "in <chat>" links
   const deployChats = history.rows.filter((r: DeployRow) => item.vercelProjects.includes(r.project)).map((r) => r.conversationId);
-  const chatIds = [...new Set([...item.conversationIds, ...deployChats].filter((c): c is string => Boolean(c)))];
+  const cloudflareChats = (item.cloudflare?.history ?? []).map((h) => h.conversationId);
+  const chatIds = [...new Set([...item.conversationIds, ...deployChats, ...cloudflareChats].filter((c): c is string => Boolean(c)))];
   const { data: chats } = chatIds.length
     ? await ctx.supabase.from("conversations").select("id, title").eq("workspace_id", ctx.workspace.id).in("id", chatIds)
     : { data: [] as { id: string; title: string }[] };

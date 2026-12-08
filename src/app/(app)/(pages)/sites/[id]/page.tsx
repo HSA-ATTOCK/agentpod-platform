@@ -15,6 +15,7 @@ import { routes } from "@/config/routes";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { isProductionConfigured } from "@/lib/sites/production";
 import { previewUrl } from "@/lib/sites/sites";
+import { cloudflareWebsite } from "@/lib/integrations/cloudflare-website";
 import { websitePageData } from "@/lib/sites/website-page";
 
 export const metadata: Metadata = { title: "Website" };
@@ -60,6 +61,7 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
   const manage = canManage(ctx.workspace.role);
   const live = page?.vercel.find((v) => v.data.status === "ok" && v.data.liveUrls.length)?.data;
   const cloudflare = page?.item.cloudflare ?? null;
+  const cloudflareData = cloudflare ? await cloudflareWebsite(ctx, cloudflare.worker) : null;
   const liveUrl = (live?.status === "ok" ? live.liveUrls[0] : null) ?? cloudflare?.urls[0] ?? s.production_url;
   const hosts = [page?.item.vercelProjects.length ? `on Vercel (${page.item.vercelProjects.join(", ")})` : "", cloudflare ? `on Cloudflare (${cloudflare.worker})` : ""].filter(Boolean);
 
@@ -88,7 +90,9 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
           {page?.vercel.map((v) => (
             <VercelPanel key={v.project} project={v.project} initial={v.data} canManage={manage} names={page.names} />
           ))}
-          {cloudflare && <CloudflarePanel hosting={cloudflare} currentVersion={s.current_version} conversationId={s.conversation_id} />}
+          {cloudflare && cloudflareData && page && (
+            <CloudflarePanel worker={cloudflare.worker} initial={cloudflareData} canManage={manage} names={page.names} conversationId={s.conversation_id} />
+          )}
           {!page?.vercel.length && !cloudflare && (
             <Card className="p-4 text-sm text-muted">
               Not live on your own hosting yet. To put it live on your Cloudflare or Vercel account, ask Baba in{" "}

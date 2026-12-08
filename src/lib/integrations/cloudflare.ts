@@ -3,7 +3,7 @@ import { canManage, type AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import type { CloudflareHosting } from "@/lib/sites/website-model";
+import type { CloudflareDeployEntry, CloudflareHosting } from "@/lib/sites/website-model";
 import type { Json } from "@/types/database";
 import {
   apexOf,
@@ -40,7 +40,7 @@ import { babaSiteFiles } from "./vercel";
 export const CLOUDFLARE_PROVIDER = "cloudflare";
 
 /** `origins`: a Baba website's addresses on Cloudflare (workers.dev, own domains), for its forms. */
-type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[]; version?: number };
+type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[]; version?: number; history?: CloudflareDeployEntry[] };
 export type CloudflareConfig = {
   accountId: string;
   accountName: string;
@@ -56,6 +56,7 @@ export type CloudflareConnection = { id: string; config: CloudflareConfig; token
 /** Overridable in tests and for a self-hosted API proxy. */
 const apiBase = () => process.env.CLOUDFLARE_API_URL || undefined;
 const apiFor = (token: string): CloudflareApi => createCloudflareApi(token, { baseUrl: apiBase() });
+export const cloudflareApiFor = (conn: CloudflareConnection) => apiFor(conn.token);
 
 export async function cloudflareConnection(workspaceId: string): Promise<CloudflareConnection | null> {
   const db = getSupabaseAdmin();
@@ -98,6 +99,12 @@ export async function cloudflareOriginsForSite(workspaceId: string, siteId: stri
   }
 }
 
+/** A Worker's deploys, newest first. Sites put there before the history was kept get one entry for what's live. */
+function historyOf(d: DeploymentRecord): CloudflareDeployEntry[] {
+  if (d.history?.length) return d.history;
+  return d.version !== undefined ? [{ at: d.at, by: null, siteVersion: d.version, conversationId: null, status: "ready", how: "chat" }] : [];
+}
+
 /**
  * The Baba websites on the workspace's Cloudflare account, for the Websites page: where each lives
  * (own domains first, then the workers.dev address), when and which version. Never throws.
@@ -123,6 +130,7 @@ export async function cloudflareSites(workspaceId: string): Promise<CloudflareHo
           urls: [...all.filter((o) => !o.endsWith(".workers.dev")), ...all.filter((o) => o.endsWith(".workers.dev"))],
           at: d.at,
           version: d.version ?? null,
+          history: historyOf(d),
         };
       });
   } catch {
@@ -251,7 +259,8 @@ const nameFrom = (input: Input) => {
 
 export function cloudflareApprovalSummary(name: string, input: Input) {
   if (name === "cloudflare_deploy") {
-    return `Put website ${str(input, "site_id")} on your Cloudflare account as "${nameFrom(input)}" (its live address there)${input.replace_other_site === true ? ", replacing what's there now under that name" : ""}`;
+    const version = Number.isInteger(input.version) && Number(input.version) > 0 ? ` (version ${String(input.version)} of the website)` : "";
+    return `Put website ${str(input, "site_id")}${version} on your Cloudflare account as "${nameFrom(input)}" (its live address there)${input.replace_other_site === true ? ", replacing what's there now under that name" : ""}`;
   }
   if (name === "cloudflare_add_domain") {
     const domain = str(input, "domain");
@@ -271,7 +280,7 @@ function explain(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong talking to Cloudflare.";
 }
 
-export async function runCloudflareTool(name: string, input: Input, scope: { ctx: AppContext }): Promise<Result> {
+export async function runCloudflareTool(name: string, input: Input, scope: { ctx: AppContext; conversationId?: string | null }): Promise<Result> {
   const { ctx } = scope;
   const conn = await cloudflareConnection(ctx.workspace.id);
   if (!conn) return { text: NOT_CONNECTED, isError: true };
@@ -281,7 +290,7 @@ export async function runCloudflareTool(name: string, input: Input, scope: { ctx
       case "cloudflare_status":
         return { text: await statusText(api, conn), isError: false };
       case "cloudflare_deploy":
-        return await deploy(api, conn, ctx, input);
+        return await deploy(conn, ctx, input, scope.conversationId ?? null);
       case "cloudflare_add_domain":
         return await addDomain(api, conn, ctx, input);
       case "cloudflare_check_domain":
@@ -333,6 +342,7 @@ async function remember(workspaceId: string, conn: CloudflareConnection, record:
     siteId: record.siteId ?? earlier?.siteId,
     version: record.version ?? earlier?.version,
     origins: [...new Set([...record.origins, ...(earlier?.origins ?? [])])],
+    history: [...(record.history ?? []), ...(earlier ? historyOf(earlier) : [])].slice(0, 20),
   };
   const deployments = [merged, ...(fresh.config.deployments ?? []).filter((d) => d.worker !== record.worker)].slice(0, 20);
   await getSupabaseAdmin()
@@ -341,43 +351,89 @@ async function remember(workspaceId: string, conn: CloudflareConnection, record:
     .eq("id", fresh.id);
 }
 
-async function deploy(api: CloudflareApi, conn: CloudflareConnection, ctx: AppContext, input: Input): Promise<Result> {
-  if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can put websites on Cloudflare.", isError: true };
-  const siteId = str(input, "site_id");
-  if (!siteId) return { text: "Give site_id: a website Baba published as a preview (site_list shows them). Cloudflare hosting here is for finished static websites.", isError: true };
-  const wait = await rateLimitedShared(`cloudflare-deploy:${ctx.workspace.id}`, 30, 60 * 60_000);
-  if (wait) return { text: `Too many Cloudflare deployments this hour. Try again in ${Math.ceil(wait / 60)} minutes.`, isError: true };
+/** A deploy refused before anything changed (the message says why and what to do). */
+export class CloudflareActionError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
 
-  const worker = workerName(str(input, "site_name") || "baba-site");
+export type SiteDeploy = { worker: string; siteName: string; version: number; files: number; uploaded: number; devUrl: string | null; ownDomain: string | null };
+
+/**
+ * Puts a Baba website (its newest version, or `version`) on Cloudflare as `worker`, and records it in the
+ * site's deploy history (failed attempts too). Used by Baba's cloudflare_deploy and by the website page.
+ * Throws CloudflareActionError when it refuses, CloudflareError when Cloudflare fails.
+ */
+export async function deploySite(args: {
+  ctx: AppContext;
+  conn: CloudflareConnection;
+  siteId: string;
+  worker: string;
+  version?: number | null;
+  replaceOtherSite?: boolean;
+  how: CloudflareDeployEntry["how"];
+  conversationId?: string | null;
+}): Promise<SiteDeploy> {
+  const { ctx, conn, siteId, worker } = args;
+  if (!canManage(ctx.workspace.role)) throw new CloudflareActionError("Only workspace owners and admins can put websites on Cloudflare.", 403);
+  const wait = await rateLimitedShared(`cloudflare-deploy:${ctx.workspace.id}`, 30, 60 * 60_000);
+  if (wait) throw new CloudflareActionError(`Too many Cloudflare deployments this hour. Try again in ${Math.ceil(wait / 60)} minutes.`, 429);
+  const api = apiFor(conn.token);
   const { accountId } = conn.config;
   const subdomain = (await api.workersSubdomain(accountId).catch(() => null)) ?? conn.config.subdomain;
   const earlier = (conn.config.deployments ?? []).find((d) => d.worker === worker);
-  if (earlier?.siteId && earlier.siteId !== siteId && input.replace_other_site !== true) {
-    return {
-      text: `The Cloudflare site "${worker}" holds a different Baba website (${earlier.siteId}). Pick another site_name, or, if the user wants to replace it, call again with replace_other_site: true.`,
-      isError: true,
-    };
+  if (earlier?.siteId && earlier.siteId !== siteId && !args.replaceOtherSite) {
+    throw new CloudflareActionError(
+      `The Cloudflare site "${worker}" holds a different Baba website (${earlier.siteId}). Pick another site_name, or, if the user wants to replace it, call again with replace_other_site: true.`,
+    );
   }
   // A Worker Baba didn't make (the user's own site or app): never replaced without being told to
-  if (!earlier && input.replace_other_site !== true && (await api.workers(accountId)).some((w) => w.name === worker)) {
-    return {
-      text: `There's already a Worker called "${worker}" in the Cloudflare account that Baba didn't put there; deploying would replace it. Pick another site_name, or, only if the user says to replace it, call again with replace_other_site: true.`,
-      isError: true,
-    };
+  if (!earlier && !args.replaceOtherSite && (await api.workers(accountId)).some((w) => w.name === worker)) {
+    throw new CloudflareActionError(
+      `There's already a Worker called "${worker}" in the Cloudflare account that Baba didn't put there; deploying would replace it. Pick another site_name, or, only if the user says to replace it, call again with replace_other_site: true.`,
+    );
   }
   const devUrl = workersDevUrl(worker, subdomain);
   // The address used inside the site (sitemap, share links): its own domain if it has one
-  const ownDomain = earlier?.origins.find((o) => !o.endsWith(".workers.dev"));
+  const ownDomain = earlier?.origins.find((o) => !o.endsWith(".workers.dev")) ?? null;
   const siteUrl = ownDomain ?? devUrl ?? `https://${worker}.workers.dev`;
   let built: Awaited<ReturnType<typeof babaSiteFiles>>;
   try {
-    built = await babaSiteFiles(ctx, siteId, siteUrl);
+    built = await babaSiteFiles(ctx, siteId, siteUrl, args.version ?? undefined);
   } catch (error) {
-    return { text: error instanceof Error ? error.message : "That website couldn't be read.", isError: true };
+    throw new CloudflareActionError(error instanceof Error ? error.message : "That website couldn't be read.", 404);
   }
-  const result = await api.deployStatic(accountId, worker, built.files);
+  const entry = (status: CloudflareDeployEntry["status"], extra: Partial<CloudflareDeployEntry> = {}): CloudflareDeployEntry => ({
+    at: new Date().toISOString(),
+    by: ctx.user.id,
+    siteVersion: built.version,
+    conversationId: args.conversationId ?? null,
+    status,
+    how: args.how,
+    ...extra,
+  });
+  let result: { files: number; uploaded: number };
+  try {
+    result = await api.deployStatic(accountId, worker, built.files);
+  } catch (error) {
+    // Kept in the site's history (if it's already on Cloudflare), so the page shows the failure
+    if (earlier) await remember(ctx.workspace.id, conn, { ...earlier, history: [entry("failed", { error: explain(error).slice(0, 300) })] }).catch(() => undefined);
+    throw error;
+  }
   const origins = [...(devUrl ? [devUrl] : []), ...(earlier?.origins ?? [])];
-  await remember(ctx.workspace.id, conn, { worker, url: ownDomain ?? devUrl ?? "", at: new Date().toISOString(), siteId: built.site.id, origins, version: built.version });
+  await remember(ctx.workspace.id, conn, {
+    worker,
+    url: ownDomain ?? devUrl ?? "",
+    at: new Date().toISOString(),
+    siteId: built.site.id,
+    origins,
+    version: built.version,
+    history: [entry("ready", { files: result.files, uploaded: result.uploaded })],
+  });
   await audit({
     actorId: ctx.user.id,
     actorEmail: ctx.user.email,
@@ -385,15 +441,30 @@ async function deploy(api: CloudflareApi, conn: CloudflareConnection, ctx: AppCo
     action: "integration.cloudflare_deployed",
     targetType: "cloudflare_worker",
     targetId: worker,
-    details: { siteId: built.site.id, version: built.version, files: result.files, uploaded: result.uploaded, url: devUrl },
+    details: { siteId: built.site.id, version: built.version, how: args.how, files: result.files, uploaded: result.uploaded, url: devUrl },
   });
-  const lines = [
-    `Website "${built.site.name}" version ${built.version} is live on Cloudflare as "${worker}" (${result.files} files; ${result.uploaded} new or changed ones uploaded).`,
-    devUrl ? `Address: ${devUrl} (it can take a minute to answer the first time).` : "The account has no workers.dev address yet, so the site is only reachable once a domain is connected (cloudflare_add_domain), or after the user picks a workers.dev name in the Cloudflare dashboard (Workers & Pages).",
-    ownDomain ? `Its own domain: ${ownDomain} (now shows this version too).` : "",
-    "Its forms still send messages to Baba (Websites page).",
-  ];
-  return { text: lines.filter(Boolean).join("\n"), isError: false };
+  return { worker, siteName: built.site.name, version: built.version, files: result.files, uploaded: result.uploaded, devUrl, ownDomain };
+}
+
+async function deploy(conn: CloudflareConnection, ctx: AppContext, input: Input, conversationId: string | null): Promise<Result> {
+  const siteId = str(input, "site_id");
+  if (!siteId) return { text: "Give site_id: a website Baba published as a preview (site_list shows them). Cloudflare hosting here is for finished static websites.", isError: true };
+  const version = typeof input.version === "number" && Number.isInteger(input.version) && input.version > 0 ? input.version : null;
+  const worker = workerName(str(input, "site_name") || "baba-site");
+  try {
+    const done = await deploySite({ ctx, conn, siteId, worker, version, replaceOtherSite: input.replace_other_site === true, how: version ? "rollback" : "chat", conversationId });
+    const lines = [
+      `Website "${done.siteName}" version ${done.version} is live on Cloudflare as "${worker}" (${done.files} files, ${done.uploaded} of them new or changed).`,
+      done.devUrl
+        ? `Address: ${done.devUrl} (it can take a minute to answer the first time).`
+        : "The account has no workers.dev address yet, so the site is only reachable once a domain is connected (cloudflare_add_domain), or after the user picks a workers.dev name in the Cloudflare dashboard (Workers & Pages).",
+      done.ownDomain ? `Its own domain: ${done.ownDomain} (now shows this version too).` : "",
+      "Its forms still send messages to Baba. The website's page (Websites) shows its deploys, with Redeploy and Roll back.",
+    ];
+    return { text: lines.filter(Boolean).join("\n"), isError: false };
+  } catch (error) {
+    return { text: explain(error), isError: true };
+  }
 }
 
 /** The nameserver instructions for a domain that isn't run by Cloudflare yet. */
@@ -505,15 +576,21 @@ async function addDomain(api: CloudflareApi, conn: CloudflareConnection, ctx: Ap
   };
 }
 
+/** Whether https://<host> answers (any HTTP status counts), in a few words. Never throws. */
+export async function checkAddress(host: string, timeoutMs = 10_000): Promise<{ ok: boolean; text: string }> {
+  return fetch(`https://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
+    .then((r) => ({ ok: true, text: `answers with ${r.status}${r.status >= 300 && r.status < 400 ? ` (redirect to ${r.headers.get("location") ?? "?"})` : ""}` }))
+    .catch((e: unknown) => ({ ok: false, text: `doesn't answer yet (${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : "no answer"})` }));
+}
+
 async function checkDomain(api: CloudflareApi, conn: CloudflareConnection, input: Input): Promise<Result> {
   const host = cloudflareDomain(str(input, "domain"));
   const zone = await api.findZone(host, conn.config.accountId);
   if (!zone) return { text: `${apexOf(host)} isn't in this Cloudflare account (cloudflare_add_domain with add_to_cloudflare: true adds it).`, isError: false };
   if (zone.status !== "active") return { text: nameserverText(zone), isError: false };
   const [domain] = await api.workerDomains(conn.config.accountId, { hostname: host });
-  const answer = await fetch(`https://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(10_000) })
-    .then((r) => `answers with ${r.status}${r.status >= 300 && r.status < 400 ? ` (redirect to ${r.headers.get("location") ?? "?"})` : ""}`)
-    .catch((e: unknown) => `doesn't answer yet (${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : "no answer"}): the certificate may still be on its way, which can take up to 15 minutes`);
+  const check = await checkAddress(host);
+  const answer = check.ok ? check.text : `${check.text}: the certificate may still be on its way, which can take up to 15 minutes`;
   return {
     text: [
       `${zone.name}: active (DNS run by Cloudflare).`,

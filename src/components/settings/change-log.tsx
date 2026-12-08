@@ -78,7 +78,12 @@ const APP_ACTIONS: Record<string, string> = {
 /** Trusted actions (steps Baba may do without asking), in words. */
 function describeTrust(entry: Entry) {
   const [, verb] = entry.action.split(".");
-  const what = entry.target_type === "vercel_deploy" ? `deploys of the Vercel project ${show(entry.target_id)}` : `DNS changes for ${show(entry.target_id)}`;
+  const what =
+    entry.target_type === "vercel_deploy"
+      ? `deploys of the Vercel project ${show(entry.target_id)}`
+      : entry.target_type === "cloudflare_deploy"
+        ? `deploys of the Cloudflare site ${show(entry.target_id)}`
+        : `DNS changes for ${show(entry.target_id)}`;
   const until = typeof entry.details?.expiresAt === "string" ? `until ${new Date(entry.details.expiresAt).toLocaleString()}` : "until removed";
   if (verb === "created") return `let Baba do ${what} without asking (${until})`;
   if (verb === "removed") return `stopped Baba doing ${what} without asking`;

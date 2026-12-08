@@ -254,7 +254,7 @@ Notes:
 
 ### C14. Cloudflare (hosting websites and connecting domains) (2026-12-17)
 
-Nothing to set up on the server and no database change: deploy, run `npm run baba:setup` once (so Baba gets the new Cloudflare tools) and start a new chat. Each workspace connects its own Cloudflare account:
+Nothing to set up on the server: deploy, run the migration `20261219090000_cloudflare_trusted_deploys.sql` (for trusted deploys), run `npm run baba:setup` once (so Baba gets the new Cloudflare tools) and start a new chat. Each workspace connects its own Cloudflare account:
 
 1. In Baba, say "put my website on Cloudflare" (or Integrations → **Hosting → Cloudflare**). A secure box appears.
 2. At **dash.cloudflare.com/profile/api-tokens** → **Create Token**: name it "Baba" and, under Policies, pick **Edit Cloudflare Workers**. Then **Add new policy** → **Zone policy**, keep **All zones**, open **DNS & Zones** and tick **Edit** for **DNS** and for **Zone**. Leave IP filtering empty (the server's address can change), press **Continue to summary** and check the account and "All zones", then **Create token**. Copy it and paste it into the box, never into the chat. Baba checks it with Cloudflare and stores it encrypted (`integration_credentials`); the AI never sees it. Owners and admins only.
@@ -266,6 +266,8 @@ What Baba can then do (each **deploy** and **domain change** needs a person's ap
 - **`cloudflare_add_domain`**: connects a domain (and `www`, unless asked not to) to the site as a Cloudflare **Custom Domain**, which makes the DNS record and the https certificate by itself.
   - The domain must be in the Cloudflare account. If it isn't, Baba explains and, if the person agrees, adds it (`add_to_cloudflare`), lists the records Cloudflare copied over (warning if there's no email/MX record) and gives the two nameservers to set at the registrar. It never changes nameservers itself.
   - If old website records (A, AAAA or CNAME) already sit at the name, it changes nothing and lists them. Only with the person's OK (`replace_existing`) does it delete them, then attach the domain; if attaching fails, it puts them back. **Email (MX), TXT and every other record are left alone.**
+- **Roll back** (2026-12-19): `cloudflare_deploy` takes an optional `version` to put an earlier saved version of the website live; leaving it out puts the newest one live. The website's page (**Websites** → the site → **On Cloudflare**) does the same with **Redeploy** and **Roll back to this** / **Make this live** (owners and admins, `POST /api/websites/cloudflare`), and shows the deploy history (the last 20, kept in the connection's settings, failed attempts too) and whether each connected domain answers.
+- **Trusted deploys** (2026-12-19): a person can trust deploys of one Cloudflare site (an hour, a day or always), like Vercel. This needs the migration `20261219090000_cloudflare_trusted_deploys.sql` (it widens the `trusted_actions.kind` check to allow `cloudflare_deploy`). Domain changes are never trusted.
 - `cloudflare_check_domain`, `cloudflare_dns_records` and `cloudflare_status` only read.
 - Disconnect: Integrations → Cloudflare → **Disconnect** (sites and domains on Cloudflare stay as they are). Also delete the token in Cloudflare if it's no longer needed.
 - `CLOUDFLARE_API_URL` (optional, normally unset) points Baba at a different Cloudflare API address, for tests.

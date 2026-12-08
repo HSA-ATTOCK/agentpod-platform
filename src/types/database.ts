@@ -478,7 +478,7 @@ export type Database = {
           created_by: string | null
           expires_at: string | null
           id: string
-          kind: "vercel_deploy" | "dns"
+          kind: "vercel_deploy" | "cloudflare_deploy" | "dns"
           last_used_at: string | null
           revoked_at: string | null
           revoked_by: string | null
@@ -491,7 +491,7 @@ export type Database = {
           created_by?: string | null
           expires_at?: string | null
           id?: string
-          kind: "vercel_deploy" | "dns"
+          kind: "vercel_deploy" | "cloudflare_deploy" | "dns"
           last_used_at?: string | null
           revoked_at?: string | null
           revoked_by?: string | null
@@ -504,7 +504,7 @@ export type Database = {
           created_by?: string | null
           expires_at?: string | null
           id?: string
-          kind?: "vercel_deploy" | "dns"
+          kind?: "vercel_deploy" | "cloudflare_deploy" | "dns"
           last_used_at?: string | null
           revoked_at?: string | null
           revoked_by?: string | null

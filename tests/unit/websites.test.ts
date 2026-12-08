@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  cloudflareHistoryView,
+  cloudflareRedeployPlan,
   domainState,
   liveUrlsFor,
   mergeWebsites,
@@ -9,6 +11,7 @@ import {
   websiteHref,
   withCloudflare,
   withLegacyDeploys,
+  type CloudflareDeployEntry,
   type DeployRow,
   type SiteBrief,
 } from "../../src/lib/sites/website-model";
@@ -185,8 +188,8 @@ test("withCloudflare attaches a website's newest Cloudflare home, and leaves app
   const other = site({ id: "22222222-2222-4222-8222-222222222222", name: "Other" });
   const items = mergeWebsites({ sites: [s, other], deploys: [], legacy: [] });
   const hosting = [
-    { siteId: s.id, worker: "old-name", urls: ["https://old-name.acme.workers.dev"], at: "2026-12-01T10:00:00Z", version: 1 },
-    { siteId: s.id, worker: "larkspur", urls: ["https://larkspur.example", "https://larkspur.acme.workers.dev"], at: "2026-12-03T10:00:00Z", version: 3 },
+    { siteId: s.id, worker: "old-name", urls: ["https://old-name.acme.workers.dev"], at: "2026-12-01T10:00:00Z", version: 1, history: [] },
+    { siteId: s.id, worker: "larkspur", urls: ["https://larkspur.example", "https://larkspur.acme.workers.dev"], at: "2026-12-03T10:00:00Z", version: 3, history: [] },
   ];
   const [mine, theirs] = withCloudflare(items, hosting);
   assert.equal(mine.cloudflare?.worker, "larkspur");
@@ -195,4 +198,50 @@ test("withCloudflare attaches a website's newest Cloudflare home, and leaves app
   // An app on Vercel never gets a Cloudflare home
   const app = { ...mine, kind: "app" as const, cloudflare: undefined };
   assert.equal(withCloudflare([app], hosting)[0].cloudflare, undefined);
+});
+
+test("cloudflareRedeployPlan: nothing, the same version again, or the newest", () => {
+  assert.equal(cloudflareRedeployPlan(null, 2).kind, "none");
+  const again = cloudflareRedeployPlan(4, 4);
+  assert.equal(again.kind, "again");
+  assert.equal(again.version, 4);
+  const newest = cloudflareRedeployPlan(5, 4);
+  assert.equal(newest.kind, "newest");
+  assert.equal(newest.version, 5);
+  assert.match(newest.detail, /live site is version 4/);
+  assert.equal(cloudflareRedeployPlan(1, null).detail, "Redeploy puts version 1 live.");
+});
+
+test("cloudflareHistoryView: marks what's live and offers one button per saved, working version", () => {
+  const entry = (siteVersion: number | null, status: CloudflareDeployEntry["status"], at: string): CloudflareDeployEntry => ({
+    at,
+    by: null,
+    siteVersion,
+    conversationId: null,
+    status,
+    how: "chat",
+  });
+  const history = [
+    entry(5, "failed", "2026-12-08T10:05:00Z"), // newest attempt failed: version 4 is still live
+    entry(4, "ready", "2026-12-08T10:00:00Z"),
+    entry(3, "ready", "2026-12-07T10:00:00Z"),
+    entry(3, "ready", "2026-12-06T10:00:00Z"), // the same version again: only one button
+    entry(2, "ready", "2026-12-05T10:00:00Z"), // no longer saved
+    entry(null, "ready", "2026-12-04T10:00:00Z"),
+  ];
+  const view = cloudflareHistoryView(history, 4, [3, 4, 5]);
+  assert.deepEqual(
+    view.map((v) => [v.liveNow, v.canMakeLive, v.older]),
+    [
+      [false, false, false],
+      [true, false, false],
+      [false, true, true],
+      [false, false, true],
+      [false, false, true],
+      [false, false, false],
+    ],
+  );
+  // A newer saved version that worked once can be made live again (not "older")
+  const forward = cloudflareHistoryView([entry(3, "ready", "2026-12-08T11:00:00Z"), entry(4, "ready", "2026-12-08T10:00:00Z")], 3, [3, 4]);
+  assert.deepEqual(forward.map((v) => [v.canMakeLive, v.older]), [[false, false], [true, false]]);
 });

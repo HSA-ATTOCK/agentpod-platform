@@ -1,5 +1,20 @@
 # Changelog
 
+## 2026-12-19
+- **Cloudflare websites now get the same controls as Vercel ones.** A website's page has an **On Cloudflare** panel with:
+  - its live addresses, and each domain connected to it with **Working** or **Not answering yet** (Cloudflare is still making the https certificate), plus **Ask Baba to connect your domain**;
+  - the last deploy: when, who, which website version, from which chat, and the error if it failed;
+  - **Redeploy**: puts the newest version live (or the same one again). It asks first and takes a few seconds, because unchanged files aren't uploaded again;
+  - **Deploy history** (the last 20, failed ones too) with **Roll back to this** / **Make this live** on earlier versions that are still saved. **Live now** marks the one visitors see;
+  - **Check again**, which asks Cloudflare afresh.
+- The Websites list says **Last Cloudflare deploy failed** when the newest attempt didn't work (the previous version stays live).
+- **In the chat:** ask "put version 3 back on Cloudflare" and Baba deploys that saved version (it still asks for your OK, which shows the version). Say "put the newest version back" to go forward again.
+- **Trust Cloudflare deploys:** like Vercel, you can tell Baba it doesn't need to ask each time it deploys one Cloudflare site (for an hour, a day or always). Domain changes always ask.
+- **To turn it on:**
+  - run the database change `supabase/migrations/20261219090000_cloudflare_trusted_deploys.sql` (it only lets "trust" remember Cloudflare deploys; until it's run, trying to trust one says so and nothing else breaks);
+  - run `npm run baba:setup` once, so Baba knows about rolling back, then start a new chat.
+- **Tested only against a pretend Cloudflare:** deploys of versions 2, 3 and the newest from the chat tool; Redeploy and Roll back from the page; a version that's no longer saved; an upload failure (recorded as failed, the old version stays live, the Websites list shows it); and the panel on laptop and phone. 2 new unit tests (290 in all).
+
 ## 2026-12-18
 - **Websites on Cloudflare now show as live.** The Websites page only knew about Vercel, so a website Baba had put on Cloudflare still said "Not live yet". Now:
   - the website's card says **Live**, shows its address (your own domain first, else the `workers.dev` one) and "on Cloudflare as …";

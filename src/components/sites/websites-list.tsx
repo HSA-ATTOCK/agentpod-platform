@@ -67,6 +67,7 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
                   {w.previewState === "off" && <Badge tone="neutral">Preview switched off</Badge>}
                   {live ? <Badge tone="success">Live</Badge> : <Badge tone="neutral">Not live yet</Badge>}
                   {deploy && w.lastDeploy && w.lastDeploy.status !== "ready" && <Badge tone={deploy.tone}>{deploy.text}</Badge>}
+                  {w.cloudflare?.history[0]?.status === "failed" && <Badge tone="danger">Last Cloudflare deploy failed</Badge>}
                   {messages > 0 && <Badge tone="accent">{messages} new message{messages === 1 ? "" : "s"}</Badge>}
                 </div>
                 <dl className="grid gap-1 text-xs">

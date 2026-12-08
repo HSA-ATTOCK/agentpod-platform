@@ -312,12 +312,13 @@ async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
  * A website Baba published as a preview, for another host (Vercel, Cloudflare): its current version's
  * files, with the placeholders filled in for its address there (forms keep sending to Baba).
  */
-export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
+/** A Baba website's files, ready to host: its newest version, or `version` (an earlier one, to roll back). */
+export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: string, version?: number) {
   const db = getSupabaseAdmin();
   const { data: site } = await db.from("sites").select("id, slug, name, current_version").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();
   if (!site) throw new Error("That website wasn't found in this workspace. Use site_list for the right site_id (publish a preview first with site_publish_preview).");
-  const { data: ver } = await db.from("site_versions").select("version, files").eq("site_id", site.id).eq("version", site.current_version ?? -1).maybeSingle();
-  if (!ver) throw new Error("That website has no published version yet. Publish its preview first with site_publish_preview.");
+  const { data: ver } = await db.from("site_versions").select("version, files").eq("site_id", site.id).eq("version", version ?? site.current_version ?? -1).maybeSingle();
+  if (!ver) throw new Error(version !== undefined ? `Version ${version} of that website isn't saved any more.` : "That website has no published version yet. Publish its preview first with site_publish_preview.");
   const formEndpoint = `${serverOrigin()}/api/forms/${site.slug}`;
   const files: DeployFile[] = [];
   for (const path of (ver.files as string[]) ?? []) {
