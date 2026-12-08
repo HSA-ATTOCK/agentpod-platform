@@ -1,34 +1,22 @@
 "use client";
 
-import { Check, KeyRound, MessageSquare, Plus, Search, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Check, ExternalLink, KeyRound, MessageSquare, Plus, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { FilterTabs } from "@/components/ui/filter-tabs";
 import { Input } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
-import { integrationCatalog, type Integration, type IntegrationCategory } from "@/config/integrations";
+import { IntegrationSearchBar, useIntegrationSearch } from "@/components/integrations/integration-search";
+import { integrationCatalog, type Integration } from "@/config/integrations";
 import { routes } from "@/config/routes";
 import { cn } from "@/lib/utils";
-
-type Filter = "all" | IntegrationCategory;
-
-const categories: { value: Filter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "email", label: "Email" },
-  { value: "communication", label: "Communication" },
-  { value: "files", label: "Files" },
-  { value: "crm", label: "CRM" },
-  { value: "productivity", label: "Productivity" },
-  { value: "developer", label: "Developer" },
-];
 
 export type GoogleAccountRow = { id: string; email: string; isDefault: boolean; status: string; connectedBy: string | null; createdAt: string };
 export type ApiKeyRow = { id: string; name: string; host: string; connectedBy: string | null; createdAt: string };
@@ -64,8 +52,7 @@ const CONNECT_GOOGLE = `/api/integrations/google/connect?return=${encodeURICompo
 export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleConfigured, keysAvailable, canManage, flash }: IntegrationsViewProps) {
   const router = useRouter();
   const { toast, showToast } = useToast();
-  const [filter, setFilter] = useState<Filter>("all");
-  const [query, setQuery] = useState("");
+  const search = useIntegrationSearch();
   const [connecting, setConnecting] = useState<Integration | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [keyFormOpen, setKeyFormOpen] = useState(false);
@@ -77,8 +64,24 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
 
   const googleConnected = googleAccounts.some((a) => a.status === "connected");
   const googleBroken = googleAccounts.filter((a) => a.status === "error");
-  const q = query.trim().toLowerCase();
-  const shown = integrationCatalog.filter((i) => (filter === "all" || i.category === filter) && (!q || i.name.toLowerCase().includes(q)));
+  // Best matches first while searching; the catalog's own order otherwise
+  const shown = integrationCatalog.filter((i) => search.visible(i.id)).sort((a, b) => search.rank(a.id) - search.rank(b.id));
+  const keyFor = (integration: Integration) => (integration.apiKey ? apiKeys.find((k) => k.host === integration.apiKey?.host) : undefined);
+
+  /** Opens the "Add an API key" form already filled in for this service. */
+  function addKeyFor(integration: Integration) {
+    if (!integration.apiKey) return;
+    setConnecting(null);
+    setKeyError(null);
+    setKeyForm({
+      name: integration.name,
+      host: integration.apiKey.host,
+      header: integration.apiKey.header ?? "Authorization",
+      prefix: integration.apiKey.prefix ?? "Bearer ",
+      key: "",
+    });
+    setKeyFormOpen(true);
+  }
 
   async function post(url: string, method: "POST" | "DELETE", body: unknown) {
     const response = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -341,42 +344,38 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
         </div>
       </Card>
 
-      {/* ---- Catalogue ---- */}
-      <section className="space-y-4" aria-label="All integrations">
-        <div className="flex flex-col justify-between gap-3 md:flex-row md:items-center">
-          <div className="relative w-full md:w-72">
-            <label htmlFor="integration-search" className="sr-only">Search integrations</label>
-            <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-subtle" />
-            <input
-              id="integration-search"
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search integrations…"
-              className="h-10 w-full rounded-control border border-border bg-surface pl-9 pr-3 text-sm text-foreground placeholder:text-subtle focus:border-accent focus:outline-none focus:ring-1 focus:ring-accent"
-            />
-          </div>
-          <FilterTabs label="Filter by category" value={filter} onChange={setFilter} options={categories} />
+      {/* ---- Catalogue: one search for every card on the page (the business apps and hosting below too) ---- */}
+      <section className="space-y-4" aria-labelledby="all-integrations-title">
+        <div>
+          <h2 id="all-integrations-title" className="text-lg font-semibold text-foreground">
+            All integrations
+          </h2>
+          <p className="text-sm text-muted">Search by name or by what you want done (&ldquo;invoices&rdquo;, &ldquo;domain&rdquo;, &ldquo;calendar&rdquo;).</p>
         </div>
+        <IntegrationSearchBar />
 
-        {shown.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted">No integrations match your search.</p>
-        ) : (
+        {shown.length > 0 && (
           <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {shown.map((integration) => {
               const isGoogle = integration.provider === "google";
+              const savedKey = keyFor(integration);
+              const connected = (isGoogle && googleConnected) || Boolean(savedKey);
               return (
                 <li key={integration.id}>
                   <Card className={cn("flex h-full flex-col justify-between p-5", integration.comingSoon && "opacity-75")}>
                     <div>
                       <div className="flex items-center justify-between">
                         <Monogram name={integration.name} muted={integration.comingSoon} />
-                        {isGoogle && googleConnected ? (
+                        {connected ? (
                           <Badge tone="success">
-                            Connected{googleAccounts.length > 1 ? ` (${googleAccounts.length})` : ""}
+                            Connected{isGoogle && googleAccounts.length > 1 ? ` (${googleAccounts.length})` : ""}
                           </Badge>
+                        ) : integration.comingSoon ? (
+                          <Badge tone="neutral">Coming soon</Badge>
+                        ) : integration.apiKey ? (
+                          <Badge tone="neutral">Uses an API key</Badge>
                         ) : (
-                          <Badge tone="neutral">{integration.comingSoon ? "Coming soon" : "Not connected"}</Badge>
+                          <Badge tone="neutral">Not connected</Badge>
                         )}
                       </div>
                       <h3 className="mt-3 text-sm font-medium text-foreground">{integration.name}</h3>
@@ -384,12 +383,12 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                     </div>
                     <div className="mt-5 flex justify-end border-t border-border pt-4">
                       {integration.comingSoon ? (
-                        <Button size="sm" variant="secondary" disabled>
-                          Coming soon
+                        <Button size="sm" variant="secondary" onClick={() => setConnecting(integration)}>
+                          What it will do
                         </Button>
                       ) : (
-                        <Button size="sm" variant={isGoogle && googleConnected ? "secondary" : "primary"} onClick={() => setConnecting(integration)}>
-                          {isGoogle && googleConnected ? "Details" : "Connect"}
+                        <Button size="sm" variant={connected ? "secondary" : "primary"} onClick={() => setConnecting(integration)}>
+                          {connected ? "Details" : "Connect"}
                         </Button>
                       )}
                     </div>
@@ -413,6 +412,12 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
               <Button variant="secondary" onClick={() => setConnecting(null)}>
                 Close
               </Button>
+              {connecting.apiKey && !keyFor(connecting) && canManage && keysAvailable && (
+                <Button onClick={() => addKeyFor(connecting)}>
+                  <KeyRound aria-hidden="true" className="size-4" />
+                  Add the key
+                </Button>
+              )}
               {connecting.provider === "google" && canManage && googleConfigured && (
                 // A full page visit: the browser goes to Google and comes back
                 <a href={CONNECT_GOOGLE} className={buttonClasses({})}>
@@ -464,9 +469,32 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                   any of them at any time.
                 </Alert>
               )
+            ) : connecting.apiKey ? (
+              keyFor(connecting) ? (
+                <Alert variant="success">
+                  Connected with the key &ldquo;{keyFor(connecting)?.name}&rdquo;. Remove it under Services with an API key above.
+                </Alert>
+              ) : (
+                <Alert variant="info">
+                  <span className="block">
+                    Create a key in {connecting.name} (read-only access is enough for reports), then add it here. It&apos;s encrypted and
+                    only ever sent to {connecting.apiKey.host}.
+                  </span>
+                  <span className="mt-2 flex flex-wrap gap-x-4 gap-y-1">
+                    <a href={connecting.apiKey.keysUrl} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 font-medium text-accent hover:underline">
+                      Get a {connecting.name} key <ExternalLink aria-hidden="true" className="size-3" />
+                    </a>
+                    <a href={`${routes.ask}?prompt=${encodeURIComponent(`Connect my ${connecting.name}`)}`} className="font-medium text-accent hover:underline">
+                      Or let Baba guide you
+                    </a>
+                  </span>
+                  {!canManage && <span className="mt-2 block">Only owners and admins can add keys.</span>}
+                </Alert>
+              )
             ) : (
               <Alert variant="info">
-                {connecting.name} is coming soon. This is exactly what Baba will be able to do once it&apos;s switched on.
+                {connecting.name} is coming soon. This is exactly what Baba will be able to do once it&apos;s switched on. Until then, ask Baba:
+                it can often reach a service through its API key.
               </Alert>
             )}
           </div>

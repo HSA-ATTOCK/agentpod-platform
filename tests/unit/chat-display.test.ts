@@ -49,3 +49,15 @@ test("a dropped connection is told apart from a real error", () => {
   assert.equal(isConnectionNoise("Lost the connection to Baba. It may still be working; try sending a short follow-up in a minute."), true);
   assert.equal(isConnectionNoise("Baba's AI account has run out of credit"), false);
 });
+
+test("chat names keep the whole first line", async () => {
+  const { titleFrom, TITLE_MAX } = await import("../../src/lib/chat/title");
+  const line = "Project: Premium website redesign — what your dot it should look like for our bakery";
+  assert.equal(titleFrom(`${line}\nMore details on the next line`), line);
+  assert.equal(titleFrom("## **Plan** the launch"), "Plan the launch");
+  assert.equal(titleFrom("\n\n  - first   item  "), "first item");
+  assert.equal(titleFrom("", [{ name: "brief.pdf" }]), "brief.pdf");
+  assert.equal(titleFrom(""), "New chat");
+  const long = titleFrom("word ".repeat(60));
+  assert.ok(long.length <= TITLE_MAX && long.endsWith("…") && !long.includes("wor…"), long);
+});

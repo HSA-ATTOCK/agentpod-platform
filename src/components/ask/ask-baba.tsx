@@ -30,6 +30,7 @@ import { taskOutcome } from "@/lib/baba/transcript";
 import { forgetChat, readChatItems, saveChatItems, saveChatList } from "@/lib/chat/device-cache";
 import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
 import { readShare } from "@/lib/chat/shared-into-baba";
+import { titleFrom } from "@/lib/chat/title";
 import { useToast } from "@/components/ui/toast";
 import { taskTimes } from "@/lib/task-time";
 import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
@@ -80,11 +81,6 @@ function awaitingFinish(items: ChatItem[]) {
 function lastSentAt(items: ChatItem[]) {
   const lastUser = [...items].reverse().find((i) => i.type === "user");
   return lastUser?.type === "user" && lastUser.sentAt ? lastUser.sentAt : Date.now();
-}
-
-function titleFrom(text: string, attachments: ChatAttachment[]) {
-  const source = text || attachments[0]?.name || "New chat";
-  return source.length > 48 ? `${source.slice(0, 47)}…` : source;
 }
 
 type AskBabaProps = {
@@ -172,6 +168,8 @@ export function AskBaba({
       else next.delete(id);
       return next;
     });
+    // This tab now knows better than the last server check (which said running / waiting for your OK)
+    if (!running) setConversations((prev) => (prev.some((c) => c.id === id && c.liveStatus) ? prev.map((c) => (c.id === id ? { ...c, liveStatus: undefined } : c)) : prev));
   }
 
   /** What each live task is following (to pick it up again after the page was hidden). */
@@ -227,9 +225,9 @@ export function AskBaba({
           const mine = byId.get(fresh.id);
           if (!mine) return fresh;
           // The open conversation (or one with unsaved local changes) keeps what's on screen
-          if (mine.id === activeRef.current || !mine.loaded) return { ...mine, title: fresh.title, updatedAt: mine.updatedAt > fresh.updatedAt ? mine.updatedAt : fresh.updatedAt, cost: fresh.cost ?? mine.cost, paused: fresh.paused };
+          if (mine.id === activeRef.current || !mine.loaded) return { ...mine, title: fresh.title, updatedAt: mine.updatedAt > fresh.updatedAt ? mine.updatedAt : fresh.updatedAt, cost: fresh.cost ?? mine.cost, paused: fresh.paused, liveStatus: fresh.liveStatus };
           // Changed elsewhere since we loaded it: reload its messages when it's next opened
-          return fresh.updatedAt > mine.updatedAt ? fresh : mine;
+          return fresh.updatedAt > mine.updatedAt ? fresh : { ...mine, liveStatus: fresh.liveStatus };
         });
         const freshIds = new Set(latest.map((c) => c.id));
         // Keep local conversations the server didn't return (brand new, or older than the latest 50)
@@ -810,7 +808,9 @@ export function AskBaba({
           const unfinished =
             (lastProgress?.type === "progress" && lastProgress.title === "Working on it") ||
             last?.type === "user" ||
-            awaitingFinish(items);
+            awaitingFinish(items) ||
+            // Baba's server says it's still working (e.g. it carried on by itself after an error)
+            conversation.liveStatus === "running";
           if (conversation.sessionId && unfinished && !conversation.paused) {
             const sessionId = conversation.sessionId;
             void runBaba(id, sessionId, (options) => watchBaba(id, options), lastProgress?.id, lastSentAt(items));

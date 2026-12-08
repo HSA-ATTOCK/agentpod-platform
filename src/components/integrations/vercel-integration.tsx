@@ -10,6 +10,7 @@ import { Card } from "@/components/ui/card";
 import { selectClasses } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
+import { useIntegrationSearch } from "./integration-search";
 import { chooseVercelTeam, connectVercel, disconnectVercel, VERCEL_TOKENS_URL, type VercelTeamOption } from "./hosting-client";
 
 export type VercelSummary = {
@@ -80,18 +81,22 @@ export function VercelIntegration({ connection, canManage, available, children }
   }
 
   const showForm = canManage && available && (!connection || editing);
+  const search = useIntegrationSearch();
+  const showVercel = search.visible("vercel");
+  // The Hostinger card (children) hides itself when it doesn't match; the section goes when neither does
+  const showSection = showVercel || search.visible("hostinger");
 
   return (
-    <section className="space-y-3" aria-labelledby="vercel-heading">
+    <section className={showSection ? "space-y-3" : "hidden"} aria-labelledby="vercel-heading">
       {toast}
       <div>
         <h2 id="vercel-heading" className="text-base font-semibold text-foreground">
-          Hosting
+          Websites &amp; hosting
         </h2>
         <p className="text-sm text-muted">Put the websites and apps Baba builds on your own Vercel account, and let Baba set your domain&rsquo;s DNS at Hostinger. Or just ask Baba &ldquo;put my website on Vercel with my domain&rdquo;.</p>
       </div>
       <div className="grid gap-3 lg:grid-cols-2">
-      <Card className="flex flex-col gap-3 p-4">
+      <Card className={showVercel ? "flex flex-col gap-3 p-4" : "hidden"}>
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-3">
             <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-foreground text-background">

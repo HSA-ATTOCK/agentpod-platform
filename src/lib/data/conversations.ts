@@ -1,6 +1,7 @@
 import "server-only";
 import type { Conversation } from "@/types/chat";
 import type { AppContext } from "./context";
+import { liveStatuses } from "./live-status";
 
 const COLUMNS = "id, title, updated_at, claude_session_id, cost_cents, cap_cents, paused, created_by";
 
@@ -22,6 +23,7 @@ export async function listConversations(ctx: AppContext, limit = 50, include?: s
     if (linked) data.push(linked);
   }
 
+  const live = await liveStatuses(ctx.supabase, ctx.workspace.id, data.map((row) => row.id));
   return data.map((row) => ({
     id: row.id,
     title: row.title,
@@ -30,6 +32,7 @@ export async function listConversations(ctx: AppContext, limit = 50, include?: s
     cost: row.claude_session_id ? { cents: row.cost_cents, capCents: row.cap_cents } : undefined,
     paused: row.paused,
     createdBy: row.created_by ?? undefined,
+    liveStatus: live.get(row.id),
     tools: [],
     items: [],
     loaded: false,

@@ -65,8 +65,8 @@ export function ChatHeader({
   }
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-2 sm:px-4">
-      <div className="flex min-w-0 items-center gap-1">
+    <header className="flex min-h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-2 py-1.5 sm:px-4">
+      <div className="flex min-w-0 flex-1 items-center gap-1">
         <button type="button" onClick={onOpenConversations} aria-label="Open conversations" className={`${iconButton} lg:hidden`}>
           <MessagesSquare aria-hidden="true" className="size-5" />
         </button>
@@ -79,6 +79,8 @@ export function ChatHeader({
             <input
               id="rename-conversation"
               autoFocus
+              onFocus={(e) => e.currentTarget.select()}
+              maxLength={200}
               value={draftTitle}
               onChange={(e) => setDraftTitle(e.target.value)}
               onBlur={() => finishRename(true)}
@@ -86,11 +88,14 @@ export function ChatHeader({
                 if (e.key === "Enter") finishRename(true);
                 if (e.key === "Escape") finishRename(false);
               }}
-              className="h-9 min-w-0 rounded-control border border-accent bg-surface-raised px-2.5 text-sm text-foreground focus:outline-none"
+              className="h-9 w-full min-w-0 max-w-2xl flex-1 rounded-control border border-accent bg-surface-raised px-2.5 text-sm text-foreground focus:outline-none"
             />
           </>
         ) : (
-          <h1 className="truncate px-1 text-sm font-semibold text-foreground sm:text-base">{title}</h1>
+          // The whole name, over up to two lines (hover shows it all if it's longer still)
+          <h1 title={title} className="line-clamp-2 min-w-0 break-words px-1 text-sm font-semibold leading-snug text-foreground sm:text-base">
+            {title}
+          </h1>
         )}
 
         {isSample && <Badge tone="info" className="hidden text-[11px] sm:inline-flex">Sample</Badge>}

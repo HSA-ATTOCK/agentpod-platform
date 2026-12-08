@@ -202,6 +202,15 @@ What Baba can then do (every change needs a person's approval):
 - `HOSTINGER_API_URL` (optional, normally unset) points Baba at a different Hostinger API address, for tests.
 - Troubleshooting: "didn't accept the API token" = expired, deleted or mistyped; DNS changes usually show within minutes to an hour (up to 48 hours where old values were cached), then Vercel issues the https certificate by itself.
 
+### C11. Tasks that carry on with the app closed (2026-12-09)
+
+1. Run, in order, in the Supabase SQL editor: `supabase/migrations/20261209090000_baba_followers.sql` and `20261209100000_full_chat_titles.sql`.
+2. Run `npm run baba:setup` (shorter in-between updates in chats), then deploy.
+
+How it works: the server that started a task keeps following it (running connected tools, recording the cost, sending alerts) after the browser goes away. Every minute the in-app scheduler (and `/api/cron/workflows`, if you call it from outside) looks for running tasks that no server is following and picks them up. The `baba_followers` table holds a 90-second lease per chat, renewed every 30 seconds, so with several servers exactly one follows each task. Without the first SQL file everything still works on a single server (a warning is logged), but with two or more servers a task could be followed twice.
+
+Errors: temporary ones (Claude overloaded or rate-limited, time-outs, dropped connections) are retried automatically from where the task stopped, at most twice per message and only within 30 minutes of the error, so opening an old chat never restarts paid work. Billing errors (no credit) are not retried; the chat explains and offers **Continue**.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check).

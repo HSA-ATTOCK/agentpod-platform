@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, MessageSquare, Plus, Search } from "lucide-react";
+import { Hand, Loader2, MessageSquare, Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -160,7 +160,7 @@ export function ConversationList({ conversations, activeId, onSelect, onNewChat,
                 >
                   <MessageSquare aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-subtle" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm">{hit.title}</span>
+                    <span className="line-clamp-2 break-words text-sm leading-snug" title={hit.title}>{hit.title}</span>
                     {hit.snippet && <span className="line-clamp-2 block text-xs text-subtle">{hit.snippet}</span>}
                     <LocalTime iso={hit.updatedAt} format="date" className="block text-[11px] text-subtle" />
                   </span>
@@ -178,25 +178,36 @@ export function ConversationList({ conversations, activeId, onSelect, onNewChat,
             <ul className="space-y-0.5">
               {items.map((conversation) => {
                 const active = conversation.id === activeId;
+                // This tab's own run, or what Baba's server says (so it shows before the chat is opened)
+                const working = runningIds?.has(conversation.id) || conversation.liveStatus === "running";
+                const waiting = !working && conversation.liveStatus === "needs_approval";
                 return (
                   <li key={conversation.id}>
                     <button
                       type="button"
                       onClick={() => onSelect(conversation.id)}
                       aria-current={active ? "page" : undefined}
+                      title={conversation.title}
                       className={cn(
-                        "flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
+                        "flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors",
                         active ? "bg-surface-hover text-foreground" : "text-muted hover:bg-surface-raised hover:text-foreground",
                       )}
                     >
-                      {runningIds?.has(conversation.id) ? (
-                        <Loader2 aria-label="Working" className="size-4 shrink-0 animate-spin text-accent" />
+                      {working ? (
+                        <Loader2 aria-label="Working" className="mt-0.5 size-4 shrink-0 animate-spin text-accent" />
+                      ) : waiting ? (
+                        <Hand aria-label="Waiting for your OK" className="mt-0.5 size-4 shrink-0 text-warning" />
                       ) : (
-                        <MessageSquare aria-hidden="true" className={cn("size-4 shrink-0", active ? "text-accent" : "text-subtle")} />
+                        <MessageSquare aria-hidden="true" className={cn("mt-0.5 size-4 shrink-0", active ? "text-accent" : "text-subtle")} />
                       )}
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm">{conversation.title}</span>
-                        <LocalTime iso={conversation.updatedAt} format={groupLabel(conversation.updatedAt) === "Today" ? "time" : "date"} className="block text-[11px] text-subtle" />
+                        {/* The whole name, over two lines; anything longer shows on hover */}
+                        <span className="line-clamp-2 break-words text-sm leading-snug">{conversation.title}</span>
+                        <span className="flex items-center gap-1.5 text-[11px] text-subtle">
+                          <LocalTime iso={conversation.updatedAt} format={groupLabel(conversation.updatedAt) === "Today" ? "time" : "date"} />
+                          {working && <span className="text-accent">· Working</span>}
+                          {waiting && <span className="text-warning">· Needs your OK</span>}
+                        </span>
                       </span>
                     </button>
                   </li>

@@ -30,13 +30,13 @@ You can switch chats or pages while Baba works; tasks keep running.
 
 | Page | For |
 |---|---|
-| Ask Baba | Chats. Use the search bar at the top to find any chat, message, task, file or workflow. Edit your last message with the pencil. |
+| Ask Baba | Chats. Use the search bar at the top to find any chat, message, task, file or workflow. Edit your last message with the pencil. A spinner next to a chat means Baba is working on it; a hand means it needs your OK. Tasks keep running, and alerts keep coming, after you close the app. |
 | Dashboard / Activity | What Baba did, cost and results. |
 | AI Agents | Baba's specialists, and **your own agents**: create a specialist (or start from a template) with your instructions, model (Claude, or OpenAI/Gemini if your platform allows them), web access, connected tools (read-only) and cost limit. |
 | Workflows | Saved tasks: run on demand, on a schedule (your workspace's time zone) or from a webhook link. Add steps: *Do*, *Only continue if*, *Ask me first*, *Notify me*; drag them into order and see the flow diagram. Every change is kept as a version. |
 | Websites | Preview links, version history, restore, publish live, your own domain (follow the DNS steps shown, then Check domain), form messages from your site with CSV download. |
 | Memory | Facts Baba remembers about your business, and a knowledge base (PDF, Word, text files or pasted text) it searches. |
-| Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, API keys and databases. |
+| Integrations | Connect Google, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger, Stripe, GitHub, Notion, API keys and databases. Search by name or by what you want done ("hosting", "invoices"); press / to jump to the search. |
 | Usage & billing | Spend against your limits, plan allowances, plans, invoices. |
 | Settings / Profile | Workspace, team and roles, notifications, two-step verification, download your data, delete your account. |
 

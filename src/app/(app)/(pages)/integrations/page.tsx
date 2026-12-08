@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { NativeIntegrations, type NativeService } from "@/components/integrations/native-integrations";
 import { HostingerIntegration } from "@/components/integrations/hostinger-integration";
+import { IntegrationSearchProvider, SearchVisible } from "@/components/integrations/integration-search";
 import { VercelIntegration } from "@/components/integrations/vercel-integration";
 import { IntegrationsView, type ApiKeyRow, type GoogleAccountRow } from "@/components/pages/integrations-view";
 import { listOAuthAccounts, oauthAppId, oauthRedirectUri, PROVIDERS, type OAuthProvider } from "@/lib/integrations/oauth-apps";
@@ -96,21 +97,26 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
       }));
 
   return (
-    <div className="space-y-10">
-    <IntegrationsView
-      googleAccounts={googleAccounts}
-      apiKeys={apiKeys}
-      googleConfigured={Boolean(client)}
-      googleApp={{ clientId: ownAppId, platformAvailable: isGoogleConfigured(), redirectUri: `${serverOrigin()}/api/integrations/google/callback` }}
-      keysAvailable={isAdminConfigured()}
-      canManage={canManage(ctx.workspace.role)}
-      flash={{ connected: one(params.connected), account: one(params.account), error: one(params.error) }}
-    />
-    <NativeIntegrations services={native} canManage={canManage(ctx.workspace.role)} available={admin} />
-    <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
-      <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
-    </VercelIntegration>
-    </div>
+    // One search box filters every section on the page
+    <IntegrationSearchProvider>
+      <div className="space-y-10">
+        <IntegrationsView
+          googleAccounts={googleAccounts}
+          apiKeys={apiKeys}
+          googleConfigured={Boolean(client)}
+          googleApp={{ clientId: ownAppId, platformAvailable: isGoogleConfigured(), redirectUri: `${serverOrigin()}/api/integrations/google/callback` }}
+          keysAvailable={isAdminConfigured()}
+          canManage={canManage(ctx.workspace.role)}
+          flash={{ connected: one(params.connected), account: one(params.account), error: one(params.error) }}
+        />
+        <NativeIntegrations services={native} canManage={canManage(ctx.workspace.role)} available={admin} />
+        <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
+          <SearchVisible id="hostinger">
+            <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+          </SearchVisible>
+        </VercelIntegration>
+      </div>
+    </IntegrationSearchProvider>
   );
 }
 

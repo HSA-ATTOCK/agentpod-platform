@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { useIntegrationSearch } from "./integration-search";
 
 export type NativeService = {
   key: "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify";
@@ -23,7 +24,7 @@ export type NativeService = {
   steps: string[];
 };
 
-/** Slack, HubSpot and Microsoft 365 on the Integrations page. */
+/** Slack, HubSpot, Microsoft 365, QuickBooks, Xero and Shopify on the Integrations page (filtered by the page's search). */
 export function NativeIntegrations({ services, canManage, available }: { services: NativeService[]; canManage: boolean; available: boolean }) {
   const router = useRouter();
   const { toast, showToast } = useToast();
@@ -31,6 +32,8 @@ export function NativeIntegrations({ services, canManage, available }: { service
   const [form, setForm] = useState({ clientId: "", secret: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const search = useIntegrationSearch();
+  const shown = services.filter((s) => search.visible(s.key)).sort((a, b) => search.rank(a.key) - search.rank(b.key));
 
   async function post(url: string, method: string, body: unknown) {
     const res = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -71,21 +74,26 @@ export function NativeIntegrations({ services, canManage, available }: { service
   }
 
   return (
-    <section className="space-y-3">
+    <section className={shown.length === 0 ? "hidden" : "space-y-3"} aria-labelledby="business-apps-title">
       {toast}
       <div>
-        <h2 className="text-base font-semibold text-foreground">Slack, HubSpot, Microsoft 365, QuickBooks, Xero and Shopify</h2>
-        <p className="text-sm text-muted">Each workspace uses its own app for these services (one-time setup). Or just ask Baba &ldquo;connect my Slack&rdquo;.</p>
+        <h2 id="business-apps-title" className="text-base font-semibold text-foreground">
+          Business apps
+        </h2>
+        <p className="text-sm text-muted">
+          Slack, HubSpot, Microsoft 365 (Outlook), QuickBooks, Xero and Shopify. Each needs a one-time app setup for this workspace (Set up
+          app), then Connect. Or just ask Baba &ldquo;connect my Slack&rdquo; and it will walk you through it.
+        </p>
       </div>
-      <div className="grid gap-3 lg:grid-cols-3">
-        {services.map((s) => (
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {shown.map((s) => (
           <Card key={s.key} className="flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="font-medium text-foreground">{s.name}</p>
                 <p className="text-xs text-muted">{s.what}</p>
               </div>
-              {s.accounts.length > 0 ? <Badge tone="success">Connected</Badge> : s.appClientId ? <Badge tone="info">App ready</Badge> : <Badge>Not set up</Badge>}
+              {s.accounts.length > 0 ? <Badge tone="success">Connected</Badge> : s.appClientId ? <Badge tone="info">Ready to connect</Badge> : <Badge>Needs setup</Badge>}
             </div>
             {s.accounts.length > 0 && (
               <ul className="space-y-1.5 text-sm">

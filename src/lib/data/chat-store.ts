@@ -3,6 +3,7 @@
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import type { Json } from "@/types/database";
 import type { ChatItem, Conversation } from "@/types/chat";
+import { liveStatuses } from "./live-status";
 
 /**
  * Saving and loading Ask Baba conversations from the browser.
@@ -69,7 +70,8 @@ export async function listRecentConversations(workspaceId: string, limit = 50): 
     .order("updated_at", { ascending: false })
     .limit(limit);
   if (error) throw new Error(error.message);
-  return data.map(toConversation);
+  const live = await liveStatuses(getSupabaseBrowser(), workspaceId, data.map((row) => row.id));
+  return data.map((row) => ({ ...toConversation(row), liveStatus: live.get(row.id) }));
 }
 
 /** One conversation (without its messages), e.g. an older one a search result points to. Null when it's gone. */

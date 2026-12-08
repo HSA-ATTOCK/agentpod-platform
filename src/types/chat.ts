@@ -178,6 +178,11 @@ export type Conversation = {
   cost?: { cents: number; capCents: number | null };
   /** True while the conversation is paused at its spending cap. */
   paused?: boolean;
+  /**
+   * From the server: Baba is still working on this chat's latest task, or waiting for your OK,
+   * even if nobody has it open (so the chat list can show it straight away).
+   */
+  liveStatus?: "running" | "needs_approval";
   /** Who started it (only they, owners and admins can rename or delete it). */
   createdBy?: string;
   tools: ToolId[];
