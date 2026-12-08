@@ -52,3 +52,35 @@ export async function registerServiceWorker(): Promise<ServiceWorkerRegistration
     return null;
   }
 }
+
+/**
+ * When someone signs out on this device: stop Baba's notifications here (so the next person using
+ * this phone or computer doesn't get them), remove anything shared into Baba that wasn't sent yet,
+ * and clear the number on the app icon. Never holds up signing out for more than `timeoutMs`.
+ */
+export function forgetDeviceOnSignOut(timeoutMs = 2000): Promise<void> {
+  const work = (async () => {
+    const tasks: Promise<unknown>[] = [];
+    if ("caches" in window) tasks.push(caches.delete("baba-share").catch(() => false));
+    const nav = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
+    if (nav.clearAppBadge) tasks.push(nav.clearAppBadge().catch(() => undefined));
+    if ("serviceWorker" in navigator) {
+      tasks.push(
+        (async () => {
+          const registration = await navigator.serviceWorker.getRegistration("/");
+          const subscription = await registration?.pushManager?.getSubscription();
+          if (!subscription) return;
+          // Remove it on Baba's server first (needs the session that's about to end), then in the browser
+          await fetch("/api/push", {
+            method: "DELETE",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ endpoint: subscription.endpoint }),
+          }).catch(() => undefined);
+          await subscription.unsubscribe().catch(() => false);
+        })().catch(() => undefined),
+      );
+    }
+    await Promise.all(tasks);
+  })();
+  return Promise.race([work, new Promise<void>((resolve) => setTimeout(resolve, timeoutMs))]);
+}

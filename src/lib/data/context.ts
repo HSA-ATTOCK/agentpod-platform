@@ -41,7 +41,7 @@ const MEMBERSHIPS =
  * Returns null when nobody is signed in. All data access goes through this
  * user's Supabase client, so Row Level Security always applies.
  */
-export const getAppContext = cache(async (): Promise<AppContext | null> => {
+export const getAppContext = cache(async (workspaceId?: string): Promise<AppContext | null> => {
   // Signed-in data is per request (and checking the session reads the clock), so never prerender it
   await connection();
   const supabase = await getSupabaseServer();
@@ -71,7 +71,9 @@ export const getAppContext = cache(async (): Promise<AppContext | null> => {
   const usable = memberships.filter((m) => m.workspaces);
   if (!profile || usable.length === 0) return null;
 
-  const chosenId = (await cookies()).get(WORKSPACE_COOKIE)?.value;
+  // A request can name its workspace (an Approve button on a notification from another workspace);
+  // otherwise the one the person last chose. Either way only a workspace they belong to is used.
+  const chosenId = workspaceId ?? (await cookies()).get(WORKSPACE_COOKIE)?.value;
   const current = usable.find((m) => m.workspaces!.id === chosenId) ?? usable[0];
   const ws = current.workspaces!;
   // The platform admin's plan and limits; the stricter of theirs and the workspace's own settings applies

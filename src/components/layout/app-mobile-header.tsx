@@ -51,7 +51,7 @@ export function AppMobileHeader({ workspace, workspaces, invites, user }: AppMob
   }, [open]);
 
   return (
-    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] lg:hidden">
+    <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-border bg-surface px-4 lg:hidden">
       <Logo size="sm" href={routes.dashboard} />
 
       <div className="flex items-center gap-1">

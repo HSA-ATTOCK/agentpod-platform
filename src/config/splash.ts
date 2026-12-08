@@ -5,8 +5,9 @@
  * [CSS width, CSS height, pixel ratio]
  */
 export const SPLASH_DEVICES: readonly [number, number, number][] = [
-  [440, 956, 3], // iPhone 16 Pro Max
-  [402, 874, 3], // iPhone 16 Pro
+  [440, 956, 3], // iPhone 16 Pro Max, 17 Pro Max
+  [420, 912, 3], // iPhone Air
+  [402, 874, 3], // iPhone 16 Pro, 17, 17 Pro
   [430, 932, 3], // iPhone 14/15 Pro Max, 15/16 Plus
   [393, 852, 3], // iPhone 14/15 Pro, 15, 16
   [428, 926, 3], // iPhone 12/13 Pro Max, 14 Plus

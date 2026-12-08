@@ -1,6 +1,15 @@
 # Changelog
 
 ## 2026-12-09
+- **App (installed Baba) fixes.**
+  - **Signing out turns off Baba's notifications on that phone or computer**, so the next person using it doesn't get them. It also removes anything shared into Baba that wasn't sent yet, and clears the number on the app icon.
+  - **Notifications from another workspace work.** Tapping one opens the right workspace (before, you saw "not found" if you were working in a different one), and its **Approve** / **Decline** buttons work too. Links in task emails switch workspace the same way.
+  - **Android: the Install button shows reliably.** The phone's install offer sometimes came before the page was ready and the banner never appeared.
+  - **iPad in landscape gets the "Add to Home Screen" tip too.**
+  - **Launch picture for iPhone Air**; older iPhones also open Baba full screen from the Home Screen.
+  - The phone header no longer adds extra space beside the notch in landscape.
+  - The app keeps a copy of at most 300 of its own files (it used to keep every old version forever), and refreshes its icons when they change.
+  - The service worker, offline page and app manifest load even when a sign-in can't be refreshed.
 - **Phone and tablet check of every screen.** All 49 pages (public, signed-in, settings tabs and admin) were opened at 6 screen sizes (small iPhone, Android, iPhone, iPhone Max, iPad, laptop) and checked for sideways scrolling, cut-off text, small text boxes that make iPhones zoom, and errors. Fixed: Usage, Admin overview and Admin usage scrolled sideways on phones (wide tables and long numbers now stay inside their cards); a long file path in Admin → Insights pushed the page wider; Activity scrolled a little sideways on a laptop; Admin → Errors squeezed the message into a thin column next to the buttons on phones (the buttons now go underneath); Admin → Users' search box sat in an odd spot on phones (now full width).
 - **Fix: the sign-in page could show "Passkey sign-in didn't work" before you did anything.** The passkey suggestions in the email box start by themselves; any problem with them (for example passkeys switched off in Supabase) showed as an error to everyone. They now stay quiet unless you actually picked a passkey, and the passkey button is hidden when passkeys are switched off.
 - **Fix: a chat paused at the spending cap while the app was closed couldn't be continued.** The "paused" email arrived, but back in the app there was no **Continue task** card, sending a message only added "Click Continue above" notes, and their Continue button did nothing. Now: opening such a chat first catches up on what Baba said while you were away, then shows the card with Continue; every Continue button on a paused chat (including those notes in chats that already have them) raises the cap and carries on; and a message typed while paused stays in the box with one clear note instead of a new one per try.

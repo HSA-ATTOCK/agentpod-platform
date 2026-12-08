@@ -3,10 +3,12 @@
 import { useEffect } from "react";
 import { routes } from "@/config/routes";
 import { claimDeviceCache, clearDeviceCache } from "@/lib/chat/device-cache";
+import { forgetDeviceOnSignOut } from "@/lib/pwa/client";
 
 /**
  * Looks after the copy of recent chats kept on this device (see lib/chat/device-cache):
- * it belongs to whoever is signed in, and is deleted when they sign out.
+ * it belongs to whoever is signed in, and is deleted when they sign out. Signing out also turns off
+ * Baba's notifications on this device, so the next person here doesn't get them.
  */
 export function DeviceCacheGuard({ userId }: { userId: string }) {
   useEffect(() => {
@@ -20,7 +22,7 @@ export function DeviceCacheGuard({ userId }: { userId: string }) {
       if (!(form instanceof HTMLFormElement) || event.defaultPrevented) return;
       if (new URL(form.action, window.location.href).pathname !== routes.signOut) return;
       event.preventDefault();
-      void clearDeviceCache().finally(() => form.submit());
+      void Promise.allSettled([clearDeviceCache(), forgetDeviceOnSignOut()]).finally(() => form.submit());
     }
     document.addEventListener("submit", onSubmit);
     return () => document.removeEventListener("submit", onSubmit);

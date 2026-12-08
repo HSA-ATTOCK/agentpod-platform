@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { routes } from "@/config/routes";
 import { publicUrl } from "@/lib/origin";
+import { WORKSPACE_COOKIE } from "@/lib/data/workspace-cookie";
 import { refreshSession } from "@/lib/supabase/proxy";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Pages that need a signed-in user
 const PROTECTED = [
@@ -49,12 +52,27 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(publicUrl(request, routes.ask));
   }
 
+  // A link to a chat in another workspace (from a notification or an email): switch to that
+  // workspace first. Only a workspace the person belongs to is ever used (checked on the server).
+  const ws = request.nextUrl.searchParams.get("ws");
+  if (userId && path === routes.ask && ws) {
+    const url = publicUrl(request, path);
+    request.nextUrl.searchParams.forEach((value, key) => {
+      if (key !== "ws") url.searchParams.append(key, value);
+    });
+    const redirect = NextResponse.redirect(url);
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    if (UUID.test(ws)) redirect.cookies.set(WORKSPACE_COOKIE, ws, { path: "/", maxAge: 31536000, sameSite: "lax" });
+    return redirect;
+  }
+
   return response;
 }
 
 export const config = {
   matcher: [
-    // Everything except static files and images
-    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
+    // Everything except static files, images and the installed app's own files (service worker,
+    // offline page, manifest), which must load even when the session can't be refreshed
+    "/((?!_next/static|_next/image|favicon.ico|sw\\.js$|offline\\.html$|manifest\\.webmanifest$|.*\\.(?:svg|png|jpg|jpeg|gif|webp|ico)$).*)",
   ],
 };

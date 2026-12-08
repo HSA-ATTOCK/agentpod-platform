@@ -23,18 +23,21 @@ function followAfterDecision(conversation: ConversationRow, ctx: AppContext, ori
 
 /**
  * POST /api/baba/confirm — the user's answer to an approval card.
- * Body: { conversationId, toolUseId, allow }
+ * Body: { conversationId, toolUseId, allow, workspaceId? }
  * For connected tools (send email, create event…) this runs the action on approval.
  */
 export async function POST(request: Request) {
-  const gate = await babaGate({ write: true });
-  if (!gate.ok) return gate.response;
-
-  const { conversationId, toolUseId, allow } = (await request.json().catch(() => ({}))) as {
+  const { conversationId, toolUseId, allow, workspaceId } = (await request.json().catch(() => ({}))) as {
     conversationId?: string;
     toolUseId?: string;
     allow?: boolean;
+    workspaceId?: string;
   };
+  // workspaceId: sent by a notification's Approve button, which may belong to a workspace other than
+  // the one open in the app. Only a workspace the person is a member of is used, with their role in it.
+  const gate = await babaGate({ write: true, workspaceId });
+  if (!gate.ok) return gate.response;
+
   if (typeof toolUseId !== "string" || !toolUseId || typeof allow !== "boolean") {
     return Response.json({ error: "Missing toolUseId or allow." }, { status: 400 });
   }

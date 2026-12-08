@@ -6,6 +6,8 @@ import { isIos, isStandalone } from "@/lib/pwa/client";
 
 /** Chrome / Edge / Samsung Internet on Android: the browser's own "Install app" prompt. */
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed" }> };
+/** Kept by a small script in the root layout when the offer came before this code was ready. */
+type WithEarlyOffer = Window & { __babaInstall?: InstallPromptEvent | null };
 
 const DISMISSED_KEY = "baba:install-dismissed";
 const ASK_AGAIN_AFTER = 30 * 24 * 60 * 60 * 1000; // a month
@@ -42,6 +44,9 @@ export function InstallBanner() {
     }
     window.addEventListener("beforeinstallprompt", onPrompt);
     window.addEventListener("appinstalled", onInstalled);
+    // An offer that came before this code was ready (kept by the root layout's script)
+    const early = (window as WithEarlyOffer).__babaInstall;
+    const earlyTimer = early ? window.setTimeout(() => onPrompt(early), 0) : undefined;
 
     // iPhone / iPad Safari: no install event exists, so explain the steps (other iOS browsers can't add apps on older iOS)
     const ua = navigator.userAgent;
@@ -52,6 +57,7 @@ export function InstallBanner() {
       window.removeEventListener("beforeinstallprompt", onPrompt);
       window.removeEventListener("appinstalled", onInstalled);
       window.clearTimeout(timer);
+      window.clearTimeout(earlyTimer);
     };
   }, []);
 
@@ -69,7 +75,9 @@ export function InstallBanner() {
     if (!prompt) return;
     await prompt.prompt();
     const { outcome } = await prompt.userChoice;
+    // An offer can be used once
     promptRef.current = null;
+    (window as WithEarlyOffer).__babaInstall = null;
     if (outcome === "accepted") setMode("hidden");
     else dismiss();
   }
@@ -77,7 +85,7 @@ export function InstallBanner() {
   if (mode === "hidden") return null;
 
   return (
-    <div role="region" aria-label="Install Baba" className="flex items-center gap-3 border-b border-accent/20 bg-accent/10 px-4 py-2.5 lg:hidden">
+    <div role="region" aria-label="Install Baba" className="flex items-center gap-3 border-b border-accent/20 bg-accent/10 px-4 py-2.5">
       {/* eslint-disable-next-line @next/next/no-img-element -- tiny static icon */}
       <img src="/icons/icon-192.png" alt="" className="size-9 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1 text-xs">

@@ -19,7 +19,7 @@ export type PushMessage = {
   /** Notifications with the same tag replace each other (e.g. one per chat). */
   tag?: string;
   /** Baba is waiting for an OK: shows Approve / Decline buttons (ids only, the server checks everything again). */
-  approval?: { conversationId: string; toolUseId: string };
+  approval?: { conversationId: string; toolUseId: string; workspaceId?: string };
   /** Number shown on the app icon (things waiting for the person); without it the icon gets a dot. */
   badge?: number;
   /** Approvals: may come through during quiet hours if the person allows it. */

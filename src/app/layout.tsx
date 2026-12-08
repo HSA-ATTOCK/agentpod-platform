@@ -28,7 +28,13 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: siteConfig.name, statusBarStyle: "black", startupImage: appleStartupImages },
   icons: { apple: "/icons/apple-touch-icon.png" },
   formatDetection: { telephone: false },
+  // Next.js writes the newer "mobile-web-app-capable"; iPhones on older iOS still read only Apple's name
+  other: { "apple-mobile-web-app-capable": "yes" },
 };
+
+// Android's "Install app" offer can arrive before the page's code is ready. Keep it for the
+// install banner (components/layout/install-banner.tsx) so its Install button still appears.
+const KEEP_INSTALL_OFFER = `window.addEventListener("beforeinstallprompt",function(e){if(matchMedia("(pointer: coarse)").matches)e.preventDefault();window.__babaInstall=e;});window.addEventListener("appinstalled",function(){window.__babaInstall=null;});`;
 
 export const viewport: Viewport = {
   themeColor: "#0a0a0b",
@@ -48,6 +54,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col bg-background font-sans text-foreground" suppressHydrationWarning>
+        <script dangerouslySetInnerHTML={{ __html: KEEP_INSTALL_OFFER }} />
         <LaunchScreen />
         {children}
       </body>

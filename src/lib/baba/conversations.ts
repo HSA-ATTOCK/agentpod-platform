@@ -43,11 +43,11 @@ type Gate = { ok: true; ctx: AppContext } | { ok: false; response: Response };
  * Checks Baba is set up and the caller is signed in.
  * `write` also requires a role that may start or steer work (not a Viewer).
  */
-export async function babaGate({ write }: { write: boolean }): Promise<Gate> {
+export async function babaGate({ write, workspaceId }: { write: boolean; workspaceId?: string }): Promise<Gate> {
   const unavailable = babaUnavailable();
   if (unavailable) return { ok: false, response: unavailable };
 
-  const ctx = await getAppContext();
+  const ctx = await getAppContext(typeof workspaceId === "string" && UUID.test(workspaceId) ? workspaceId : undefined);
   if (!ctx) {
     const account = await getAccount(await getSupabaseServer());
     if (account && account.status !== "approved") {
@@ -150,14 +150,15 @@ async function notify(
       ? sendPush([ctx.user.id], {
           title: `${PUSH_COPY[kind]}: ${request.replace(/\s+/g, " ").slice(0, 80)}`,
           body: detail ?? (kind === "task_finished" ? "Tap to see the result." : "Tap to open the chat."),
-          url: `${routes.ask}?c=${conversationId}`,
+          // ws: opens the right workspace even when the person is working in another one
+          url: `${routes.ask}?c=${conversationId}&ws=${ctx.workspace.id}`,
           tag: `chat-${conversationId}`,
           ...(kind === "approval_needed"
             ? {
                 urgent: true,
                 badge,
                 // Viewers can't approve, so their notification has no buttons
-                approval: approval && ctx.workspace.role !== "viewer" ? { conversationId, toolUseId: approval.toolUseId } : undefined,
+                approval: approval && ctx.workspace.role !== "viewer" ? { conversationId, toolUseId: approval.toolUseId, workspaceId: ctx.workspace.id } : undefined,
               }
             : {}),
         })
@@ -203,7 +204,7 @@ const EMAIL_FOR: Partial<Record<"succeeded" | "failed" | "paused" | "needs_appro
 export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId?: string, origin?: string) {
   // Spending and status are written by the server: users can't change them through the API
   const supabase = isAdminConfigured() ? (getSupabaseAdmin() as unknown as AppContext["supabase"]) : ctx.supabase;
-  const chatUrl = origin ? `${origin}${routes.ask}?c=${conversation.id}` : null;
+  const chatUrl = origin ? `${origin}${routes.ask}?c=${conversation.id}&ws=${conversation.workspace_id}` : null;
   const approvalsEmailed = new Set<string>();
   let costCents: number | undefined;
   let capCents: number | null | undefined;

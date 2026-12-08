@@ -3,7 +3,10 @@
  * Baba's own unchanging files. Pages and data always come fresh from the server (nothing private
  * is stored here).
  */
-const VERSION = "baba-v2";
+// Change the number when offline.html or the precached icons change, so phones fetch the new ones
+const VERSION = "baba-v3";
+// The app's fingerprinted files from past versions pile up; only the most recent ones are kept
+const MAX_STATIC_FILES = 300;
 const OFFLINE_URL = "/offline.html";
 const PRECACHE = [OFFLINE_URL, "/icons/icon-192.png", "/icons/badge-96.png"];
 // Something shared into Baba from another app (Android Share menu), kept until Ask Baba picks it up
@@ -76,21 +79,45 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Baba's own files with a fingerprint in the name never change: keep a copy for instant loading
-  if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
+  if (url.pathname.startsWith("/_next/static/")) {
     event.respondWith(
       caches.open(VERSION).then((cache) =>
         cache.match(request).then(
           (cached) =>
             cached ||
             fetch(request).then((response) => {
-              if (response.ok) cache.put(request, response.clone());
+              if (response.ok) event.waitUntil(cache.put(request, response.clone()).then(() => trimStatic(cache)));
               return response;
             }),
         ),
       ),
     );
+    return;
+  }
+
+  // Icons keep their names when they change: show the copy straight away, and fetch a fresh one for next time
+  if (url.pathname.startsWith("/icons/")) {
+    const cache = caches.open(VERSION);
+    const fresh = cache.then((c) =>
+      fetch(request).then((response) => (response.ok ? c.put(request, response.clone()).then(() => response) : response)),
+    );
+    // The worker stays awake until the fresh copy is saved, even after the cached one was shown
+    event.waitUntil(fresh.catch(() => undefined));
+    event.respondWith(
+      cache
+        .then((c) => c.match(request))
+        .then((cached) => cached || fresh)
+        .catch(() => Response.error()),
+    );
   }
 });
+
+/** Keeps only the most recent app files (a cache lists its entries oldest first). */
+async function trimStatic(cache) {
+  const keys = (await cache.keys()).filter((key) => new URL(key.url).pathname.startsWith("/_next/static/"));
+  const extra = keys.length - MAX_STATIC_FILES;
+  if (extra > 0) await Promise.all(keys.slice(0, extra).map((key) => cache.delete(key)));
+}
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -138,7 +165,7 @@ async function answerApproval(approval, allow, url) {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ conversationId: approval.conversationId, toolUseId: approval.toolUseId, allow }),
+      body: JSON.stringify({ conversationId: approval.conversationId, toolUseId: approval.toolUseId, workspaceId: approval.workspaceId, allow }),
     });
     ok = response.ok;
     if (!ok) message = ((await response.json().catch(() => ({}))) || {}).error || "";
