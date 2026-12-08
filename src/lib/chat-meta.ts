@@ -48,6 +48,8 @@ export function itemToPlainText(item: ChatItem): string {
           return [block.columns, ...block.rows].map((row) => row.join(" | ")).join("\n");
         })
         .join("\n\n");
+    case "deploy_progress":
+      return [`Vercel deploy of ${item.progress.project}: ${item.progress.phase}`, item.progress.url, item.progress.message].filter(Boolean).join("\n");
     default:
       return "";
   }

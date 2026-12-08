@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { strToU8, zipSync } from "fflate";
 import {
   cleanDomain,
+  cardLines,
   createVercelApi,
+  deployPhase,
   domainAddedText,
   domainCheckText,
   projectName,
@@ -17,6 +19,7 @@ import {
   vercelSiteOrigins,
   withStaticConfig,
 } from "../../src/lib/integrations/vercel-api";
+import type { DeployProgress } from "../../src/types/chat";
 
 /**
  * A fake Vercel that answers like api.vercel.com (shapes from Vercel's official SDK): it keeps
@@ -227,6 +230,71 @@ test("vercel: a failed build reports Vercel's error and the end of the log, with
   // "auto": Vercel detects the framework itself
   assert.deepEqual(fake.calls.find((c) => c.path === "/v11/projects")?.body, { name: "broken-app" });
   assert.equal((fake.calls.find((c) => c.path === "/v13/deployments")?.body as { projectSettings?: unknown }).projectSettings, undefined);
+});
+
+test("vercel: the deploy card follows the deploy, from upload through the build log to the live link", async () => {
+  const fake = fakeVercel({ buildingPolls: 3 });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  const seen: DeployProgress[] = [];
+  const run = await runDeployment(api, {
+    project: "acme-bakery",
+    files: [{ path: "index.html", bytes: enc("<h1>Hi</h1>") }],
+    production: true,
+    framework: "static",
+    pollMs: 0,
+    startedAt: 1000,
+    onProgress: (p) => seen.push(p),
+  });
+  assert.equal(run.ready, true);
+  const phases = seen.map((p) => p.phase);
+  assert.equal(phases[0], "uploading");
+  assert.ok(phases.includes("building"), `building is shown (${phases.join(", ")})`);
+  assert.equal(phases.at(-1), "ready");
+  const last = seen.at(-1)!;
+  assert.equal(last.url, "https://acme-bakery.vercel.app");
+  assert.equal(last.startedAt, 1000, "the timer runs from when the deploy started");
+  assert.equal(last.files, 1);
+  assert.ok(seen.some((p) => p.lines.length > 0), "the build log's latest lines are shown while it builds");
+  assert.ok(seen.every((p, i) => i === 0 || p.updatedAt >= seen[i - 1].updatedAt));
+});
+
+test("vercel: the deploy card shows a failed build with Vercel's message and the end of the log", async () => {
+  const fake = fakeVercel({ failBuild: true });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  let last: DeployProgress | undefined;
+  await runDeployment(api, { project: "broken-app", files: [{ path: "package.json", bytes: enc("{}") }], production: true, framework: "auto", pollMs: 0, onProgress: (p) => (last = p) });
+  assert.equal(last?.phase, "failed");
+  assert.ok(last?.lines.some((l) => /Type error/.test(l)));
+  assert.ok(last?.lines.every((l) => !l.includes("\u001b")));
+});
+
+test("vercel: a progress listener that throws never stops the deploy", async () => {
+  const fake = fakeVercel();
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  const run = await runDeployment(api, {
+    project: "acme",
+    files: [{ path: "index.html", bytes: enc("x") }],
+    production: true,
+    framework: "static",
+    pollMs: 0,
+    onProgress: () => {
+      throw new Error("card broke");
+    },
+  });
+  assert.equal(run.ready, true);
+});
+
+test("vercel: deploy phases and card lines", () => {
+  assert.equal(deployPhase({ readyState: "QUEUED" }), "queued");
+  assert.equal(deployPhase({ readyState: "INITIALIZING" }), "queued");
+  assert.equal(deployPhase({ readyState: "BUILDING" }), "building");
+  assert.equal(deployPhase({ readyState: "READY", target: "production", aliasAssigned: false }), "finishing", "live once the address is assigned");
+  assert.equal(deployPhase({ readyState: "READY", target: "production", aliasAssigned: true }), "ready");
+  assert.equal(deployPhase({ readyState: "READY", target: null }), "ready");
+  assert.equal(deployPhase({ readyState: "ERROR" }), "failed");
+  assert.equal(deployPhase({ readyState: "CANCELED" }), "canceled");
+  assert.deepEqual(cardLines("a\n\n  \nb  \nc\nd", 2), ["c", "d"]);
+  assert.equal(cardLines("x".repeat(500))[0].length, 221);
 });
 
 test("vercel: a build that outlasts the wait says it's still building, with the deployment id", async () => {

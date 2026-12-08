@@ -99,6 +99,8 @@ export type ChatItem =
       summary: string;
       status: ApprovalStatus;
     }
+  /** A Vercel deploy in progress (updated live), then its result. */
+  | { id: string; type: "deploy_progress"; toolUseId: string; progress: DeployProgress }
   | { id: string; type: "error"; text: string; action?: { label: string; href: string } }
   | { id: string; type: "text"; text: string }
   /** A reply from Baba written in Markdown. */
@@ -196,4 +198,24 @@ export type Conversation = {
   items: ChatItem[];
   /** False until the conversation's saved messages have been fetched. */
   loaded?: boolean;
+};
+
+/** Where a Vercel deploy has got to, as the deploy card shows it. */
+export type DeployProgress = {
+  /** preparing: reading the files; uploading; queued/building at Vercel; finishing: assigning the address. */
+  phase: "preparing" | "uploading" | "queued" | "building" | "finishing" | "ready" | "failed" | "canceled" | "timeout";
+  project: string;
+  production: boolean;
+  /** When the deploy started and when this update was made (ms since 1970). */
+  startedAt: number;
+  updatedAt: number;
+  files?: number;
+  /** The site's address (live once ready). */
+  url?: string;
+  /** Vercel's page for this deployment (build details and logs). */
+  inspectorUrl?: string;
+  /** The latest lines of the build log. */
+  lines: string[];
+  /** Why it failed, in Vercel's words. */
+  message?: string;
 };

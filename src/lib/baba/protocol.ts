@@ -1,3 +1,4 @@
+import type { DeployProgress } from "@/types/chat";
 import type { ChatModelChoice } from "./chat-models";
 
 /**
@@ -18,6 +19,8 @@ export type BabaStreamEvent =
   | { type: "message"; id: string; text: string }
   /** `fresh`: false when this approval was asked for earlier and is only being shown again (no new notification). */
   | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean }
+  /** A Vercel deploy's progress (`id`: the tool call), sent again with each change. */
+  | { type: "deploy_progress"; id: string; progress: DeployProgress }
   | { type: "files"; files: { id: string; name: string; sizeBytes: number }[] }
   | { type: "usage"; costCents: number; capCents: number | null }
   /** Baba asks the user to connect a service: show a Connect button in the chat. */

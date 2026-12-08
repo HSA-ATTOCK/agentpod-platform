@@ -51,6 +51,7 @@ import {
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import type { BabaStreamEvent } from "./protocol";
 import { getClaude } from "./server";
@@ -116,7 +117,9 @@ const OUTSIDE_CONTENT =
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
-async function runTool(name: string, input: Input, scope: { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext }) {
+type ToolScope = { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext; onProgress?: (progress: DeployProgress) => void };
+
+async function runTool(name: string, input: Input, scope: ToolScope) {
   // Never throw: an unanswered tool call leaves the session waiting forever
   const raw = await runToolInner(name, input, scope).catch((error: unknown) => {
     console.error(`[custom-tools] ${name}`, error);
@@ -139,10 +142,10 @@ async function runTool(name: string, input: Input, scope: { workspaceId: string;
   return result;
 }
 
-async function runToolInner(name: string, input: Input, scope: { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext }) {
+async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
-  if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
+  if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
   if (GOOGLE_TOOL_NAMES.has(name)) return runGoogleTool(name, input, scope);
@@ -181,6 +184,12 @@ const inFlight = (store.__babaToolCalls ??= new Set<string>());
 // Approved steps that run on after the click (a deploy takes minutes), until their answer is sent
 const runStore = globalThis as unknown as { __babaApprovedRuns?: Map<string, Promise<unknown>> };
 const approvedRuns = (runStore.__babaApprovedRuns ??= new Map<string, Promise<unknown>>());
+// Live progress of approved deploys running on this server, for whoever follows the chat
+type ProgressHub = { latest?: DeployProgress; listeners: Set<(progress: DeployProgress) => void> };
+const hubStore = globalThis as unknown as { __babaDeployProgress?: Map<string, ProgressHub> };
+const progressHubs = (hubStore.__babaDeployProgress ??= new Map<string, ProgressHub>());
+const FINISHED_PHASES = new Set<DeployProgress["phase"]>(["ready", "failed", "canceled", "timeout"]);
+
 /** The longest an approved step can take (a Vercel deploy waits up to 12 minutes), plus a margin. */
 const APPROVED_STEP_MAX_MS = 14 * 60_000;
 
@@ -230,8 +239,16 @@ async function alreadyDecided(sessionId: string, toolUseId: string, step: { id: 
   emit({ type: "step", id: step.id, label: step.label, status: "running" });
   const running = approvedRuns.get(toolUseId);
   if (running) {
-    // Running on this server: its answer goes to Claude when it finishes
-    await running;
+    // Running on this server: show its progress live; its answer goes to Claude when it finishes
+    const hub = progressHubs.get(toolUseId);
+    const show = (progress: DeployProgress) => emit({ type: "deploy_progress", id: toolUseId, progress });
+    if (hub?.latest) show(hub.latest);
+    hub?.listeners.add(show);
+    try {
+      await running;
+    } finally {
+      hub?.listeners.delete(show);
+    }
   } else {
     // Running on another server, or cut off by a restart: wait until it's surely over
     const until = (Date.parse(row.decided_at ?? "") || Date.now()) + APPROVED_STEP_MAX_MS;
@@ -519,7 +536,13 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
 
     // ---- Everything else runs straight away ----
     emit({ type: "step", id: stepId, label: stepLabel, status: "running" });
-    const result = await runTool(event.name, input, { workspaceId: scope.workspaceId, sessionId, conversationId: scope.conversationId, ctx: scope.ctx });
+    const result = await runTool(event.name, input, {
+      workspaceId: scope.workspaceId,
+      sessionId,
+      conversationId: scope.conversationId,
+      ctx: scope.ctx,
+      onProgress: (progress) => emit({ type: "deploy_progress", id: event.id, progress }),
+    });
     await sendResult(sessionId, event.id, result.text, result.isError);
     emit({
       type: "step",
@@ -571,13 +594,24 @@ export async function decidePendingTool(input: {
     await sendResult(input.sessionId, input.toolUseId, "The user declined this action. Don't retry it unless they ask.", true);
     return { ok: true as const, message: "Declined." };
   }
+  // A deploy's progress, passed on live to whoever follows the chat (see alreadyDecided)
+  const hub: ProgressHub = { listeners: new Set() };
+  const onProgress = (progress: DeployProgress) => {
+    hub.latest = progress;
+    hub.listeners.forEach((listener) => listener(progress));
+  };
   const finish = async () => {
     const result = await runTool(claimed.tool_name, claimed.input as Input, {
       workspaceId: input.workspaceId,
       sessionId: input.sessionId,
       conversationId: input.conversationId,
       ctx: input.ctx,
+      onProgress,
     });
+    // Stopped before Vercel finished (e.g. a missing file): the card says so instead of spinning
+    if (result.isError && hub.latest && !FINISHED_PHASES.has(hub.latest.phase)) {
+      onProgress({ ...hub.latest, phase: "failed", updatedAt: Date.now(), message: result.text.split("\n")[0].slice(0, 300) });
+    }
     if (result.isError) await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
     await sendResult(input.sessionId, input.toolUseId, result.text, result.isError);
     return result;
@@ -591,8 +625,12 @@ export async function decidePendingTool(input: {
         await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
         await sendResult(input.sessionId, input.toolUseId, `This step failed: ${error instanceof Error ? error.message : "unknown error"}`, true).catch(() => {});
       })
-      .finally(() => approvedRuns.delete(input.toolUseId));
-    // Following the chat meanwhile waits for this instead of asking for approval again
+      .finally(() => {
+        approvedRuns.delete(input.toolUseId);
+        progressHubs.delete(input.toolUseId);
+      });
+    // Following the chat meanwhile waits for this (and shows its progress) instead of asking again
+    progressHubs.set(input.toolUseId, hub);
     approvedRuns.set(input.toolUseId, run);
     after(() => run);
     return { ok: true as const, message: "Started. Baba will tell you here when it's finished (usually 1 to 5 minutes)." };

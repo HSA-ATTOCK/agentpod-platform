@@ -6,6 +6,7 @@ import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { fillPlaceholders, FORM_ENDPOINT_TOKEN, hasPlaceholders } from "@/lib/sites/placeholders";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
 import {
@@ -253,7 +254,10 @@ function explain(error: unknown) {
   return error instanceof Error ? error.message : "Something went wrong talking to Vercel.";
 }
 
-export async function runVercelTool(name: string, input: Input, scope: { ctx: AppContext; sessionId: string; conversationId: string }): Promise<Result> {
+/** onProgress: a deploy's progress, for the chat's live deploy card. */
+type Scope = { ctx: AppContext; sessionId: string; conversationId: string; onProgress?: (progress: DeployProgress) => void };
+
+export async function runVercelTool(name: string, input: Input, scope: Scope): Promise<Result> {
   const { ctx } = scope;
   const conn = await vercelConnection(ctx.workspace.id);
   if (!conn) return { text: NOT_CONNECTED, isError: true };
@@ -317,7 +321,7 @@ async function siteFiles(ctx: AppContext, siteId: string, siteUrl: string) {
   return { files: withStaticConfig(files), site, version: ver.version as number };
 }
 
-async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scope: { ctx: AppContext; sessionId: string; conversationId: string }): Promise<Result> {
+async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scope: Scope): Promise<Result> {
   const { ctx } = scope;
   if (!canManage(ctx.workspace.role)) return { text: "Only workspace owners and admins can put websites on Vercel.", isError: true };
   const wait = await rateLimitedShared(`vercel-deploy:${ctx.workspace.id}`, 30, 60 * 60_000);
@@ -325,6 +329,8 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
 
   const project = projectName(str(input, "project_name") || str(input, "site_name") || "baba-site");
   const production = input.production !== false;
+  const startedAt = Date.now();
+  scope.onProgress?.({ phase: "preparing", project, production, startedAt, updatedAt: startedAt, lines: [] });
   const siteId = str(input, "site_id");
   const zipName = str(input, "zip_file_name").split("/").pop() ?? "";
   let files: DeployFile[];
@@ -378,7 +384,7 @@ async function deploy(api: VercelApi, conn: VercelConnection, input: Input, scop
     return { text: "Give site_id (a website Baba published as a preview) or zip_file_name (an app's source zip in /mnt/session/outputs/).", isError: true };
   }
 
-  const run = await runDeployment(api, { project, files, production, framework, meta: { source: "baba", ...(site ? { babaSiteId: site.id } : {}) }, notes });
+  const run = await runDeployment(api, { project, files, production, framework, meta: { source: "baba", ...(site ? { babaSiteId: site.id } : {}) }, notes, onProgress: scope.onProgress, startedAt });
   if (!run.ready) return { text: run.text, isError: run.failed };
   const { url, deploymentId } = run;
 

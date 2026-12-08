@@ -121,6 +121,13 @@ function remember(buffer: BabaStreamEvent[], event: BabaStreamEvent) {
       return;
     }
   }
+  if (event.type === "deploy_progress") {
+    const at = buffer.findIndex((e) => e.type === "deploy_progress" && e.id === event.id);
+    if (at >= 0) {
+      buffer[at] = event;
+      return;
+    }
+  }
   if (event.type === "usage") {
     const at = buffer.findLastIndex((e) => e.type === "usage");
     if (at >= 0) buffer.splice(at, 1);

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { DeployProgress } from "@/types/chat";
 import { unzipSync } from "fflate";
 
 /**
@@ -217,13 +218,15 @@ export function createVercelApi(token: string, teamId: string | null, options: O
     },
 
     /** Waits until the deployment is ready (and, for production, its addresses are assigned), failed, or time runs out. */
-    async waitFor(id: string, { timeoutMs = 10 * 60_000, pollMs = 4000 } = {}) {
+    async waitFor(id: string, { timeoutMs = 10 * 60_000, pollMs = 4000, onPoll }: { timeoutMs?: number; pollMs?: number; onPoll?: (deployment: VercelDeployment) => unknown } = {}) {
       const until = Date.now() + timeoutMs;
       let last = await api.deployment(id);
       for (;;) {
         const state = last.readyState;
         const done = state === "ERROR" || state === "CANCELED" || state === "BLOCKED" || (state === "READY" && (last.target !== "production" || Boolean(last.aliasAssigned) || Boolean(last.aliasError)));
         if (done || Date.now() >= until) return { deployment: last, finished: done };
+        // Progress for the chat's deploy card: never lets a failed update stop the wait
+        if (onPoll) await Promise.resolve(onPoll(last)).catch(() => {});
         await sleep(pollMs);
         last = await api.deployment(id);
       }
@@ -466,17 +469,89 @@ export type DeploymentRun =
   | { ready: true; failed: false; url: string; deploymentId: string; text: string }
   | { ready: false; failed: boolean; url: string; deploymentId: string; text: string };
 
+/** Where a deployment is, for the deploy card (READY on production waits for its address first). */
+export function deployPhase(d: Pick<VercelDeployment, "readyState" | "target" | "aliasAssigned" | "aliasError">): DeployProgress["phase"] {
+  switch (d.readyState) {
+    case "READY":
+      return d.target === "production" && !d.aliasAssigned && !d.aliasError ? "finishing" : "ready";
+    case "BUILDING":
+      return "building";
+    case "ERROR":
+    case "BLOCKED":
+      return "failed";
+    case "CANCELED":
+      return "canceled";
+    default:
+      return "queued"; // QUEUED, INITIALIZING
+  }
+}
+
+/** The last few lines of a build log, cleaned up for the deploy card. */
+export function cardLines(log: string, count = 6) {
+  return log
+    .split("\n")
+    .map((l) => l.replace(/\s+$/, ""))
+    .filter((l) => l.trim())
+    .slice(-count)
+    .map((l) => (l.length > 220 ? `${l.slice(0, 220)}…` : l));
+}
+
 /** Deploys, waits for Vercel to finish, and says what happened (with the end of the build log when it fails). */
 export async function runDeployment(
   api: VercelApi,
-  input: { project: string; files: DeployFile[]; production: boolean; framework: FrameworkChoice; meta?: Record<string, string>; notes?: string[]; timeoutMs?: number; pollMs?: number },
+  input: {
+    project: string;
+    files: DeployFile[];
+    production: boolean;
+    framework: FrameworkChoice;
+    meta?: Record<string, string>;
+    notes?: string[];
+    timeoutMs?: number;
+    pollMs?: number;
+    /** Called as the deploy moves along (for the chat's live deploy card). */
+    onProgress?: (progress: DeployProgress) => void;
+    /** When the deploy started (the card's timer), if before this call. */
+    startedAt?: number;
+  },
 ): Promise<DeploymentRun> {
+  let progress: DeployProgress = {
+    phase: "uploading",
+    project: input.project,
+    production: input.production,
+    startedAt: input.startedAt ?? Date.now(),
+    updatedAt: Date.now(),
+    files: input.files.length,
+    lines: [],
+  };
+  const report = (patch: Partial<DeployProgress>) => {
+    if (!input.onProgress) return;
+    progress = { ...progress, ...patch, updatedAt: Date.now() };
+    try {
+      input.onProgress(progress);
+    } catch {
+      // The card is extra: never stops the deploy
+    }
+  };
+  report({});
   const created = await api.deploy(input);
-  const { deployment, finished } = await api.waitFor(created.id, { timeoutMs: input.timeoutMs ?? 12 * 60_000, pollMs: input.pollMs });
+  report({ phase: deployPhase(created), url: `https://${created.url}`, inspectorUrl: created.inspectorUrl ?? undefined });
+  let polls = 0;
+  const { deployment, finished } = await api.waitFor(created.id, {
+    timeoutMs: input.timeoutMs ?? 12 * 60_000,
+    pollMs: input.pollMs,
+    onPoll: async (d) => {
+      if (!input.onProgress) return;
+      const phase = deployPhase(d);
+      // The build log every other check while it builds (a few seconds apart)
+      const lines = phase === "building" && polls++ % 2 === 0 ? cardLines(await api.buildLog(created.id, 12).catch(() => "")) : undefined;
+      report({ phase, inspectorUrl: d.inspectorUrl ?? progress.inspectorUrl, ...(lines?.length ? { lines } : {}) });
+    },
+  });
   const current = { ...created, ...deployment };
   const url = publicUrl(current);
   const base = { url, deploymentId: created.id };
   if (!finished) {
+    report({ phase: "timeout", url });
     return {
       ...base,
       ready: false,
@@ -486,6 +561,7 @@ export async function runDeployment(
   }
   if (current.readyState !== "READY") {
     const log = await api.buildLog(created.id).catch(() => "");
+    report({ phase: deployPhase(current), message: current.errorMessage ?? undefined, lines: cardLines(log, 8) });
     return {
       ...base,
       ready: false,
@@ -500,6 +576,7 @@ export async function runDeployment(
         .join("\n\n"),
     };
   }
+  report({ phase: "ready", url, message: current.aliasError?.message ?? undefined });
   return {
     ...base,
     ready: true,

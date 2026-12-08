@@ -20,6 +20,7 @@ import {
   ThinkingIndicator,
   UserMessage,
 } from "./chat-items";
+import { DeployProgressCard } from "./deploy-progress-card";
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
 import { HostingerRequestCard } from "./hostinger-card";
 import { VercelRequestCard } from "./vercel-card";
@@ -119,6 +120,8 @@ function renderItem(
       return <OAuthAppCard item={item} {...cardProps} />;
     case "budget_paused":
       return <BudgetPausedCard item={item} cost={cost} busy={working} onContinue={() => onContinue(item.id)} />;
+    case "deploy_progress":
+      return <DeployProgressCard item={item} />;
     case "task_time":
       return <TaskTime item={item} />;
     case "user":

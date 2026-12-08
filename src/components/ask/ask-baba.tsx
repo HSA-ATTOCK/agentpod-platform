@@ -606,6 +606,18 @@ export function AskBaba({
             );
           }
           break;
+        case "deploy_progress": {
+          const itemId = `deploy-${event.id}`;
+          const card: ChatItem = { id: itemId, type: "deploy_progress", toolUseId: event.id, progress: event.progress };
+          updateConversation(conversationId, (c) => {
+            const existing = c.items.find((i) => i.id === itemId);
+            if (!existing) return { ...c, items: [...c.items, card] };
+            // A replay can bring an older update: keep the newest
+            if (existing.type === "deploy_progress" && existing.progress.updatedAt > event.progress.updatedAt) return c;
+            return { ...c, items: c.items.map((i) => (i.id === itemId ? card : i)) };
+          });
+          break;
+        }
         case "connect_request":
         case "google_app_request":
         case "db_request":
