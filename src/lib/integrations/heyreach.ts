@@ -10,14 +10,22 @@ import {
   createHeyReachOrgApi,
   describeSequence,
   HeyReachError,
+  MATCHING_STATUSES,
+  MEMBER_PERMISSIONS,
+  sequenceV2,
   linkedInUrl,
   maskKeys,
   readLeads,
   SECRET_HEADER,
   TAG_COLORS,
   WEBHOOK_EVENTS,
+  audioType,
+  type Audio,
+  type BlacklistAdded,
   type BlockedLead,
   type CampaignSettings,
+  type CustomProxy,
+  type VoicePick,
   type Header,
   type HeyReachApi,
   type HeyReachOrgApi,
@@ -152,6 +160,112 @@ export async function disconnectHeyReach(ctx: AppContext, org = false) {
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: org ? "integration.heyreach_org_disconnected" : "integration.heyreach_disconnected" });
 }
 
+// ---- Logging a LinkedIn account into HeyReach (only from the secure form, never through the AI) ----
+
+/** What the secure form sends. The password, cookies and proxy login go to HeyReach and are never stored by Baba. */
+export type LinkedInLogin = {
+  how: "password" | "cookies";
+  email?: string;
+  password?: string;
+  /** The authenticator app's secret key (optional), so HeyReach can answer LinkedIn's 2-step check itself. */
+  twoFactorKey?: string;
+  liAt?: string;
+  jsessionId?: string;
+  userAgent?: string;
+  /** A HeyReach proxy country (two letters), or the person's own proxy. */
+  country?: string;
+  proxy?: CustomProxy;
+  inboxMode?: string;
+};
+
+async function workspaceApi(ctx: AppContext) {
+  const conn = await heyreachConnection(ctx.workspace.id);
+  if (!conn) throw new Error("Connect HeyReach first (its API key), then log the LinkedIn account in.");
+  return apiFor(conn.key);
+}
+
+const proxyProblem = (p?: CustomProxy) =>
+  !p ? null : !/^[a-z0-9.-]{1,253}$/i.test(p.host ?? "") || !(Number(p.port) >= 1 && Number(p.port) <= 65535) || !p.username || !p.password ? "Fill in the proxy's host, port, username and password." : null;
+
+/** Checks the form before anything goes to HeyReach. Returns what to fix, or null. */
+export function linkedInLoginProblem(l: LinkedInLogin): string | null {
+  if (l.how === "password") {
+    if (!l.email || !EMAIL.test(l.email)) return "Enter the LinkedIn account's email address.";
+    if (!l.password) return "Enter the LinkedIn password.";
+  } else if (l.how === "cookies") {
+    if (!l.liAt || l.liAt.length < 20 || /\s/.test(l.liAt)) return "Paste the li_at cookie's value (a long code, no spaces).";
+    if (!l.jsessionId || /\s/.test(l.jsessionId)) return "Paste the JSESSIONID cookie's value.";
+  } else return "Choose how to log in: email and password, or cookies.";
+  if (l.country && l.proxy) return "Choose a HeyReach proxy country or your own proxy, not both.";
+  if (!l.country && !l.proxy) return "Choose a proxy country (or enter your own proxy).";
+  if (l.country && !/^[A-Za-z]{2}$/.test(l.country)) return "The proxy country is two letters, like US.";
+  if (l.inboxMode && !["AllTime", "HeyReachOnly"].includes(l.inboxMode)) return "Choose how much of the inbox to sync.";
+  return proxyProblem(l.proxy);
+}
+
+/** Starts the login. HeyReach answers straight away; the form then follows linkedInStatus (and asks for a PIN if needed). */
+export async function connectLinkedIn(ctx: AppContext, l: LinkedInLogin) {
+  const problem = linkedInLoginProblem(l);
+  if (problem) throw new Error(problem);
+  const api = await workspaceApi(ctx);
+  const common = {
+    proxyCountryCode: l.country?.toUpperCase(),
+    customProxy: l.proxy ? { host: l.proxy.host, port: Number(l.proxy.port), username: l.proxy.username, password: l.proxy.password } : undefined,
+    inboxScrapeMode: l.inboxMode || "AllTime",
+  };
+  const r =
+    l.how === "password"
+      ? await api.connectAccount({ username: l.email!, password: l.password!, twoFactorAuthKey: l.twoFactorKey || undefined, ...common })
+      : await api.connectWithCookies({
+          cookies: [
+            { name: "li_at", value: l.liAt!, domain: ".linkedin.com", path: "/" },
+            { name: "JSESSIONID", value: l.jsessionId!.replace(/^"|"$/g, ""), domain: ".linkedin.com", path: "/" },
+          ],
+          userAgent: l.userAgent?.slice(0, 500) || undefined,
+          ...common,
+        });
+  const accountId = Number(r?.linkedInAccountId) || null;
+  // Recorded without the login details
+  await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "integration.heyreach_linkedin_login", targetType: "heyreach", targetId: String(accountId ?? ""), details: { how: l.how } });
+  return { accountId };
+}
+
+/** Where a login (or reconnect) is: HeyReach's status, why it failed, whose profile it is. */
+export async function linkedInStatus(ctx: AppContext, accountId: number) {
+  const r = await (await workspaceApi(ctx)).accountStatus(accountId);
+  const profile = asObject(r.profile);
+  return {
+    status: typeof r.status === "string" ? r.status : "Unknown",
+    failureReason: typeof r.failureReason === "string" && r.failureReason ? r.failureReason.slice(0, 300) : null,
+    name: typeof profile.fullName === "string" ? profile.fullName.slice(0, 120) : null,
+  };
+}
+
+/** The code LinkedIn sent (email or app) during a login. */
+export async function submitLinkedInPin(ctx: AppContext, accountId: number, pin: string) {
+  const code = pin.trim();
+  if (!/^[0-9A-Za-z]{4,10}$/.test(code)) throw new Error("Enter the code LinkedIn sent (usually 6 digits).");
+  await (await workspaceApi(ctx)).submitPin(accountId, code);
+}
+
+/** Moves a sender to the person's own proxy (its login goes to HeyReach, not through the chat). */
+export async function setOwnProxy(ctx: AppContext, accountId: number, proxy: CustomProxy) {
+  const problem = proxyProblem(proxy) ?? (proxy ? null : "Fill in the proxy.");
+  if (problem) throw new Error(problem);
+  await (await workspaceApi(ctx)).updateProxyCustom(accountId, { host: proxy.host, port: Number(proxy.port), username: proxy.username, password: proxy.password });
+  await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "integration.heyreach_own_proxy", targetType: "heyreach", targetId: String(accountId) });
+}
+
+/** For the form's country list. */
+export async function linkedInProxyCountries(ctx: AppContext) {
+  const r = await (await workspaceApi(ctx)).proxyCountries();
+  const list = Array.isArray(r) ? r : Array.isArray(asObject(r).items) ? (asObject(r).items as unknown[]) : [];
+  return list
+    .map((c) => (typeof c === "string" ? { code: c, name: c } : { code: String(asObject(c).code ?? asObject(c).countryCode ?? ""), name: String(asObject(c).name ?? asObject(c).countryName ?? asObject(c).code ?? "") }))
+    .filter((c) => /^[A-Za-z]{2}$/.test(c.code))
+    .slice(0, 250);
+}
+
 // ---- Tools Baba calls (definitions in baba/heyreach-tools.mjs) ----
 
 type Input = Record<string, unknown>;
@@ -196,11 +310,11 @@ export function fieldsFrom(raw: unknown): Record<string, string | null> {
   return out;
 }
 
-/** A member's permissions: { viewCampaigns: true, … } (HeyReach decides which names exist). */
+/** A member's permissions: { viewCampaigns: true, … }, only HeyReach's 14 switch names (MEMBER_PERMISSIONS). */
 export function permissionsFrom(raw: unknown): Record<string, boolean> {
   return Object.fromEntries(
     Object.entries(asObject(raw))
-      .filter(([k, v]) => /^[A-Za-z][A-Za-z0-9]{1,60}$/.test(k) && typeof v === "boolean")
+      .filter(([k, v]) => MEMBER_PERMISSIONS.includes(k) && typeof v === "boolean")
       .slice(0, 60),
   ) as Record<string, boolean>;
 }
@@ -213,19 +327,19 @@ export function blockedPeople(raw: unknown): BlockedLead[] {
       const s = (k: string) => (typeof r[k] === "string" ? (r[k] as string).trim() : "") || undefined;
       const email = s("email");
       return Object.fromEntries(
-        Object.entries({ profileUrl: linkedInUrl(s("profile_url") ?? "") || undefined, email: email && EMAIL.test(email) ? email : undefined, linkedinId: s("linkedin_id"), fullName: s("name")?.slice(0, 200) }).filter(([, v]) => v),
+        Object.entries({ profileUrl: linkedInUrl(s("profile_url") ?? "") || undefined, email: email && EMAIL.test(email) ? email : undefined, linkedInProfileId: s("linkedin_id"), fullName: s("name")?.slice(0, 200) }).filter(([, v]) => v),
       ) as BlockedLead;
     })
     .filter((p) => Object.keys(p).length)
     .slice(0, 100);
 }
 
-/** Companies for the blacklist: a LinkedIn company page (url), a name, or both. At most 100. */
+/** Companies for the blacklist: a LinkedIn company page (url), a name, or both. At most 100. (HeyReach refuses school pages.) */
 export function blockedCompanies(raw: unknown): { url?: string; name?: string }[] {
   return (Array.isArray(raw) ? raw : [])
     .map((item) => {
       const r = asObject(item);
-      const url = typeof r.url === "string" && /^https?:\/\/([a-z0-9-]+\.)*linkedin\.com\/(company|school|showcase)\/[^/\s]+/i.test(r.url.trim()) ? r.url.trim() : undefined;
+      const url = typeof r.url === "string" && /^https?:\/\/([a-z0-9-]+\.)*linkedin\.com\/(company|showcase)\/[^/\s]+/i.test(r.url.trim()) ? r.url.trim() : undefined;
       const name = typeof r.name === "string" && r.name.trim() ? r.name.trim().slice(0, 200) : undefined;
       return Object.fromEntries(Object.entries({ url, name }).filter(([, v]) => v)) as { url?: string; name?: string };
     })
@@ -271,18 +385,35 @@ export const HEYREACH_TOOL_NAMES = new Set([
   "heyreach_leads",
   "heyreach_manage",
   "heyreach_senders",
+  "heyreach_voice",
   "heyreach_org_read",
   "heyreach_org_manage",
 ]);
 /** Every change waits for approval, every time (never trusted: it acts under the person's LinkedIn name). */
-export const HEYREACH_NEEDS_APPROVAL = new Set(["heyreach_send_message", "heyreach_campaign_build", "heyreach_campaign_control", "heyreach_leads", "heyreach_manage", "heyreach_senders", "heyreach_org_manage"]);
-export const HEYREACH_CARD_TOOLS = new Set(["heyreach_connect", "heyreach_org_connect"]);
+export const HEYREACH_NEEDS_APPROVAL = new Set([
+  "heyreach_send_message",
+  "heyreach_campaign_build",
+  "heyreach_campaign_control",
+  "heyreach_leads",
+  "heyreach_manage",
+  "heyreach_senders",
+  "heyreach_voice",
+  "heyreach_org_manage",
+]);
+/** Secure boxes in the chat: the API keys, and logging a LinkedIn account in (password or cookies, PIN, own proxy). */
+export const HEYREACH_CARD_TOOLS = new Set(["heyreach_connect", "heyreach_org_connect", "heyreach_linkedin_login"]);
+
+/** Files for the voice tools, provided by the chat: audio Baba saved to its outputs, and audio to hand to Baba. */
+export type HeyReachFiles = {
+  /** An audio file from /mnt/session/outputs/ (by exact name), or what's wrong. */
+  load(fileName: string): Promise<Audio | string>;
+  /** Puts a file into Baba's workspace and returns its path there. */
+  save(fileName: string, bytes: Uint8Array, contentType: string): Promise<string>;
+};
 /** Organisation-wide changes (workspaces, users, keys, moving senders): owners and admins only. */
 const ORG_TOOLS = new Set(["heyreach_org_read", "heyreach_org_manage"]);
 /** Same rule as canManage in data/context (not imported: that file pulls in Next's page code, which the tests can't load). */
 const canManage = (role: string) => role === "owner" || role === "admin";
-/** update_workspace: seats_limit 0 or null removes the cap. */
-const removesSeatLimit = (input: Input) => input.seats_limit === null || Number(input.seats_limit) === 0;
 
 const READ_WORDS: Record<string, string> = {
   accounts: "Listing your LinkedIn senders in HeyReach",
@@ -316,6 +447,8 @@ const READ_WORDS: Record<string, string> = {
   voice_clip: "Reading a HeyReach voice clip",
   elevenlabs: "Checking the ElevenLabs connection",
   elevenlabs_voices: "Listing ElevenLabs voices",
+  account_proxy: "Reading a LinkedIn sender's proxy",
+  voice_message: "Fetching a LinkedIn voice message",
 };
 
 const ORG_READ_WORDS: Record<string, string> = {
@@ -338,6 +471,8 @@ export const HEYREACH_LABELS: Record<string, string> = {
   heyreach_leads: "Changing leads in HeyReach",
   heyreach_manage: "Changing HeyReach (lists, tags, blacklist, inbox, webhooks)",
   heyreach_senders: "Changing a LinkedIn sender in HeyReach",
+  heyreach_voice: "Changing HeyReach voices",
+  heyreach_linkedin_login: "Asking you to log a LinkedIn account into HeyReach",
   heyreach_org_read: "Reading your HeyReach organisation",
   heyreach_org_manage: "Changing your HeyReach organisation",
 };
@@ -441,11 +576,37 @@ export function heyreachApprovalSummary(name: string, input: Input): string {
       case "set_proxy":
         return `Move LinkedIn sender ${account} to a HeyReach proxy in ${str(input, "country_code").toUpperCase() || "?"} (LinkedIn sees the sender connecting from that country)`;
       case "set_inbox_sync":
-        return `Change how HeyReach syncs LinkedIn sender ${account}'s inbox to ${str(input, "mode") || "?"}`;
+        return `Change how HeyReach syncs LinkedIn sender ${account}'s inbox: ${inboxMode(input) === "HeyReachOnly" ? "only conversations HeyReach started" : inboxMode(input) === "AllTime" ? "all conversations, from all time" : str(input, "mode") || "?"}`;
       case "remove":
         return `REMOVE LinkedIn sender ${account} from HeyReach${input.force === true ? ", taking it off its running campaigns first" : ""}. Adding it back needs the person's LinkedIn login in HeyReach.`;
       default:
         return `Change LinkedIn sender ${account} in HeyReach`;
+    }
+  }
+  if (name === "heyreach_voice") {
+    const account = int(input, "account_id") ?? "?";
+    switch (str(input, "action")) {
+      case "clone_voice":
+        return `Clone a voice in HeyReach from the recording ${quote(str(input, "file_name"), 120)}${str(input, "name") ? `, named ${quote(str(input, "name"), 80)}` : ""}. You confirm the person whose voice it is agreed to it being cloned and used for LinkedIn voice notes.`;
+      case "upload_clip":
+        return `Upload the recording ${quote(str(input, "file_name"), 120)} to HeyReach as a voice clip for campaign voice notes (sent as it is, not cloned)`;
+      case "delete_voice":
+        return `DELETE cloned voice ${int(input, "voice_id") ?? "?"} from HeyReach (senders using it lose their voice)`;
+      case "set_sender_voice":
+        return `Give LinkedIn sender ${account} ${voiceWords(voicePick(input))} for HeyReach voice notes`;
+      case "remove_sender_voice":
+        return `Take the voice away from LinkedIn sender ${account} in HeyReach (campaigns with spoken voice notes can't start for it)`;
+      case "set_sender_voices": {
+        const list = voiceAssignments(input.assignments);
+        return `Set the voices of ${list.length} LinkedIn sender${list.length === 1 ? "" : "s"} in HeyReach (all or nothing): ${list
+          .slice(0, 10)
+          .map((a) => `sender ${a.accountId}: ${voiceWords(a)}`)
+          .join("; ")}${list.length > 10 ? ` and ${list.length - 10} more` : ""}`;
+      }
+      case "refresh_elevenlabs":
+        return "Re-sync HeyReach's copy of your ElevenLabs voice library";
+      default:
+        return `Change HeyReach voices (${str(input, "action")})`;
     }
   }
   if (name === "heyreach_org_manage") {
@@ -456,7 +617,7 @@ export function heyreachApprovalSummary(name: string, input: Input): string {
       case "create_workspace":
         return `Create a HeyReach workspace ${quote(str(input, "name"), 80)}${int(input, "seats_limit") ? ` with up to ${int(input, "seats_limit")} seats` : ""}`;
       case "update_workspace": {
-        const seats = removesSeatLimit(input) ? ", remove its seat limit" : int(input, "seats_limit") ? `, seat limit ${int(input, "seats_limit")}` : "";
+        const seats = int(input, "seats_limit") ? `, seat limit ${int(input, "seats_limit")}` : "";
         return `Change HeyReach workspace ${ws}${str(input, "name") ? `: rename to ${quote(str(input, "name"), 80)}` : ""}${seats}`;
       }
       case "create_api_key":
@@ -498,7 +659,7 @@ export function heyreachApprovalSummary(name: string, input: Input): string {
         const people = blockedPeople(input.people);
         return `Blacklist ${people.length} ${people.length === 1 ? "person" : "people"} in HeyReach (no campaign will contact them): ${people
           .slice(0, 10)
-          .map((p) => p.profileUrl ?? p.email ?? p.fullName ?? p.linkedinId)
+          .map((p) => p.profileUrl ?? p.email ?? p.fullName ?? p.linkedInProfileId)
           .join(", ")}${people.length > 10 ? ` and ${people.length - 10} more` : ""}`;
       }
       case "blacklist_companies": {
@@ -549,6 +710,9 @@ export function heyreachPrecheck(name: string, input: Input): string | null {
       if (input.schedule !== undefined && (!input.schedule || typeof input.schedule !== "object" || Array.isArray(input.schedule))) return "schedule must be an object like { timeZoneId, dailyStartTime, dailyEndTime, enabledMonday… }.";
       const campaignId = int(input, "campaign_id");
       if (!campaignId && (ints(input, "add_account_ids").length || ints(input, "remove_account_ids").length)) return "add_account_ids and remove_account_ids change an existing campaign: give its campaign_id.";
+      if ((campaignId || int(input, "template_campaign_id")) && (bool(input, "exclude_lead_blacklist") !== undefined || bool(input, "exclude_company_blacklist") !== undefined)) {
+        return "HeyReach only takes exclude_lead_blacklist / exclude_company_blacklist when a new campaign is built from steps (not when copying a campaign or changing one). New campaigns skip blacklisted people and companies unless told otherwise.";
+      }
       if (!campaignId && int(input, "template_campaign_id") && (input.sequence !== undefined || input.schedule !== undefined)) {
         return "With template_campaign_id the steps and schedule are copied from that campaign. Leave out sequence and schedule, then change them afterwards with campaign_id.";
       }
@@ -578,9 +742,11 @@ export function heyreachPrecheck(name: string, input: Input): string | null {
     case "heyreach_senders": {
       if (!int(input, "account_id")) return 'Give account_id (the LinkedIn sender, from heyreach_read what: "accounts").';
       if (action === "set_proxy") return /^[A-Za-z]{2}$/.test(str(input, "country_code")) ? null : 'Give country_code, two letters like "US" (heyreach_read what: "proxy_countries" lists them).';
-      if (action === "set_inbox_sync") return /^[A-Za-z_]{2,40}$/.test(str(input, "mode")) ? null : "Give mode, the inbox sync setting HeyReach uses (HeyReach answers with the allowed values if it's wrong).";
+      if (action === "set_inbox_sync") return inboxMode(input) ? null : 'Give mode: "AllTime" (sync every conversation) or "HeyReachOnly" (only conversations HeyReach started).';
       return SENDER_ACTIONS.includes(action) ? null : `action must be one of: ${SENDER_ACTIONS.join(", ")}.`;
     }
+    case "heyreach_voice":
+      return voicePrecheck(action, input);
     case "heyreach_org_manage":
       return orgPrecheck(action, input);
     case "heyreach_manage":
@@ -595,10 +761,24 @@ export function heyreachPrecheck(name: string, input: Input): string | null {
           return Array.isArray(input.new_tags) && input.new_tags.some((t) => t && typeof t === "object" && String((t as Input).name ?? "").trim()) ? null : `Give new_tags: [{ name, color }] (colors: ${TAG_COLORS.join(", ")}).`;
         case "mark_seen":
           return int(input, "account_id") && str(input, "conversation_id") ? null : "Give account_id and conversation_id.";
-        case "blacklist_people":
-          return blockedPeople(input.people).length ? null : "Give people: [{ profile_url, email, linkedin_id or name }] (1–100; each needs at least one).";
-        case "blacklist_companies":
-          return blockedCompanies(input.companies).length ? null : "Give companies: [{ url (their LinkedIn page, linkedin.com/company/…), name }] (1–100; each needs at least one).";
+        case "blacklist_people": {
+          const raw = Array.isArray(input.people) ? input.people : [];
+          if (raw.length > 100) return "At most 100 people at a time.";
+          // Say which entry is unusable rather than quietly leaving it out
+          const bad = raw.findIndex((p) => !blockedPeople([p]).length);
+          if (bad >= 0) return `Person ${bad + 1} has nothing usable: give a LinkedIn profile_url, a valid email, linkedin_id or name.`;
+          return raw.length ? null : "Give people: [{ profile_url, email, linkedin_id or name }] (1–100; each needs at least one).";
+        }
+        case "blacklist_companies": {
+          const raw = Array.isArray(input.companies) ? input.companies : [];
+          if (raw.length > 100) return "At most 100 companies at a time.";
+          const bad = raw.findIndex((c) => {
+            const url = c && typeof c === "object" ? (c as Input).url : undefined;
+            return (typeof url === "string" && url.trim() && !blockedCompanies([{ url }]).length) || !blockedCompanies([c]).length;
+          });
+          if (bad >= 0) return `Company ${bad + 1}: the url must be its LinkedIn company page (linkedin.com/company/… or /showcase/…; HeyReach doesn't take school pages), or give just a name.`;
+          return raw.length ? null : "Give companies: [{ url (their LinkedIn page, linkedin.com/company/…), name }] (1–100; each needs at least one).";
+        }
         case "unblacklist_people":
         case "unblacklist_companies":
           return ints(input, "entry_ids").length ? (ints(input, "entry_ids").length > 100 ? "At most 100 entries at a time." : null) : 'Give entry_ids (the blacklist entries\' ids, from heyreach_read what: "blacklist" or "blacklist_companies").';
@@ -636,6 +816,61 @@ const MANAGE_ACTIONS = [
   "update_webhook",
   "delete_webhook",
 ];
+const VOICE_ACTIONS = ["clone_voice", "upload_clip", "delete_voice", "set_sender_voice", "remove_sender_voice", "set_sender_voices", "refresh_elevenlabs"];
+const AUDIO_NAME = /^[\w][\w .()-]{0,150}\.(mp3|wav|m4a|mp4|ogg|oga|webm|weba|aac|flac)$/i;
+
+/** "AllTime" or "HeyReachOnly" (HeyReach's documented values), whatever the case; null otherwise. */
+function inboxMode(input: Input) {
+  const mode = str(input, "mode").replace(/[\s_-]/g, "").toLowerCase();
+  return mode === "alltime" || mode === "0" ? "AllTime" : mode === "heyreachonly" || mode === "1" ? "HeyReachOnly" : null;
+}
+
+/** Exactly one of predefined_voice_id, custom_voice_id or elevenlabs_voice_id. */
+function voicePick(raw: Input): VoicePick {
+  const n = (k: string) => (Number.isInteger(Number(raw[k])) && Number(raw[k]) > 0 ? Number(raw[k]) : undefined);
+  const eleven = typeof raw.elevenlabs_voice_id === "string" && /^[\w-]{3,100}$/.test(raw.elevenlabs_voice_id.trim()) ? raw.elevenlabs_voice_id.trim() : undefined;
+  return Object.fromEntries(Object.entries({ predefinedVoiceId: n("predefined_voice_id"), customVoiceId: n("custom_voice_id"), elevenLabsVoiceId: eleven }).filter(([, v]) => v !== undefined)) as VoicePick;
+}
+const voiceWords = (v: VoicePick) =>
+  v.predefinedVoiceId ? `predefined voice ${v.predefinedVoiceId}` : v.customVoiceId ? `cloned voice ${v.customVoiceId}` : v.elevenLabsVoiceId ? `ElevenLabs voice ${v.elevenLabsVoiceId}` : "no voice given";
+function voiceAssignments(raw: unknown) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 100).map((item) => {
+    const r = asObject(item);
+    const gender = typeof r.gender === "string" ? r.gender.toUpperCase() : "";
+    return { accountId: Number(r.account_id) || 0, ...voicePick(r), ...(["MALE", "FEMALE", "UNKNOWN"].includes(gender) ? { genderOverride: gender } : {}) };
+  });
+}
+
+function voicePrecheck(action: string, input: Input): string | null {
+  const one = (pick: VoicePick) => Object.keys(pick).length === 1;
+  switch (action) {
+    case "clone_voice":
+      if (!AUDIO_NAME.test(str(input, "file_name"))) return "Give file_name: an audio file (mp3, wav, m4a, ogg, webm, aac or flac) saved in /mnt/session/outputs/, 15 to 30 seconds of the person speaking.";
+      if (input.consent_confirmed !== true) return "Cloning someone's voice needs their consent. Ask the user to confirm the person whose voice it is agreed, then set consent_confirmed: true.";
+      if (input.gender !== undefined && !["MALE", "FEMALE"].includes(str(input, "gender").toUpperCase())) return 'gender is "MALE" or "FEMALE".';
+      return null;
+    case "upload_clip":
+      return AUDIO_NAME.test(str(input, "file_name")) ? null : "Give file_name: an audio file (mp3, wav, m4a, ogg, webm, aac or flac, up to 50 seconds) saved in /mnt/session/outputs/.";
+    case "delete_voice":
+      return int(input, "voice_id") ? null : 'Give voice_id: a cloned (CUSTOM) voice from heyreach_read what: "voices".';
+    case "set_sender_voice":
+      if (!int(input, "account_id")) return "Give account_id (the LinkedIn sender).";
+      return one(voicePick(input)) ? null : 'Give exactly one of predefined_voice_id, custom_voice_id (from heyreach_read what: "voices") or elevenlabs_voice_id.';
+    case "remove_sender_voice":
+      return int(input, "account_id") ? null : "Give account_id (the LinkedIn sender).";
+    case "set_sender_voices": {
+      const list = voiceAssignments(input.assignments);
+      if (!list.length) return "Give assignments: [{ account_id, predefined_voice_id | custom_voice_id | elevenlabs_voice_id }].";
+      const bad = list.findIndex((a) => !a.accountId || !one(voicePick({ predefined_voice_id: a.predefinedVoiceId, custom_voice_id: a.customVoiceId, elevenlabs_voice_id: a.elevenLabsVoiceId })));
+      return bad >= 0 ? `Assignment ${bad + 1} needs account_id and exactly one voice id.` : null;
+    }
+    case "refresh_elevenlabs":
+      return null;
+    default:
+      return `action must be one of: ${VOICE_ACTIONS.join(", ")}.`;
+  }
+}
+
 const SENDER_ACTIONS = ["reconnect", "relogin_sales_navigator", "relogin_recruiter", "resync", "set_proxy", "set_inbox_sync", "remove"];
 const ORG_ACTIONS = ["create_workspace", "update_workspace", "create_api_key", "invite_admins", "invite_managers", "invite_members", "delete_sender", "move_sender"];
 export const API_KEY_TYPES = ["PUBLIC", "N8N", "MAKE", "ZAPIER", "MCP"];
@@ -653,7 +888,8 @@ function orgPrecheck(action: string, input: Input): string | null {
       return str(input, "name") && str(input, "name").length <= 100 ? null : "Give the new workspace's name (up to 100 characters).";
     case "update_workspace":
       if (!int(input, "workspace_id")) return 'Give workspace_id (from heyreach_org_read what: "workspaces").';
-      return str(input, "name") || int(input, "seats_limit") || removesSeatLimit(input) ? null : "Give name and/or seats_limit (a number, or 0 to remove the limit).";
+      if (input.seats_limit !== undefined && !(Number(input.seats_limit) >= 1)) return "seats_limit is a number of seats, 1 or more (HeyReach's API can't remove a workspace's seat limit; that's done in HeyReach).";
+      return str(input, "name") || int(input, "seats_limit") ? null : "Give name and/or seats_limit.";
     case "create_api_key":
       if (!int(input, "workspace_id")) return "Give workspace_id.";
       return !str(input, "key_type") || API_KEY_TYPES.includes(str(input, "key_type").toUpperCase()) ? null : `key_type must be one of ${API_KEY_TYPES.join(", ")}.`;
@@ -664,8 +900,10 @@ function orgPrecheck(action: string, input: Input): string | null {
       const problem = invite();
       if (problem) return problem;
       if (!ints(input, "workspace_ids").length) return "Give workspace_ids: the workspaces they join.";
-      if (action === "invite_members" && !Object.values(permissionsFrom(input.permissions)).some(Boolean)) {
-        return 'Give permissions, e.g. { "viewCampaigns": true, "viewLeadLists": true, "viewLinkedInSenderInboxes": true }.';
+      if (action === "invite_members") {
+        const unknown = Object.keys(asObject(input.permissions)).filter((k) => !MEMBER_PERMISSIONS.includes(k));
+        if (unknown.length) return `Unknown permission ${unknown.slice(0, 5).join(", ")}. HeyReach's are: ${MEMBER_PERMISSIONS.join(", ")}.`;
+        if (!Object.values(permissionsFrom(input.permissions)).some(Boolean)) return 'Give permissions, e.g. { "viewCampaigns": true, "viewLeadLists": true, "viewLinkedInSenderInboxes": true }.';
       }
       return null;
     }
@@ -684,8 +922,8 @@ const NOT_CONNECTED =
 const ORG_NOT_CONNECTED =
   "HeyReach's organisation (agency) key isn't connected. It's a separate key from the workspace API key, made by an organisation admin in HeyReach. Call heyreach_org_connect: it shows a secure box for it. Then try again.";
 
-export async function runHeyReachTool(name: string, input: Input, scope: { ctx: AppContext }): Promise<Result> {
-  const { ctx } = scope;
+export async function runHeyReachTool(name: string, input: Input, scope: { ctx: AppContext; files?: HeyReachFiles }): Promise<Result> {
+  const { ctx, files } = scope;
   if (HEYREACH_NEEDS_APPROVAL.has(name) && ctx.workspace.role === "viewer") return fail("Viewers can't make changes in HeyReach. Ask an owner, admin or member.");
   if (ORG_TOOLS.has(name) && !canManage(ctx.workspace.role)) return fail("Only workspace owners and admins can use the HeyReach organisation tools (they manage every HeyReach workspace and its users).");
   const problem = heyreachPrecheck(name, input);
@@ -724,7 +962,7 @@ export async function runHeyReachTool(name: string, input: Input, scope: { ctx: 
       case "heyreach_status":
         return { text: await statusText(api), isError: false };
       case "heyreach_read":
-        return await readTool(api, input);
+        return await readTool(api, input, files);
       case "heyreach_send_message":
         result = await sendMessage(api, input);
         break;
@@ -742,6 +980,9 @@ export async function runHeyReachTool(name: string, input: Input, scope: { ctx: 
         break;
       case "heyreach_senders":
         result = await sendersTool(api, input);
+        break;
+      case "heyreach_voice":
+        result = await voiceTool(api, input, files);
         break;
       default:
         return fail(`Unknown tool "${name}".`);
@@ -784,7 +1025,7 @@ async function statusText(api: HeyReachApi) {
     .join("\n\n");
 }
 
-async function readTool(api: HeyReachApi, input: Input): Promise<Result> {
+async function readTool(api: HeyReachApi, input: Input, files?: HeyReachFiles): Promise<Result> {
   const what = str(input, "what");
   const offset = Math.max(0, Math.floor(Number(input.offset ?? 0)) || 0);
   const limit = int(input, "limit");
@@ -891,8 +1132,9 @@ async function readTool(api: HeyReachApi, input: Input): Promise<Result> {
     case "network": {
       const id = int(input, "account_id");
       if (!id) return need("account_id", "the sender, from what: \"accounts\"");
-      const pageNumber = int(input, "page") ?? 1;
-      return out(`LinkedIn connections of sender ${id}, page ${pageNumber}:\n${JSON.stringify(compact(await api.network({ senderId: id, pageNumber, pageSize: limit })))}`);
+      // HeyReach's pages start at 0; `page` here starts at 1 like everywhere else in the chat
+      const page = Math.max(1, int(input, "page") ?? 1);
+      return out(`LinkedIn connections of sender ${id}, page ${page}:\n${JSON.stringify(compact(await api.network({ senderId: id, pageNumber: page - 1, pageSize: limit })))}`);
     }
     case "is_connection": {
       const id = int(input, "account_id");
@@ -925,7 +1167,9 @@ async function readTool(api: HeyReachApi, input: Input): Promise<Result> {
     }
     case "blacklist":
     case "blacklist_companies": {
-      const p = { offset, limit, search: str(input, "search") || undefined, matchingStatus: str(input, "matching_status") || undefined };
+      const status = MATCHING_STATUSES.find((m) => m.toLowerCase() === str(input, "matching_status").toLowerCase());
+      if (str(input, "matching_status") && !status) return fail(`matching_status must be one of ${MATCHING_STATUSES.join(", ")}.`);
+      const p = { offset, limit, search: str(input, "search") || undefined, matchingStatus: status };
       const people = what === "blacklist";
       return out(pageText(`Blacklisted ${people ? "people" : "companies"} (an entry's id is what unblacklist takes)`, people ? await api.blacklistedLeads(p) : await api.blacklistedCompanies(p), offset));
     }
@@ -953,6 +1197,26 @@ async function readTool(api: HeyReachApi, input: Input): Promise<Result> {
       return out(`ElevenLabs connection (the key itself is never returned):\n${json(maskKeys(await api.elevenLabs()))}`);
     case "elevenlabs_voices":
       return out(`ElevenLabs voices:\n${json(await api.elevenLabsVoices({ offset, limit, search: str(input, "search") || undefined }))}`);
+    case "account_proxy": {
+      const id = int(input, "account_id");
+      if (!id) return need("account_id", "the sender");
+      // A custom proxy comes back with its login: the password never goes to the AI
+      const proxy = await api.accountProxy(id);
+      const rest = { ...proxy };
+      delete rest.password;
+      return out(`Proxy of LinkedIn sender ${id}${proxy.isCustomProxy ? " (the sender's own proxy; its password is hidden)" : ""}:\n${JSON.stringify(compact(maskKeys(rest)))}`);
+    }
+    case "voice_message": {
+      const id = int(input, "account_id");
+      const conversation = str(input, "conversation_id");
+      const message = str(input, "message_id");
+      if (!id || !conversation || !message) return need("account_id, conversation_id and message_id", "from what: \"conversation\": a message whose type is voice_note");
+      if (!files) return fail("Voice messages can only be fetched in a chat.");
+      const audio = await api.voiceMessageAudio(id, conversation, message);
+      const ext = /mpeg|mp3/.test(audio.contentType) ? "mp3" : /ogg/.test(audio.contentType) ? "ogg" : /wav/.test(audio.contentType) ? "wav" : "m4a";
+      const path = await files.save(`heyreach-voice-${message.replace(/[^\w-]+/g, "").slice(0, 40) || "message"}.${ext}`, audio.bytes, audio.contentType);
+      return out(`Saved the voice message (${Math.max(1, Math.round(audio.bytes.length / 1024))} KB, ${audio.contentType}) at ${path}. To give it to the user, copy it to /mnt/session/outputs/. HeyReach's transcript, when there is one, is on the message in what: "conversation".`);
+    }
     default:
       return fail(`what must be one of: ${Object.keys(READ_WORDS).join(", ")}.`);
   }
@@ -966,6 +1230,28 @@ function dates(input: Input) {
   const start = str(input, "start_date") || new Date(Date.parse(end) - 30 * 86_400_000).toISOString();
   if (Number.isNaN(Date.parse(start)) || Number.isNaN(Date.parse(end))) return null;
   return { start: new Date(start).toISOString(), end: new Date(end).toISOString() };
+}
+
+/** A workspace from the organisation's list (HeyReach has no "get one workspace" endpoint). */
+async function findWorkspace(api: HeyReachOrgApi, id: number) {
+  for (let offset = 0; offset < 2000; offset += 100) {
+    const page = await api.workspaces({ offset, limit: 100 });
+    const found = (page.items ?? []).find((w) => Number(w.id ?? w.workspaceId) === id);
+    if (found) return found;
+    if ((page.items ?? []).length < 100) return null;
+  }
+  return null;
+}
+
+/**
+ * GetWorkspaceApiKeys answers { apiKeys: { publicApi, n8N, make, zapier, mcp } }: every value is a key.
+ * They're all replaced by their last 4 characters, whatever their names; anything else goes through maskKeys.
+ */
+export function hideApiKeys(raw: unknown): unknown {
+  const r = asObject(raw);
+  const keys = asObject(r.apiKeys);
+  const hidden = Object.fromEntries(Object.entries(keys).map(([k, v]) => [k, typeof v === "string" && v ? `••••${v.slice(-4)}` : v === null ? null : "[hidden]"]));
+  return maskKeys({ ...r, ...(r.apiKeys !== undefined ? { apiKeys: Array.isArray(r.apiKeys) ? maskKeys(r.apiKeys, true) : hidden } : {}) }, true);
 }
 
 async function orgRead(api: HeyReachOrgApi, input: Input): Promise<Result> {
@@ -982,7 +1268,7 @@ async function orgRead(api: HeyReachOrgApi, input: Input): Promise<Result> {
     case "api_keys": {
       const id = int(input, "workspace_id");
       if (!id) return fail('For what: "api_keys", give workspace_id.');
-      return out(`API keys of workspace ${id} (hidden: only the last 4 characters are shown; the keys themselves are in HeyReach):\n${JSON.stringify(compact(maskKeys(await api.apiKeys(id), true)))}`);
+      return out(`API keys of workspace ${id} (hidden: only the last 4 characters are shown; the keys themselves are in HeyReach):\n${JSON.stringify(compact(hideApiKeys(await api.apiKeys(id))))}`);
     }
     case "users":
       return out(pageText("Users in your HeyReach organisation", m(await api.users(filters)), offset));
@@ -1045,19 +1331,31 @@ async function campaignBuild(api: HeyReachApi, input: Input): Promise<Result> {
   const senders = ints(input, "account_ids");
   const hasSequence = input.sequence !== undefined && input.sequence !== null;
   const schedule = input.schedule && typeof input.schedule === "object" && !Array.isArray(input.schedule) ? (input.schedule as Record<string, unknown>) : undefined;
+  // Voice notes, message versions and "they replied" exits go through HeyReach's V2 endpoints; so does a new
+  // campaign with a blacklist choice (only CreateV2 takes those)
+  let voice = false;
   if (hasSequence) {
-    const { problems } = describeSequence(input.sequence);
-    if (problems.length) return fail(`The sequence needs fixing before it goes to HeyReach:\n- ${problems.slice(0, 8).join("\n- ")}`);
+    const checked = describeSequence(input.sequence);
+    if (checked.problems.length) return fail(`The sequence needs fixing before it goes to HeyReach:\n- ${checked.problems.slice(0, 8).join("\n- ")}`);
+    voice = checked.v2;
   }
+  if (!campaignId && (settings.excludeFromLeadBlacklist !== undefined || settings.excludeFromCompanyBlacklist !== undefined)) voice = true;
+  const sequence = hasSequence ? (voice ? sequenceV2(input.sequence) : input.sequence) : undefined;
   if (settings.name && settings.name.length > 50) return fail("HeyReach campaign names are 1–50 characters.");
   if (!campaignId) {
     if (!settings.name || !settings.linkedInUserListId || !senders.length) return fail("To create a campaign give name, list_id (a lead list) and account_ids (the LinkedIn senders). Add sequence (the steps) and, if wanted, schedule.");
     const template = int(input, "template_campaign_id");
     const created = template
       ? await api.createFromTemplate({ ...(clean(settings) as CampaignSettings), campaignIdForTemplate: template, linkedInAccountIds: senders })
-      : await api.createCampaign({ ...(clean(settings) as CampaignSettings), linkedInAccountIds: senders, ...(schedule ? { schedule } : {}), ...(hasSequence ? { sequence: input.sequence } : {}) });
+      : await (voice ? api.createCampaignV2 : api.createCampaign)({ ...(clean(settings) as CampaignSettings), linkedInAccountIds: senders, ...(schedule ? { schedule } : {}), ...(hasSequence ? { sequence } : {}) });
     const id = Number((created as Record<string, unknown>).campaignId ?? (created as Record<string, unknown>).id ?? 0) || null;
-    const steps = template ? ` Its steps and schedule are copied from campaign ${template}.` : hasSequence ? "" : " It has no steps yet: add them with heyreach_campaign_build (campaign_id + sequence).";
+    const steps = template
+      ? ` Its steps and schedule are copied from campaign ${template}.`
+      : hasSequence
+        ? /"VOICE"/i.test(JSON.stringify(input.sequence))
+          ? " Its voice notes need a voice for every sender before it can start (heyreach_voice action \"set_sender_voice\")."
+          : ""
+        : " It has no steps yet: add them with heyreach_campaign_build (campaign_id + sequence).";
     return {
       text: `Created campaign${id ? ` ${id}` : ""} "${settings.name}" as a DRAFT. Nothing is sent yet.${steps} To start it, call heyreach_campaign_control action "start" (that asks the user again).`,
       isError: false,
@@ -1081,25 +1379,40 @@ async function campaignBuild(api: HeyReachApi, input: Input): Promise<Result> {
     settings.excludeFromCompanyBlacklist,
   ];
   if (settings.name || settings.linkedInUserListId || exclusions.some((v) => v !== undefined)) {
-    // UpdateSettings needs the name and list every time: keep the current ones when not changing them
-    let name = settings.name;
-    let list = settings.linkedInUserListId;
-    if (!name || !list) {
-      const current = await api.campaign(campaignId);
-      name ||= typeof current.name === "string" ? current.name : undefined;
-      list ||= Number(current.linkedInUserListId ?? current.listId ?? 0) || undefined;
-    }
+    // UpdateSettings replaces every setting: anything left out goes back to its default (off). So the
+    // current name, list and exclusions are read first and sent back with the changes.
+    const current = await api.campaign(campaignId);
+    const flag = (given: boolean | undefined, now: unknown) => (given !== undefined ? given : now === true);
+    const name = settings.name || (typeof current.name === "string" ? current.name : undefined);
+    const list = settings.linkedInUserListId || Number(current.linkedInUserListId ?? current.listId ?? 0) || undefined;
     if (!name || !list) return fail("Couldn't tell the campaign's current name or lead list: give both name and list_id.");
-    const keep = { name, list };
-    await step(`settings (name "${name}", list ${list})`, () => api.updateSettings({ ...(clean({ ...settings }) as CampaignSettings), name: keep.name, linkedInUserListId: keep.list, campaignId }));
+    const full = {
+      campaignId,
+      name,
+      linkedInUserListId: list,
+      excludeContactedFromOtherCampaigns: flag(settings.excludeContactedFromOtherCampaigns, current.excludeInOtherCampaigns ?? current.excludeContactedFromOtherCampaigns),
+      excludeHasOtherAccConversations: flag(settings.excludeHasOtherAccConversations, current.excludeHasOtherAccConversations),
+      excludeContactedFromSenderInOtherCampaign: flag(settings.excludeContactedFromSenderInOtherCampaign, current.excludeContactedFromSenderInOtherCampaign),
+      excludeListId: settings.excludeListId ?? (Number(current.excludeListId) || null),
+    };
+    await step(`settings (name "${name}", list ${list})`, () => api.updateSettings(full as CampaignSettings & { campaignId: number }));
   }
   if (senders.length) await step(`senders (${senders.join(", ")})`, () => api.updateAccounts(campaignId, senders));
   const add = ints(input, "add_account_ids");
   const remove = ints(input, "remove_account_ids");
-  if (add.length) await step(`added senders ${add.join(", ")}`, () => api.addCampaignAccounts(campaignId, add));
+  if (add.length) {
+    // HeyReach adds each sender on its own and says which ones it couldn't add (and why)
+    let refused: string[] = [];
+    await step(`added senders ${add.join(", ")}`, async () => {
+      const r = (await api.addCampaignAccounts(campaignId, add)) as { linkedInAccountAdditionResults?: { id?: number; success?: boolean; errorStatus?: unknown }[] };
+      refused = (r?.linkedInAccountAdditionResults ?? []).filter((x) => x && x.success === false).map((x) => `${x.id} (${String(x.errorStatus ?? "refused")})`);
+    });
+    if (refused.length) done[done.length - 1] = `asked to add senders ${add.join(", ")}; HeyReach didn't add ${refused.join(", ")}`;
+  }
   if (remove.length) await step(`removed senders ${remove.join(", ")}`, () => api.removeCampaignAccounts(campaignId, remove));
   if (schedule) await step("schedule", () => api.updateSchedule(campaignId, schedule));
-  if (hasSequence) await step("steps (sequence)", () => api.updateSequence(campaignId, input.sequence));
+  if (hasSequence)
+    await step(voice ? "steps (sequence, with voice notes)" : "steps (sequence)", () => (voice ? api.updateSequenceV2(campaignId, sequence) : api.updateSequence(campaignId, sequence)));
   if (!done.length) return fail("Nothing to change: give name/list_id/exclusions, account_ids (or add_account_ids/remove_account_ids), schedule and/or sequence.");
   return { text: `Campaign ${campaignId} updated: ${done.join(", ")}. A scheduled campaign goes back to draft after changes; start it again with heyreach_campaign_control.`, isError: false };
 }
@@ -1245,14 +1558,12 @@ async function manageTool(api: HeyReachApi, input: Input): Promise<Result> {
     case "blacklist_people": {
       const people = blockedPeople(input.people);
       if (!people.length) return fail("Give people: [{ profile_url, email, linkedin_id or name }].");
-      await api.blacklistLeads(people);
-      return { text: `Blacklisted ${people.length} ${people.length === 1 ? "person" : "people"}: campaigns that skip the blacklist won't contact them.`, isError: false };
+      return { text: blacklistAnswer(await api.blacklistLeads(people), people.length, "person", "people"), isError: false };
     }
     case "blacklist_companies": {
       const companies = blockedCompanies(input.companies);
       if (!companies.length) return fail("Give companies: [{ url, name }].");
-      await api.blacklistCompanies(companies);
-      return { text: `Blacklisted ${companies.length} compan${companies.length === 1 ? "y" : "ies"}.`, isError: false };
+      return { text: blacklistAnswer(await api.blacklistCompanies(companies), companies.length, "company", "companies"), isError: false };
     }
     case "unblacklist_people":
     case "unblacklist_companies": {
@@ -1297,6 +1608,86 @@ async function manageTool(api: HeyReachApi, input: Input): Promise<Result> {
 }
 
 /** A LinkedIn sender's upkeep: reconnect, log in again, refresh, proxy, inbox sync, remove. */
+/** HeyReach answers 200 even when some entries didn't land, so its own counts and reasons are reported. */
+function blacklistAnswer(r: BlacklistAdded | null, sent: number, one: string, many: string) {
+  if (!r || typeof r !== "object" || r.added === undefined) return `Sent ${sent} ${sent === 1 ? one : many} to the blacklist.`;
+  const parts = [`Blacklisted ${r.added} new ${r.added === 1 ? one : many} (of ${sent} sent): campaigns that skip the blacklist won't contact them.`];
+  if (r.duplicates?.length) parts.push(`Already on it: ${r.duplicates.slice(0, 10).join(", ")}${r.duplicates.length > 10 ? "…" : ""}.`);
+  if (r.validationErrors?.length) parts.push(`Not added: ${r.validationErrors.slice(0, 10).join("; ")}${r.validationErrors.length > 10 ? "…" : ""}.`);
+  const ids = (r.entries ?? []).map((e) => e.id).filter(Boolean);
+  if (ids.length) parts.push(`Entry ids (unblacklist takes these): ${ids.slice(0, 100).join(", ")}.`);
+  return parts.join(" ");
+}
+
+/** Voices (approved by a person each time). Audio comes from Baba's outputs folder, never from the chat. */
+async function voiceTool(api: HeyReachApi, input: Input, files?: HeyReachFiles): Promise<Result> {
+  const action = str(input, "action");
+  const done = (text: string): Result => ({ text, isError: false });
+  const audio = async () => {
+    if (!files) return "Audio files can only be used in a chat.";
+    const loaded = await files.load(str(input, "file_name").split("/").pop()!);
+    if (typeof loaded === "string") return loaded;
+    const type = audioType(loaded.fileName, loaded.contentType);
+    if (!type) return `${loaded.fileName} isn't an audio type HeyReach takes (mp3, wav, m4a, ogg, webm, aac or flac).`;
+    if (loaded.bytes.length > 25 * 1024 * 1024) return "That file is over 25 MB, HeyReach's limit.";
+    return { ...loaded, contentType: type };
+  };
+  const warnings = (w?: { code: string; message: string }[]) => (w?.length ? w.map((x) => `${x.code}: ${x.message}`).join("; ") : "");
+  switch (action) {
+    case "clone_voice": {
+      const file = await audio();
+      if (typeof file === "string") return fail(file);
+      // One request id per recording: resending it (after warnings or a timeout) never makes a second voice
+      const requestId = /^[0-9a-f-]{36}$/i.test(str(input, "request_id")) ? str(input, "request_id") : crypto.randomUUID();
+      const gender = str(input, "gender").toUpperCase();
+      const r = await api.createCustomVoice({
+        audio: file,
+        name: str(input, "name").slice(0, 100) || undefined,
+        gender: gender || undefined,
+        source: str(input, "source").toUpperCase() === "RECORDED" ? "RECORDED" : "UPLOADED",
+        ignoreSoftWarnings: input.ignore_warnings === true || undefined,
+        clientRequestId: requestId,
+        consentConfirmed: true,
+      });
+      if (!r?.voice) {
+        return done(
+          `HeyReach didn't clone the voice yet because of warnings: ${warnings(r?.warnings) || "none given"}. If the user still wants it, call again with the same file_name, request_id "${requestId}" and ignore_warnings: true (asks them again).`,
+        );
+      }
+      return done(`Cloned voice ${JSON.stringify(compact(r.voice))}. HeyReach may take a moment to get it READY; then give it to senders with action "set_sender_voice" (custom_voice_id).`);
+    }
+    case "upload_clip": {
+      const file = await audio();
+      if (typeof file === "string") return fail(file);
+      const r = await api.uploadStaticClip({ audio: file, name: str(input, "name") || undefined, ignoreSoftWarnings: input.ignore_warnings === true || undefined });
+      if (!r?.clipId) return done(`HeyReach didn't store the clip because of warnings: ${warnings(r?.warnings) || "none given"}. If the user still wants it, call again with ignore_warnings: true (asks them again).`);
+      return done(
+        `Uploaded the clip: staticClipId ${r.clipId}, ${Math.round((r.durationMs ?? 0) / 1000)} seconds${r.transcript ? `, transcript "${String(r.transcript).slice(0, 300)}"` : ""}. Use it in a campaign MESSAGE step as a version { type: "VOICE", voiceMode: "STATIC", staticClipId: ${r.clipId} }.`,
+      );
+    }
+    case "delete_voice":
+      await api.deleteCustomVoice(int(input, "voice_id")!);
+      return done(`Deleted voice ${int(input, "voice_id")}; senders that used it have no voice now.`);
+    case "set_sender_voice": {
+      const pick = voicePick(input);
+      await api.setSenderVoice(int(input, "account_id")!, pick);
+      return done(`Sender ${int(input, "account_id")} now speaks with ${voiceWords(pick)}.`);
+    }
+    case "remove_sender_voice":
+      await api.removeSenderVoice(int(input, "account_id")!);
+      return done(`Sender ${int(input, "account_id")} has no voice now.`);
+    case "set_sender_voices": {
+      const list = voiceAssignments(input.assignments);
+      await api.setSenderVoices(list);
+      return done(`Set the voices of ${list.length} sender${list.length === 1 ? "" : "s"}.`);
+    }
+    case "refresh_elevenlabs":
+      return done(`Re-synced the ElevenLabs library: ${JSON.stringify(compact(maskKeys(await api.refreshElevenLabs())))}`);
+    default:
+      return fail(`action must be one of: ${VOICE_ACTIONS.join(", ")}.`);
+  }
+}
+
 async function sendersTool(api: HeyReachApi, input: Input): Promise<Result> {
   const id = int(input, "account_id");
   if (!id) return fail("Give account_id.");
@@ -1320,9 +1711,12 @@ async function sendersTool(api: HeyReachApi, input: Input): Promise<Result> {
       await api.updateProxy(id, code);
       return done(`Sender ${id} now uses a HeyReach proxy in ${code}.`);
     }
-    case "set_inbox_sync":
-      await api.updateInboxSync(id, str(input, "mode"));
-      return done(`Inbox sync of sender ${id} set to ${str(input, "mode")}.`);
+    case "set_inbox_sync": {
+      const mode = inboxMode(input);
+      if (!mode) return fail('mode is "AllTime" or "HeyReachOnly".');
+      await api.updateInboxSync(id, mode);
+      return done(`Inbox sync of sender ${id} set to ${mode === "AllTime" ? "all conversations" : "only conversations HeyReach started"}. It applies from the next time the sender connects.`);
+    }
     case "remove":
       await api.removeAccount(id, bool(input, "force"));
       return done(`Removed sender ${id} from HeyReach. Adding it back needs the person's LinkedIn login in HeyReach.`);
@@ -1348,16 +1742,27 @@ async function orgManage(api: HeyReachOrgApi, input: Input): Promise<Result> {
       return done(`Created HeyReach workspace "${str(input, "name")}"${r?.id ?? r?.workspaceId ? ` (workspace_id ${String(r.id ?? r.workspaceId)})` : ""}.`);
     }
     case "update_workspace": {
+      // HeyReach needs the name and the seat limit every time: the one not being changed is read first
       const id = int(input, "workspace_id")!;
-      await api.updateWorkspace(id, { workspaceName: str(input, "name") || undefined, seatsLimit: removesSeatLimit(input) ? null : int(input, "seats_limit") });
-      return done(`Workspace ${id} updated.`);
+      let name = str(input, "name");
+      let seats = int(input, "seats_limit");
+      if (!name || !seats) {
+        const current = await findWorkspace(api, id);
+        if (!current) return fail(`Couldn't find workspace ${id} in your HeyReach organisation.`);
+        name ||= String(current.workspaceName ?? current.name ?? "");
+        seats ||= Number(asObject(current.seatsLimit).value ?? current.seatsLimit ?? 0) || undefined;
+        if (!name || !seats) return fail(`Workspace ${id} has no ${name ? "seat limit" : "name"} HeyReach told Baba about: give both name and seats_limit.`);
+      }
+      await api.updateWorkspace(id, { workspaceName: name, seatsLimit: seats });
+      return done(`Workspace ${id} updated: name "${name}", up to ${seats} seats.`);
     }
     case "create_api_key": {
+      // The answer is { key, previousKeyStatus }: the key itself never goes into the chat
       const id = int(input, "workspace_id")!;
       const type = str(input, "key_type").toUpperCase() || "PUBLIC";
       const r = await api.createApiKey(id, type);
-      const masked = JSON.stringify(compact(maskKeys(r, true)));
-      return done(`Created a ${type} API key for workspace ${id}. The key isn't shown here (it's a secret): copy it from that workspace in HeyReach. What HeyReach answered, with the key hidden: ${masked}`);
+      const before = typeof r?.previousKeyStatus === "string" ? ` HeyReach says about the ${type} key it had before: ${r.previousKeyStatus.slice(0, 100)}.` : "";
+      return done(`Created a ${type} API key for workspace ${id}. The key isn't shown here (it's a secret): copy it from that workspace in HeyReach.${before}`);
     }
     case "invite_admins":
       return invited(await api.inviteAdmins(inviter, emails), "organisation admin");

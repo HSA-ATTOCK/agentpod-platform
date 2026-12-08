@@ -1,5 +1,41 @@
 # Changelog
 
+## 2026-12-25
+- **HeyReach: all 106 endpoints in HeyReach's official API are now in Baba.** Last time Baba had 92, taken from HeyReach's published packages. This time Baba was checked against HeyReach's own API description (docs.heyreach.io/openapi.json). That found 14 more endpoints and several places where Baba had guessed wrong. All are fixed.
+- **New: log a LinkedIn account into HeyReach from Baba.** Say "add a LinkedIn sender to HeyReach". A secure form appears in the chat (owners and admins only).
+  - Log in with the LinkedIn email and password, or with the `li_at` and `JSESSIONID` cookies.
+  - Pick a HeyReach proxy country or your own proxy, and how much of the inbox to sync.
+  - If LinkedIn sends a code, type it into the form.
+  - The form shows when the account is connected.
+  - The password, cookies, code and proxy password go from the form to HeyReach only. Baba doesn't store them or log them, and the AI never sees them.
+  - The same form can move an existing sender to your own proxy.
+  - This needs HeyReach's "Account Login API" feature on your HeyReach plan.
+- **New: voice notes** (new tool `heyreach_voice`, with your OK every time):
+  - clone a voice from a 15–30 second recording. Baba first asks you to confirm the person agreed. If HeyReach warns about the recording, Baba asks you again before it tries again, and it never makes a second copy;
+  - upload your own recording (up to 50 seconds) to use as a campaign voice note;
+  - give a sender a voice, or take it away (one sender or many at once); delete a cloned voice; re-sync your ElevenLabs voices.
+  - You can now attach audio files (mp3, wav, m4a, ogg, aac, flac) in the chat.
+- **Campaigns with voice notes:** a message step can mix text versions with voice notes. A voice note is spoken in the sender's voice from a short script, or is one of your recordings. Campaigns can also stop when someone replies, find a lead's email and send it to EmailBison, view a profile and follow. The approval card describes each of these in plain words.
+- **New reads:** where a sender's proxy is (its password is never shown); a LinkedIn voice message as an audio file you can download; the blacklist by match status; a webhook for received voice notes.
+- **Fixed** (Baba had guessed these; HeyReach's own description says otherwise):
+  - Inbox sync modes are "all conversations" or "only HeyReach's".
+  - "Force" when removing or deleting a sender now reaches HeyReach. Before, it was sent in the wrong place.
+  - Only connection requests, the two checks and the email lookup can branch. A message can only "stop when they reply".
+  - Changing campaign exclusions now sends the full set. HeyReach replaces them all, so before, an exclusion you didn't mention could be switched off.
+  - "Skip blacklisted people and companies" can only be set when a campaign is created. Baba now says so instead of failing.
+  - Copying a campaign sends the three options HeyReach requires.
+  - Blacklisting people uses HeyReach's field for a LinkedIn ID. Baba now says who was already on the blacklist, and names any entry it can't use, such as a school page, instead of quietly dropping it.
+  - A workspace's seat limit can be changed but not removed (HeyReach's API can't remove it). Renaming a workspace keeps its seat limit, and the other way round.
+  - Inviting members sends all 14 permissions HeyReach expects. Baba tells you if a permission name is wrong.
+  - The page numbers of a sender's connections now start at 1 for you.
+  - Workspace API keys are read in HeyReach's real format and stay hidden.
+- **Still not possible through HeyReach's API:** editing a lead's name or company, deleting a campaign or list, removing a seat limit, starting a conversation outside a campaign, billing.
+- **To turn it on:** run `npm run baba:setup` once and start a new chat. No database change.
+- **Tested:**
+  - 11 new unit tests (323 in all). One checks every one of the 106 endpoints in HeyReach's API description is in the code.
+  - Every new and fixed part was run end to end through the real server code against a pretend HeyReach that follows HeyReach's description: 51 steps, including HeyReach saying no. No password, cookie, proxy password or API key showed up in any answer or approval card.
+  - **Not yet tried on a real HeyReach account or LinkedIn login** (this sandbox can't reach HeyReach). The login form, audio attachments and downloading a voice message into the chat were not clicked through in a browser.
+
 ## 2026-12-24
 - **HeyReach: every public endpoint is now in Baba.** Baba can now use all 92 of HeyReach's public API endpoints, up from about 45. That is everything HeyReach's workspace API, voice reads and organisation (agency) API offer.
 - **New things Baba can read** (straight away): each LinkedIn sender's connection status, proxy countries, every message version of a campaign in full, stats per campaign, the inbox by time window, the people and company blacklists, an email lookup's result, voices, voice usage, a sender's voice, voice clips and the ElevenLabs connection (its key is never shown).

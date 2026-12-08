@@ -727,7 +727,7 @@ export function AskBaba({
               : event.type === "cloudflare_request"
               ? { id: itemId, type: "cloudflare_request", reason: event.reason, status: "pending" }
               : event.type === "heyreach_request"
-              ? { id: itemId, type: "heyreach_request", reason: event.reason, status: "pending", ...(event.org ? { org: true } : {}) }
+              ? { id: itemId, type: "heyreach_request", reason: event.reason, status: "pending", ...(event.org ? { org: true } : {}), ...(event.linkedin ? { linkedin: event.linkedin } : {}) }
               : event.type === "vercel_request"
               ? { id: itemId, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" }
               : event.type === "connect_request"

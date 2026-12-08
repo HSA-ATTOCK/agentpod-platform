@@ -41,6 +41,7 @@ import {
   heyreachOrgSummary,
   heyreachSummary,
   runHeyReachTool,
+  type HeyReachFiles,
 } from "@/lib/integrations/heyreach";
 import {
   CLOUDFLARE_CARD_TOOLS,
@@ -76,7 +77,7 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import type { BabaStreamEvent } from "./protocol";
-import { getClaude } from "./server";
+import { findSessionFile, getClaude } from "./server";
 
 /**
  * Runs the custom tools Baba asks for, on our server:
@@ -167,11 +168,32 @@ async function runTool(name: string, input: Input, scope: ToolScope) {
   return result;
 }
 
+/** Audio for HeyReach's voice tools: read from Baba's outputs folder, and voice messages put into its workspace. */
+function heyreachFiles(sessionId: string): HeyReachFiles {
+  return {
+    async load(fileName) {
+      const { file, files } = await findSessionFile(sessionId, fileName);
+      if (!file) {
+        return `No finished file called "${fileName}" was found. Copy the audio to /mnt/session/outputs/ first (exact name; an attached file is in /mnt/session/uploads/), then try again. Files there: ${[...new Set(files.map((f) => f.filename))].slice(0, 20).join(", ") || "none yet"}.`;
+      }
+      const download = await getClaude().beta.files.download(file.id);
+      return { bytes: new Uint8Array(await download.arrayBuffer()), fileName, contentType: file.mime_type || "" };
+    },
+    async save(fileName, bytes, contentType) {
+      const claude = getClaude();
+      const uploaded = await claude.beta.files.upload({ file: new File([bytes as BlobPart], fileName, { type: contentType }), expires_in_seconds: 30 * 24 * 60 * 60 });
+      const path = `/mnt/session/uploads/heyreach/${fileName}`;
+      await claude.beta.sessions.resources.add(sessionId, { type: "file", file_id: uploaded.id, mount_path: path });
+      return path;
+    },
+  };
+}
+
 async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
-  if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx });
+  if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
@@ -492,6 +514,36 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         sessionId,
         event.id,
         "A secure 'Connect Hostinger' box is now shown in the chat. It explains how to make an API token in hPanel (Account → API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "heyreach_linkedin_login") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can log LinkedIn accounts into HeyReach. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      if (!(await heyreachSummary(scope.workspaceId))) {
+        await sendResult(sessionId, event.id, "HeyReach isn't connected yet: call heyreach_connect first, then this.", true);
+        return "handled";
+      }
+      const mode = str(input, "mode") === "own_proxy" ? "own_proxy" : str(input, "mode") === "pin" ? "pin" : "login";
+      const accountId = Number(input.account_id) || undefined;
+      if (mode !== "login" && !accountId) {
+        await sendResult(sessionId, event.id, `For mode "${mode}" give account_id (the LinkedIn sender).`, true);
+        return "handled";
+      }
+      emit({ type: "heyreach_request", id: event.id, reason: str(input, "reason").slice(0, 300), linkedin: { mode, ...(accountId ? { accountId } : {}) } });
+      await sendResult(
+        sessionId,
+        event.id,
+        mode === "login"
+          ? "A secure 'Log a LinkedIn account into HeyReach' form is now shown in the chat: the person logs in there with the LinkedIn email and password (or the li_at and JSESSIONID cookies), picks a proxy country or their own proxy, and types LinkedIn's code there if asked. None of it goes into the chat or to you. Briefly say that (never ask for the password or a code in the chat), then stop and wait: the user tells you when it's connected (or presses Continue on the form)."
+          : mode === "pin"
+            ? "A secure box for the code LinkedIn sent is now shown in the chat. Briefly say so (never ask for the code in the chat), then stop and wait."
+            : "A secure form for the sender's own proxy (host, port, username, password) is now shown in the chat. Briefly say so (never ask for the proxy password in the chat), then stop and wait.",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });

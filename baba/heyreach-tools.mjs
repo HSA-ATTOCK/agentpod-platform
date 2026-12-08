@@ -17,6 +17,11 @@ const id = (description) => ({ type: "integer", description });
 const ids = (description) => ({ type: "array", items: { type: "integer" }, description });
 const profileUrl = { type: "string", description: "The lead's LinkedIn profile address, e.g. https://www.linkedin.com/in/jane-doe" };
 const linkedinId = { type: "string", description: "The lead's LinkedIn member ID, when there's no profile_url." };
+const voiceIds = {
+  predefined_voice_id: id("A HeyReach stock voice (heyreach_read what: voices, kind PREDEFINED)."),
+  custom_voice_id: id("A cloned voice (heyreach_read what: voices, kind CUSTOM)."),
+  elevenlabs_voice_id: { type: "string", description: "A voice from the connected ElevenLabs account (heyreach_read what: elevenlabs_voices)." },
+};
 
 const lead = {
   type: "object",
@@ -38,7 +43,7 @@ const lead = {
 const sequenceNode = {
   type: "object",
   description:
-    "HeyReach's step tree (PublicSequenceNodeDto), starting at the first step (no START node). Each node: { nodeType, actionDelay, actionDelayUnit: \"HOUR\"|\"DAY\", payload, conditionalNode, unconditionalNode }.",
+    "HeyReach's step tree (PublicSequenceNodeDto), starting at the first step (no START node). Each node: { nodeType, actionDelay 0-100, actionDelayUnit: \"HOUR\" (default) | \"DAY\", payload, conditionalNode, unconditionalNode }.",
 };
 
 export const heyreachTools = [
@@ -59,14 +64,15 @@ export const heyreachTools = [
       "- inbox (account_ids, campaign_ids, search, profile_url, linkedin_id, tags, seen: false for unread): LinkedIn conversations · conversation (account_id, conversation_id): the messages",
       "- lists (keyword, list_type USER_LIST|COMPANY_LIST, campaign_ids) · list (list_id) · list_leads (list_id, keyword, profile_url, time_from/time_to = added between) · list_companies (list_id)",
       "- stats (start_date, end_date, account_ids, campaign_ids; default last 30 days): sent, accepted, replies, rates",
-      "- network (account_id, page): a sender's LinkedIn connections · is_connection (account_id, profile_url): is this lead already connected?",
+      "- network (account_id, page: 1 = first page): a sender's LinkedIn connections · is_connection (account_id, profile_url): is this lead already connected?",
       "- webhooks · webhook (webhook_id)",
-      "- account_status (account_id): is a sender's LinkedIn login working · proxy_countries",
+      "- account_status (account_id): is a sender's LinkedIn login working (also after heyreach_linkedin_login) · proxy_countries · account_proxy (account_id): where the sender's proxy is (a custom proxy's password is never shown)",
       "- campaign_sequence_full (campaign_id): every message version in full, voice versions too",
       "- stats_by_campaign (like stats): one row per campaign",
-      "- blacklist (search) · blacklist_companies (search): who no campaign may contact; entry ids for unblacklist",
+      "- blacklist (search, matching_status) · blacklist_companies (search, matching_status): who no campaign may contact; entry ids for unblacklist",
       "- email_job (job_id): result of heyreach_leads find_email",
       "- voices (gender) · voice_usage (voice_id, kind PREDEFINED|CUSTOM) · sender_voice (account_id) · voice_clips · voice_clip (clip_id) · elevenlabs · elevenlabs_voices (search)",
+      "- voice_message (account_id, conversation_id, message_id from what: conversation): saves a LinkedIn voice message as an audio file in the session; copy it to /mnt/session/outputs/ to give it to the user",
       "Lists come in pages: limit (max 100; list_leads 1000) and offset. inbox with time_from/time_to or cursor pages by cursor (use it on big inboxes).",
     ].join("\n"),
     {
@@ -75,7 +81,7 @@ export const heyreachTools = [
         enum: [
           "accounts", "account", "account_status", "proxy_countries", "campaigns", "campaign", "campaign_sequence_full", "campaign_leads", "lead", "inbox", "conversation",
           "lists", "list", "list_leads", "list_companies", "stats", "stats_by_campaign", "network", "is_connection", "webhooks", "webhook", "blacklist", "blacklist_companies",
-          "email_job", "voices", "voice_usage", "sender_voice", "voice_clips", "voice_clip", "elevenlabs", "elevenlabs_voices",
+          "email_job", "voices", "voice_usage", "sender_voice", "voice_clips", "voice_clip", "elevenlabs", "elevenlabs_voices", "account_proxy", "voice_message",
         ],
       },
       job_id: id("email_job: from heyreach_leads find_email."),
@@ -89,6 +95,8 @@ export const heyreachTools = [
       list_id: id("A list."),
       webhook_id: id("A webhook."),
       conversation_id: { type: "string" },
+      message_id: { type: "string", description: "voice_message: the message's id in the conversation." },
+      matching_status: { type: "string", enum: ["Matching", "Matched", "NotFound", "BroadMatch"], description: "blacklist reads: how HeyReach matched the entry to a LinkedIn profile or company." },
       profile_url: profileUrl,
       linkedin_id: linkedinId,
       email: { type: "string" },
@@ -107,7 +115,7 @@ export const heyreachTools = [
       end_date: { type: "string" },
       offset: { type: "integer" },
       limit: { type: "integer" },
-      page: { type: "integer" },
+      page: { type: "integer", description: "network: 1 is the first page." },
     },
     ["what"],
   ),
@@ -127,8 +135,9 @@ export const heyreachTools = [
     [
       "Create a campaign (always as a DRAFT: nothing is sent) or change one that is a draft, scheduled or paused (waits for the user's approval; the card lists the steps in plain words).",
       "Create: name (1-50 chars), list_id (a lead list), account_ids (senders), sequence, optional schedule and exclusions. Change: campaign_id plus only what changes.",
-      "sequence steps (nodeType → payload): CONNECTION_REQUEST { messages: [note], fallbackMessage } (messages: [\"\"] = no note; optional toBeWithdrawnAfterDays) · MESSAGE { messages: [text, …variations], fallbackMessage } · INMAIL { subject, messages, fallbackMessage } · LIKE_POST {} · CHECK_IS_CONNECTION · CHECK_IS_OPEN_PROFILE · SEND_LEAD_TO_INSTANTLY · SEND_LEAD_TO_SMARTLEAD · END.",
-      "CONNECTION_REQUEST, MESSAGE and the two checks branch: conditionalNode = accepted / replied / yes, unconditionalNode = not accepted / no reply / no; other steps continue in unconditionalNode. Every path ends with END. Every node needs actionDelay and actionDelayUnit HOUR or DAY (the step after a connection request: 3 hours or more; END after a no-reply path: 1 DAY or more).",
+      "sequence steps (nodeType → payload): CONNECTION_REQUEST { messages: [note], fallbackMessage } (messages: [\"\"] = no note; optional toBeWithdrawnAfterDays) · MESSAGE { messages: [text, …variations], fallbackMessage } · INMAIL { subject, messages, fallbackMessage } · VIEW_PROFILE {} · FOLLOW {} · LIKE_POST {} · CHECK_IS_CONNECTION · CHECK_IS_OPEN_PROFILE · FIND_EMAIL · SEND_LEAD_TO_INSTANTLY · SEND_LEAD_TO_SMARTLEAD · SEND_LEAD_TO_BISON · END.",
+      "Branches: CONNECTION_REQUEST, CHECK_IS_CONNECTION, CHECK_IS_OPEN_PROFILE and FIND_EMAIL need both conditionalNode (accepted / yes / email found) and unconditionalNode (not accepted / no / not found). MESSAGE and INMAIL may have a conditionalNode only as a reply exit, and it must be { nodeType: \"END\" } (stop when they reply); their next step goes in unconditionalNode. Every other step continues in unconditionalNode only. Every path ends with END. actionDelay is 0-100 in actionDelayUnit HOUR (default) or DAY; HeyReach wants some hours after an action before the next step (e.g. 3 hours after a connection request) and refuses a sequence it doesn't like with a reason.",
+      "Voice notes (MESSAGE only): instead of messages give messageVersions [{ type: \"TEXT\", message } | { type: \"VOICE\", voiceMode: \"DYNAMIC\", message: script, 3+ words, max 800 chars, spoken in the sender's voice } | { type: \"VOICE\", voiceMode: \"STATIC\", staticClipId from heyreach_voice upload_clip }]. Text is max 8000 chars. Each sender needs a voice first (heyreach_voice set_sender_voice).",
       "Personal fields (first name, company…): copy the exact placeholder syntax from an existing campaign (heyreach_read what: campaign); if there is none, write the text without them. Whenever text has placeholders, add fallbackMessage without them.",
       "schedule: { timeZoneId e.g. \"Europe/London\", dailyStartTime \"09:00:00\", dailyEndTime \"17:00:00\", enabledMonday…enabledSunday true/false, startDate, endDate }.",
       "To copy a campaign that works: template_campaign_id (copies its steps and schedule into a new draft), or read it (heyreach_read what: campaign) and reuse its sequence.",
@@ -145,8 +154,8 @@ export const heyreachTools = [
       exclude_in_other_campaigns: { type: "boolean", description: "Skip leads already in other campaigns." },
       exclude_with_other_conversations: { type: "boolean", description: "Skip leads already talking with another sender." },
       exclude_contacted_by_sender: { type: "boolean", description: "Skip leads these senders contacted in other campaigns." },
-      exclude_lead_blacklist: { type: "boolean", description: "Skip blacklisted people." },
-      exclude_company_blacklist: { type: "boolean", description: "Skip people at blacklisted companies." },
+      exclude_lead_blacklist: { type: "boolean", description: "New campaigns built from a sequence only (default true): skip blacklisted people. Can't be changed later." },
+      exclude_company_blacklist: { type: "boolean", description: "New campaigns built from a sequence only (default true): skip people at blacklisted companies. Can't be changed later." },
       template_campaign_id: id("Create only: copy this campaign's steps and schedule (then leave out sequence and schedule)."),
       add_account_ids: ids("Existing campaign: add these senders."),
       remove_account_ids: ids("Existing campaign: remove these senders."),
@@ -191,9 +200,9 @@ export const heyreachTools = [
       "- add_tags / replace_tags (profile_url or linkedin_id, tags; create_missing default true)",
       "- create_tags (new_tags: [{ name, color: Blue|Green|Purple|Pink|Red|Cyan|Yellow|Orange }])",
       "- mark_seen (account_id, conversation_id, seen: false = mark unread)",
-      "- blacklist_people (people: [{ profile_url, email, linkedin_id, name }]) · blacklist_companies (companies: [{ url: linkedin.com/company/…, name }]) · unblacklist_people / unblacklist_companies (entry_ids from heyreach_read what: blacklist)",
+      "- blacklist_people (people: [{ profile_url, email, linkedin_id, name }]) · blacklist_companies (companies: [{ url: linkedin.com/company/… or /showcase/… (not schools), name }]) · unblacklist_people / unblacklist_companies (entry_ids from heyreach_read what: blacklist). The answer says how many were added and which were already there",
       "- create_webhook (url https, event_type, name, campaign_ids; none = all campaigns; custom_headers [{ name, value }] for non-secret headers only) · update_webhook (webhook_id + what changes, active: false = switch off) · delete_webhook (webhook_id)",
-      "Webhook events: CONNECTION_REQUEST_SENT, CONNECTION_REQUEST_ACCEPTED, MESSAGE_SENT, MESSAGE_REPLY_RECEIVED, INMAIL_SENT, INMAIL_REPLY_RECEIVED, EVERY_MESSAGE_REPLY_RECEIVED, FOLLOW_SENT, LIKED_POST, VIEWED_PROFILE, CAMPAIGN_COMPLETED, LEAD_TAG_UPDATED.",
+      "Webhook events: CONNECTION_REQUEST_SENT, CONNECTION_REQUEST_ACCEPTED, MESSAGE_SENT, MESSAGE_REPLY_RECEIVED, INMAIL_SENT, INMAIL_REPLY_RECEIVED, EVERY_MESSAGE_REPLY_RECEIVED, FOLLOW_SENT, LIKED_POST, VIEWED_PROFILE, CAMPAIGN_COMPLETED, LEAD_TAG_UPDATED, VOICE_NOTE_RECEIVED.",
     ].join("\n"),
     {
       action: {
@@ -233,17 +242,61 @@ export const heyreachTools = [
       "- reconnect · relogin_sales_navigator · relogin_recruiter: when heyreach_read what: account_status shows the login broke (LinkedIn may still ask the person for a code in HeyReach)",
       "- resync: refresh the sender's profile details",
       "- set_proxy (country_code, from heyreach_read what: proxy_countries): which country LinkedIn sees the sender in. Changing it often can worry LinkedIn: only when asked",
-      "- set_inbox_sync (mode): how HeyReach syncs the sender's inbox",
-      "- remove (force: true also takes it off running campaigns): removes the sender from HeyReach. Adding it back needs their LinkedIn login",
+      "- set_inbox_sync (mode: AllTime = all LinkedIn conversations, HeyReachOnly = only ones HeyReach campaigns started)",
+      "- remove (force: true also takes it off running campaigns): removes the sender from HeyReach. Adding it back needs heyreach_linkedin_login",
     ].join("\n"),
     {
       action: { type: "string", enum: ["reconnect", "relogin_sales_navigator", "relogin_recruiter", "resync", "set_proxy", "set_inbox_sync", "remove"] },
       account_id: id("The LinkedIn sender (heyreach_status)."),
       country_code: { type: "string", description: "set_proxy: two letters, e.g. US." },
-      mode: { type: "string", description: "set_inbox_sync: HeyReach's inbox sync setting." },
+      mode: { type: "string", enum: ["AllTime", "HeyReachOnly"], description: "set_inbox_sync." },
       force: { type: "boolean" },
     },
     ["action", "account_id"],
+  ),
+  tool(
+    "heyreach_voice",
+    [
+      "Voices for LinkedIn voice notes (waits for the user's approval every time). action:",
+      "- clone_voice (file_name, name, gender MALE|FEMALE, source UPLOADED|RECORDED, consent_confirmed: true): clones a person's voice from 15-30 seconds of them speaking. ONLY with that person's consent: ask the user to confirm it first. If HeyReach answers with warnings, call again with the same request_id and ignore_warnings: true only if the user agrees",
+      "- upload_clip (file_name, name, ignore_warnings): a recording (up to 50 seconds) used as-is in a campaign voice step; answers staticClipId",
+      "- delete_voice (voice_id): deletes a cloned voice",
+      "- set_sender_voice (account_id + one of predefined_voice_id / custom_voice_id / elevenlabs_voice_id) · remove_sender_voice (account_id) · set_sender_voices (assignments: many senders at once)",
+      "- refresh_elevenlabs: re-sync the connected ElevenLabs voice library",
+      "file_name: an audio file (mp3, wav, m4a, ogg, webm, aac, flac; max 25 MB) you saved in /mnt/session/outputs/ (copy an attachment from /mnt/session/uploads/ there first).",
+    ].join("\n"),
+    {
+      action: { type: "string", enum: ["clone_voice", "upload_clip", "delete_voice", "set_sender_voice", "remove_sender_voice", "set_sender_voices", "refresh_elevenlabs"] },
+      file_name: { type: "string", description: "clone_voice / upload_clip: the audio file's name in /mnt/session/outputs/." },
+      name: { type: "string" },
+      gender: { type: "string", enum: ["MALE", "FEMALE"] },
+      source: { type: "string", enum: ["UPLOADED", "RECORDED"] },
+      consent_confirmed: { type: "boolean", description: "clone_voice: true only after the user confirmed the speaker agreed to having their voice cloned." },
+      request_id: { type: "string", description: "clone_voice retry: the request_id from the earlier answer." },
+      ignore_warnings: { type: "boolean", description: "Retry despite HeyReach's audio warnings (only if the user agrees)." },
+      voice_id: id("delete_voice: a cloned voice."),
+      account_id: id("A LinkedIn sender."),
+      ...voiceIds,
+      assignments: {
+        type: "array",
+        description: "set_sender_voices: 1-100 senders.",
+        items: { type: "object", properties: { account_id: { type: "integer" }, ...voiceIds, gender: { type: "string", enum: ["MALE", "FEMALE", "UNKNOWN"] } }, required: ["account_id"] },
+      },
+    },
+    ["action"],
+  ),
+  tool(
+    "heyreach_linkedin_login",
+    [
+      "Show a secure form in the chat (owners and admins) to log a LinkedIn account into HeyReach as a new sender. The person types the LinkedIn email and password (or the li_at and JSESSIONID cookies), picks a proxy country or their own proxy and the inbox mode there; none of it reaches you. mode:",
+      "- login: a new sender · pin (account_id): a box for the code LinkedIn sent · own_proxy (account_id): put an existing sender on the person's own proxy",
+      "Needs HeyReach's Account Login API feature on the HeyReach plan. Afterwards check heyreach_read what: account_status. NEVER ask for passwords, cookies, codes or proxy logins in the chat.",
+    ].join("\n"),
+    {
+      mode: { type: "string", enum: ["login", "pin", "own_proxy"] },
+      account_id: id("pin / own_proxy: the LinkedIn sender."),
+      reason: { type: "string", description: "One short sentence shown on the form." },
+    },
   ),
   tool(
     "heyreach_org_connect",
@@ -275,9 +328,10 @@ export const heyreachTools = [
     "heyreach_org_manage",
     [
       "Change the HeyReach organisation (needs the organisation key; owners and admins only; waits for the user's approval every time). action:",
-      "- create_workspace (name, seats_limit) · update_workspace (workspace_id, name, seats_limit: a number, or 0 to remove the limit)",
+      "- create_workspace (name, seats_limit) · update_workspace (workspace_id, name and/or seats_limit of 1 or more; HeyReach's API can't remove a seat limit)",
       "- create_api_key (workspace_id, key_type PUBLIC|N8N|MAKE|ZAPIER|MCP): the key is never shown in chat; the user copies it from HeyReach",
-      "- invite_admins (emails) · invite_managers (emails, workspace_ids) · invite_members (emails, workspace_ids, permissions e.g. { viewCampaigns: true, viewLeadLists: true, viewLinkedInSenderInboxes: true }). All need inviter_email: someone already in the organisation (ask the user). HeyReach returns invitation links instead of emailing them",
+      "- invite_admins (emails) · invite_managers (emails, workspace_ids) · invite_members (emails, workspace_ids, permissions: the ones that are true; the rest are false). All need inviter_email: someone already in the organisation (ask the user). HeyReach returns invitation links instead of emailing them",
+      "  Member permissions: viewLinkedInSenders, manageLinkedInSendersSettings, viewLeadLists, importEditManageLeadLists, viewMyNetwork, viewCampaigns, editManageCampaigns, viewLinkedInSenderInboxes, replyFromLinkedInSenderInboxes, viewIntegrations, manageIntegrations, exportDataToCRMs, viewNotifications, manageNotifications",
       "- delete_sender (account_id, force) · move_sender (account_id, workspace_id)",
     ].join("\n"),
     {
@@ -285,11 +339,11 @@ export const heyreachTools = [
       workspace_id: id("A workspace."),
       workspace_ids: ids("invite_managers / invite_members: the workspaces they join."),
       name: { type: "string" },
-      seats_limit: { type: "integer", description: "Seat cap; update_workspace: 0 removes the cap." },
+      seats_limit: { type: "integer", description: "Seat cap, 1 or more." },
       key_type: { type: "string", enum: ["PUBLIC", "N8N", "MAKE", "ZAPIER", "MCP"] },
       inviter_email: { type: "string" },
       emails: { type: "array", items: { type: "string" } },
-      permissions: { type: "object" },
+      permissions: { type: "object", description: "invite_members: { viewCampaigns: true, … } using the names above." },
       account_id: id("A LinkedIn sender."),
       force: { type: "boolean" },
     },
@@ -321,12 +375,16 @@ HEYREACH (LinkedIn outreach: campaigns, leads, lists, the LinkedIn inbox, stats,
   settings exclude_lead_blacklist / exclude_company_blacklist). Use it when someone asks not to be contacted.
 - Senders: if a sender stops working, check heyreach_read what: account_status, then heyreach_senders reconnect or
   relogin. Never remove a sender, change its proxy or delete it unless the user asked for exactly that.
+- New LinkedIn sender: heyreach_linkedin_login shows a secure form. NEVER ask for a LinkedIn password, cookie, code
+  (PIN) or proxy password in the chat; if the user pastes one, tell them to change it and use the form instead.
+- Voice notes: cloning a voice needs the speaker's consent (ask the user to confirm, then consent_confirmed: true).
+  Audio the user attaches is in /mnt/session/uploads/: copy it to /mnt/session/outputs/ before heyreach_voice.
+  A fetched voice message (what: voice_message) is saved in the session; copy it to /mnt/session/outputs/ to share.
 - Webhook custom headers: only non-secret ones. If the receiving service needs a secret header (a token or key),
   tell the user to add it to the webhook in HeyReach themselves; never ask for it in the chat.
 - Organisation (agencies): workspaces, users, workspace API keys and moving senders between workspaces need the
   separate organisation key (heyreach_org_connect). Never show or repeat an API key; created keys stay in HeyReach.
   Invitation links are for the invited person only: give them to the user, never post them anywhere else.
-- HeyReach's API can't add a LinkedIn account (it needs the person's LinkedIn login), edit a lead's name or job (only
-  custom fields), delete a campaign or list, or change billing. For those, tell the user where to do it in HeyReach
-  (app.heyreach.io).
+- HeyReach's API can't edit a lead's name or job (only custom fields), delete a campaign or list, remove a
+  workspace's seat limit, or change billing. For those, tell the user where to do it in HeyReach (app.heyreach.io).
 `;

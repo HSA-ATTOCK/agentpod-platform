@@ -10,7 +10,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
 export const MAX_ATTACHMENTS = 5;
 
-/** Types Baba can work with (documents, spreadsheets, data, images, presentations). */
+/** Types Baba can work with (documents, spreadsheets, data, images, presentations, and audio: e.g. a voice sample for HeyReach). */
 export const ALLOWED_UPLOAD_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
   "text/plain": "txt",
@@ -25,6 +25,15 @@ export const ALLOWED_UPLOAD_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/webp": "webp",
   "image/gif": "gif",
+  "audio/mpeg": "mp3",
+  "audio/wav": "wav",
+  "audio/x-wav": "wav",
+  "audio/mp4": "m4a",
+  "audio/x-m4a": "m4a",
+  "audio/ogg": "ogg",
+  "audio/webm": "weba",
+  "audio/aac": "aac",
+  "audio/flac": "flac",
 };
 
 function key() {

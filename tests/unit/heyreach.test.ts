@@ -216,9 +216,9 @@ test("HeyReach client: the newer workspace endpoints use the right paths, method
   await api.statsByCampaign({ startDate: "a", endDate: "b" });
   const c = fake.calls;
   assert.deepEqual([c[0].method, c[0].path], ["GET", "/li_account/GetAccountStatus/11"]);
-  assert.deepEqual([c[1].method, c[1].path, c[1].body], ["DELETE", "/li_account/RemoveAccount/11", { force: true }]);
+  assert.deepEqual([c[1].method, c[1].path, c[1].query, c[1].body], ["DELETE", "/li_account/RemoveAccount/11", { force: "true" }, undefined], "force is a query parameter");
   assert.deepEqual(c[2].body, { accountId: 11, proxyCountryCode: "US" });
-  assert.deepEqual([c[3].path, c[3].body], ["/campaign/CreateCampaignFromTemplate", { name: "Copy", linkedInUserListId: 4, campaignIdForTemplate: 7, linkedInAcccountIdsForCampaign: [11] }], "HeyReach's own three-c spelling");
+  assert.deepEqual([c[3].path, c[3].body], ["/campaign/CreateCampaignFromTemplate", { name: "Copy", linkedInUserListId: 4, campaignIdForTemplate: 7, linkedInAcccountIdsForCampaign: [11], excludeContactedFromOtherCampaigns: false, excludeHasOtherAccConversations: false, excludeContactedFromSenderInOtherCampaign: false }], "HeyReach's own three-c spelling; the three required exclude flags default to false");
   assert.deepEqual([c[4].path, c[4].body], ["/campaign/RemoveLinkedInAccountsFromCampaign", { campaignId: 7, linkedInAccountIds: [12] }]);
   assert.deepEqual([c[5].method, c[5].path, c[5].body], ["PATCH", "/campaign/UpdateLeadCustomFields/campaigns/7/leads/custom-fields", { leadMemberIdOrUrl: "https://www.linkedin.com/in/jane", customFields: { icebreaker: "Hi", old: null } }]);
   assert.deepEqual([c[6].path, c[6].body], ["/inbox/GetConversationsV3", { limit: 100, cursor: "abc", filters: { seen: false } }]);
@@ -250,8 +250,7 @@ test("HeyReach organisation client: management paths, bodies and the seat limit 
   const org = createHeyReachOrgApi("good-key-123", { fetch: fake.fetch, baseUrl: "https://hr.test/api/public" });
   await org.workspaces({ offset: 10, limit: 20 });
   await org.createWorkspace("Client A", 5);
-  await org.updateWorkspace(3, { seatsLimit: 8 });
-  await org.updateWorkspace(3, { seatsLimit: null, workspaceName: "B" });
+  await org.updateWorkspace(3, { workspaceName: "A", seatsLimit: 8 });
   await org.createApiKey(3, "PUBLIC");
   await org.inviteMembers("boss@agency.test", ["a@b.test"], [3], { viewCampaigns: true });
   await org.deleteLinkedInAccount(11, true);
@@ -260,44 +259,31 @@ test("HeyReach organisation client: management paths, bodies and the seat limit 
   const c = fake.calls;
   assert.deepEqual([c[0].method, c[0].path, c[0].query], ["GET", "/management/organizations/workspaces", { Offset: "10", Limit: "20" }]);
   assert.deepEqual([c[1].method, c[1].body], ["POST", { workspaceName: "Client A", seatsLimit: 5 }]);
-  assert.deepEqual([c[2].method, c[2].path, c[2].body], ["PATCH", "/management/organizations/workspaces/3", { seatsLimit: { value: 8 } }]);
-  assert.deepEqual(c[3].body, { workspaceName: "B", seatsLimit: null });
-  assert.deepEqual([c[4].path, c[4].body], ["/management/organizations/api-keys/workspaces/3", { apiKeyType: "PUBLIC" }]);
-  assert.deepEqual([c[5].path, c[5].body], ["/management/organizations/users/invite/members", { inviterEmail: "boss@agency.test", emails: ["a@b.test"], workspaceIds: [3], permissions: { viewCampaigns: true } }]);
-  assert.deepEqual([c[6].method, c[6].path, c[6].body], ["DELETE", "/management/organizations/linkedin-accounts/11", { forceDelete: true }]);
-  assert.deepEqual([c[7].path, c[7].body], ["/management/organizations/linkedin-accounts/MoveToWorkspace", { linkedInAccountId: 11, workspaceId: 4 }]);
-  assert.deepEqual([c[8].path, c[8].body], ["/management/organizations/users/workspaces/3", { offset: 0, limit: 50, role: "MEMBER" }]);
+  assert.deepEqual([c[2].method, c[2].path, c[2].body], ["PATCH", "/management/organizations/workspaces/3", { workspaceName: "A", seatsLimit: { value: 8 } }], "both fields are required");
+  assert.deepEqual([c[3].path, c[3].body], ["/management/organizations/api-keys/workspaces/3", { apiKeyType: "PUBLIC" }]);
+  const invite = c[4].body as { permissions: Record<string, boolean> };
+  assert.equal(c[4].path, "/management/organizations/users/invite/members");
+  assert.equal(Object.keys(invite.permissions).length, 14, "all 14 permission flags are sent");
+  assert.deepEqual(Object.entries(invite.permissions).filter(([, v]) => v).map(([k]) => k), ["viewCampaigns"]);
+  assert.deepEqual([c[5].method, c[5].path, c[5].query, c[5].body], ["DELETE", "/management/organizations/linkedin-accounts/11", { forceDelete: "true" }, undefined], "forceDelete is a query parameter");
+  assert.deepEqual([c[6].path, c[6].body], ["/management/organizations/linkedin-accounts/MoveToWorkspace", { linkedInAccountId: 11, workspaceId: 4 }]);
+  assert.deepEqual([c[7].path, c[7].body], ["/management/organizations/users/workspaces/3", { offset: 0, limit: 50, role: "MEMBER" }]);
 });
 
-test("Every endpoint in HeyReach's published API collection is in Baba's client", () => {
-  // From the published clients of HeyReach's public API collection (84 endpoints) plus the voice reads.
-  const endpoints = `GET /auth/CheckApiKey · POST /campaign/GetAll · GET /campaign/GetById · POST /campaign/Pause · POST /campaign/Resume · POST /campaign/StartCampaign
-  POST /campaign/Create · POST /campaign/CreateCampaignFromTemplate · POST /campaign/UpdateSettings · POST /campaign/UpdateSchedule · POST /campaign/UpdateAccounts
-  POST /campaign/AddLinkedInAccountsToCampaign · POST /campaign/RemoveLinkedInAccountsFromCampaign · POST /campaign/UpdateSequence · GET /campaign/GetCampaignSequence
-  GET /campaign/GetCampaignSequenceV2 · POST /campaign/AddLeadsToCampaignV2 · POST /campaign/AddLeadsToCampaign · POST /campaign/StopLeadInCampaign · POST /campaign/GetLeadsFromCampaign
-  POST /campaign/GetCampaignsForLead · PATCH /campaign/UpdateLeadCustomFields/campaigns/ · POST /inbox/GetConversationsV2 · POST /inbox/GetConversationsV3 · GET /inbox/GetChatroom/
-  POST /inbox/SendMessage · POST /inbox/SetSeenStatus · POST /li_account/GetAll · GET /li_account/GetById · GET /li_account/GetAccountStatus/ · POST /li_account/Reconnect
-  POST /li_account/ReloginSalesNavigator · POST /li_account/ReloginRecruiter · POST /li_account/Resync · GET /li_account/GetProxyCountries · POST /li_account/UpdateProxy
-  POST /li_account/UpdateInboxConfiguration · DELETE /li_account/RemoveAccount/ · POST /list/GetAll · GET /list/GetById · POST /list/CreateEmptyList · POST /list/GetLeadsFromList
-  POST /list/GetCompaniesFromList · POST /list/AddLeadsToListV2 · POST /list/AddLeadsToList · DELETE /list/DeleteLeadsFromList · DELETE /list/DeleteLeadsFromListByProfileUrl
-  POST /list/GetListsForLead · PATCH /list/UpdateLeadCustomFields/lists/ · POST /lead/GetLead · POST /lead/AddTags · POST /lead/ReplaceTags · POST /lead/GetTags · POST /lead_tags/CreateTags
-  POST /blacklist/GetLeads · POST /blacklist/AddLeads · POST /blacklist/RemoveLeads · POST /blacklist/GetCompanies · POST /blacklist/AddCompanies · POST /blacklist/RemoveCompanies
-  POST /enrichment/enrich-email · GET /enrichment/enrich-email/check-job/ · POST /stats/GetOverallStats · POST /stats/GetOverallStatsByCampaign · POST /MyNetwork/GetMyNetworkForSender
-  POST /MyNetwork/IsConnection · POST /webhooks/CreateWebhook · GET /webhooks/GetWebhookById · POST /webhooks/GetAllWebhooks · PATCH /webhooks/UpdateWebhook · DELETE /webhooks/DeleteWebhook
-  GET /management/organizations/workspaces · POST /management/organizations/workspaces · PATCH /management/organizations/workspaces/ · GET /management/organizations/api-keys/workspaces/
-  POST /management/organizations/api-keys/workspaces/ · POST /management/organizations/users · GET /management/organizations/users/ · POST /management/organizations/users/workspaces/
-  POST /management/organizations/users/invite/admins · POST /management/organizations/users/invite/managers · POST /management/organizations/users/invite/members
-  POST /management/organizations/linkedin-accounts · DELETE /management/organizations/linkedin-accounts/ · POST /management/organizations/linkedin-accounts/MoveToWorkspace
-  GET /voice/GetVoices · GET /voice/GetVoiceUsage/ · GET /voice/GetSenderVoice/ · GET /voice/GetStaticClips · GET /voice/GetStaticClip/ · GET /voice/GetElevenLabsConnection · GET /voice/GetElevenLabsVoices`
-    .split(/·|\n/)
-    .map((e) => e.trim())
-    .filter(Boolean);
-  assert.equal(endpoints.length, 92);
+test("Every endpoint in HeyReach's official OpenAPI (106) is in Baba's client", () => {
+  // tests/fixtures/heyreach-endpoints.txt: method + path of every operation in docs.heyreach.io/openapi.json
+  const endpoints = readFileSync(new URL("../fixtures/heyreach-endpoints.txt", import.meta.url), "utf8")
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith("#"));
+  assert.equal(endpoints.length, 106);
   const source = readFileSync(new URL("../../src/lib/integrations/heyreach-api.ts", import.meta.url), "utf8").replace(/\$\{[^}]+\}/g, "");
   const missing = endpoints.filter((e) => {
     const [method, path] = e.split(" ");
-    // A call with this method whose path starts with the endpoint's (path parameters are filled in)
-    return !new RegExp(`"${method}", [\`"]${path.replace(/[/.]/g, "\\$&")}`).test(source);
+    const p = path.replace(/[/.]/g, "\\$&");
+    // A call with this method whose path starts with the endpoint's (path parameters are filled in);
+    // file uploads are always POST (upload) and the voice-message audio a GET (binary).
+    return ![new RegExp(`"${method}", [\`"]${p}`), ...(method === "POST" ? [new RegExp(`upload<[^(]*>\\("${p}`)] : []), ...(method === "GET" ? [new RegExp(`binary\\(\`${p}`)] : [])].some((r) => r.test(source));
   });
   assert.deepEqual(missing, []);
 });
@@ -333,7 +319,8 @@ test("New HeyReach changes: approval cards say what happens, and impossible ones
   assert.match(heyreachApprovalSummary("heyreach_manage", { action: "blacklist_people", people: [{ email: "jo@x.test" }] }), /Blacklist 1 person .*jo@x.test/);
   assert.match(heyreachApprovalSummary("heyreach_org_manage", { action: "invite_admins", emails: ["a@b.test"], inviter_email: "me@b.test" }), /ORGANISATION ADMINS .*a@b.test/);
   assert.match(heyreachApprovalSummary("heyreach_org_manage", { action: "create_api_key", workspace_id: 3 }), /PUBLIC API key for HeyReach workspace 3.*won't show it/);
-  assert.match(heyreachApprovalSummary("heyreach_org_manage", { action: "update_workspace", workspace_id: 3, seats_limit: 0 }), /remove its seat limit/);
+  assert.match(heyreachApprovalSummary("heyreach_org_manage", { action: "update_workspace", workspace_id: 3, seats_limit: 8 }), /workspace 3, seat limit 8/);
+  assert.match(heyreachPrecheck("heyreach_org_manage", { action: "update_workspace", workspace_id: 3, seats_limit: 0 }) ?? "", /can't remove|at least 1/);
   assert.equal(heyreachLabel("heyreach_org_read", { what: "api_keys" }), "Listing a HeyReach workspace's API keys (hidden)");
 
   assert.match(heyreachPrecheck("heyreach_senders", { action: "set_proxy", account_id: 11, country_code: "USA" }) ?? "", /two letters/);

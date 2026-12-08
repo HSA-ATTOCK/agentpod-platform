@@ -40,6 +40,11 @@ export const CLOUDFLARE_TOKENS_URL = "https://dash.cloudflare.com/profile/api-to
 export const connectHeyReach = (key: string) => call<{ accounts: string[]; total: number }>("POST", "/api/integrations/heyreach", { key });
 /** The organisation (agency) key: a separate key that manages workspaces, users and senders across workspaces. */
 export const connectHeyReachOrg = (key: string) => call<{ workspaces: string[]; total: number }>("POST", "/api/integrations/heyreach", { key, org: true });
+/** The secure LinkedIn login form (password, cookies, LinkedIn's code, own proxy): sent to Baba's server, then to HeyReach only. */
+export const heyreachLinkedIn = (body: Record<string, unknown>) => call<{ accountId: number | null; ok?: true }>("POST", "/api/integrations/heyreach/linkedin", body);
+export const heyreachLinkedInStatus = (accountId: number) =>
+  call<{ status: string; failureReason: string | null; name: string | null }>("GET", `/api/integrations/heyreach/linkedin?account=${encodeURIComponent(String(accountId))}`);
+export const heyreachProxyCountries = async () => (await call<{ countries: { code: string; name: string }[] }>("GET", "/api/integrations/heyreach/linkedin?countries=1")).countries;
 export const disconnectHeyReach = (org = false) => call<{ ok: true }>("DELETE", `/api/integrations/heyreach${org ? "?org=1" : ""}`);
 /** HeyReach itself; the key is under Settings → Integrations → Public API (the exact page address isn't documented). */
 export const HEYREACH_APP_URL = "https://app.heyreach.io";

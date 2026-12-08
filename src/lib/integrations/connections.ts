@@ -212,7 +212,7 @@ export async function listConnectionsText(workspaceId: string) {
     .maybeSingle();
   lines.push(
     heyreachRow
-      ? `HeyReach (LinkedIn outreach): connected (${(heyreachRow.config as { accounts?: number } | null)?.accounts ?? 0} LinkedIn senders). Use heyreach_status, heyreach_read, and for changes heyreach_send_message, heyreach_campaign_build, heyreach_campaign_control, heyreach_leads, heyreach_manage and heyreach_senders. Don't use request_api_key for HeyReach.`
+      ? `HeyReach (LinkedIn outreach): connected (${(heyreachRow.config as { accounts?: number } | null)?.accounts ?? 0} LinkedIn senders). Use heyreach_status, heyreach_read, and for changes heyreach_send_message, heyreach_campaign_build, heyreach_campaign_control, heyreach_leads, heyreach_manage, heyreach_senders and heyreach_voice; heyreach_linkedin_login shows a secure form to add a LinkedIn sender. Don't use request_api_key for HeyReach.`
       : "HeyReach (LinkedIn outreach): not connected. Use heyreach_connect: it shows a secure box for a HeyReach API key. Don't use request_api_key for HeyReach.",
     heyreachOrgRow
       ? `HeyReach organisation (agency key): connected (${(heyreachOrgRow.config as { workspaces?: number } | null)?.workspaces ?? 0} workspaces). Use heyreach_org_read and, for changes, heyreach_org_manage.`

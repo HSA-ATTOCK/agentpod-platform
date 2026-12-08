@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { connectHeyReach, connectHeyReachOrg, HEYREACH_APP_URL } from "@/components/integrations/hosting-client";
 import type { ChatItem } from "@/types/chat";
+import { HeyReachLinkedInCard } from "./heyreach-linkedin-card";
 
 type HeyReachItem = Extract<ChatItem, { type: "heyreach_request" }>;
 
@@ -14,7 +15,20 @@ type HeyReachItem = Extract<ChatItem, { type: "heyreach_request" }>;
  * Secure box for a HeyReach API key (or, with item.org, the organisation key). It goes to Baba's server
  * only, never into the chat or to the AI.
  */
-export function HeyReachRequestCard({
+export function HeyReachRequestCard(props: {
+  item: HeyReachItem;
+  canManage: boolean;
+  conversationId: string;
+  onUpdate: (patch: Partial<ChatItem>) => void;
+  onSend: (text: string) => void;
+  busy: boolean;
+}) {
+  // A LinkedIn sender's login, code or own proxy: its own secure form
+  if (props.item.linkedin) return <HeyReachLinkedInCard {...props} linkedin={props.item.linkedin} />;
+  return <HeyReachKeyCard {...props} />;
+}
+
+function HeyReachKeyCard({
   item,
   canManage,
   onUpdate,

@@ -32,7 +32,21 @@ type Body = Record<string, unknown>;
 export type Page<T = Record<string, unknown>> = { totalCount: number; items: T[] };
 
 /** Step types documented for campaign sequences (HeyReach may accept others; those are passed on as they are). */
-export const NODE_TYPES = ["CONNECTION_REQUEST", "MESSAGE", "INMAIL", "LIKE_POST", "CHECK_IS_CONNECTION", "CHECK_IS_OPEN_PROFILE", "SEND_LEAD_TO_INSTANTLY", "SEND_LEAD_TO_SMARTLEAD", "END"];
+export const NODE_TYPES = [
+  "CONNECTION_REQUEST",
+  "MESSAGE",
+  "INMAIL",
+  "VIEW_PROFILE",
+  "FOLLOW",
+  "LIKE_POST",
+  "CHECK_IS_CONNECTION",
+  "CHECK_IS_OPEN_PROFILE",
+  "FIND_EMAIL",
+  "SEND_LEAD_TO_INSTANTLY",
+  "SEND_LEAD_TO_SMARTLEAD",
+  "SEND_LEAD_TO_BISON",
+  "END",
+];
 export const WEBHOOK_EVENTS = [
   "CONNECTION_REQUEST_SENT",
   "CONNECTION_REQUEST_ACCEPTED",
@@ -46,6 +60,7 @@ export const WEBHOOK_EVENTS = [
   "VIEWED_PROFILE",
   "CAMPAIGN_COMPLETED",
   "LEAD_TAG_UPDATED",
+  "VOICE_NOTE_RECEIVED",
 ];
 export const TAG_COLORS = ["Blue", "Green", "Purple", "Pink", "Red", "Cyan", "Yellow", "Orange"];
 
@@ -118,19 +133,71 @@ function caller(apiKey: string, options: Options) {
   }
 
   const read = <T>(method: string, path: string, opts: { query?: Query; body?: Body } = {}) => call<T>(method, path, { ...opts, retry: true });
-  return { call, read };
+
+  /** A multipart upload (audio files). Never retried: HeyReach's own request id makes a resend safe, not us. */
+  async function upload<T>(path: string, form: FormData, query: Query = {}): Promise<T> {
+    const url = new URL(base + path);
+    for (const [key, value] of Object.entries(query)) if (value !== undefined) url.searchParams.set(key, String(value));
+    let response: Response;
+    try {
+      response = await doFetch(url.toString(), { method: "POST", headers: { "X-API-KEY": apiKey, Accept: "application/json" }, body: form, signal: AbortSignal.timeout(120_000) });
+    } catch (error) {
+      throw new HeyReachError(`Couldn't reach HeyReach: ${error instanceof Error ? error.message : "no answer"}.`, 0);
+    }
+    const text = await response.text();
+    if (!response.ok) throw new HeyReachError(errorText(response.status, text), response.status);
+    try {
+      return (text ? JSON.parse(text) : { success: true }) as T;
+    } catch {
+      return { data: text } as T;
+    }
+  }
+
+  /** A file HeyReach sends back as it is (voice message audio). */
+  async function binary(path: string): Promise<{ bytes: Uint8Array; contentType: string }> {
+    let response: Response;
+    try {
+      response = await doFetch(base + path, { headers: { "X-API-KEY": apiKey }, signal: AbortSignal.timeout(60_000) });
+    } catch (error) {
+      throw new HeyReachError(`Couldn't reach HeyReach: ${error instanceof Error ? error.message : "no answer"}.`, 0);
+    }
+    if (!response.ok) throw new HeyReachError(errorText(response.status, await response.text()), response.status);
+    return { bytes: new Uint8Array(await response.arrayBuffer()), contentType: response.headers.get("content-type") || "audio/mp4" };
+  }
+
+  return { call, read, upload, binary };
 }
+
+/** An audio file for HeyReach: its bytes, file name and type (e.g. audio/mpeg). */
+export type Audio = { bytes: Uint8Array; fileName: string; contentType: string };
+export const AUDIO_TYPES = ["audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/m4a", "audio/x-m4a", "audio/ogg", "audio/webm", "audio/aac", "audio/flac"];
+/** The audio type HeyReach wants, from the file's own type or else its name (.mp3, .m4a, …). */
+export function audioType(fileName: string, given?: string | null) {
+  if (given && AUDIO_TYPES.includes(given.toLowerCase())) return given.toLowerCase();
+  const ext = fileName.split(".").pop()?.toLowerCase() ?? "";
+  const byExt: Record<string, string> = { mp3: "audio/mpeg", wav: "audio/wav", m4a: "audio/mp4", mp4: "audio/mp4", ogg: "audio/ogg", oga: "audio/ogg", webm: "audio/webm", weba: "audio/webm", aac: "audio/aac", flac: "audio/flac" };
+  return byExt[ext] ?? null;
+}
+const audioPart = (audio: Audio) => new Blob([audio.bytes as BlobPart], { type: audio.contentType });
+/** Exactly one of these picks a voice for a sender. */
+export type VoicePick = { predefinedVoiceId?: number; customVoiceId?: number; elevenLabsVoiceId?: string };
+export type CustomProxy = { host: string; port: number; username: string; password: string };
+/** How far back HeyReach syncs a sender's inbox: everything, or only conversations HeyReach started. */
+export const INBOX_MODES = ["AllTime", "HeyReachOnly"];
 
 const page = (offset?: number, limit?: number, max = 100) => ({ offset: Math.max(0, Math.floor(offset ?? 0)), limit: Math.min(max, Math.max(1, Math.floor(limit ?? Math.min(max, 50)))) });
 const seg = (v: string | number) => encodeURIComponent(String(v));
 type Counts = { addedLeadsCount?: number; updatedLeadsCount?: number; failedLeadsCount?: number };
 type Pair = { linkedInAccountId?: number; lead: LeadIn };
 
+/** The older add-leads endpoints answer just a number (how many were added). */
+const asCounts = (r: Counts | number): Counts => (typeof r === "number" ? { addedLeadsCount: r } : r);
+
 /** True when HeyReach answered "not found" for the endpoint itself (used to fall back to an older version). */
 const missing = (error: unknown) => error instanceof HeyReachError && error.status === 404;
 
 export function createHeyReachApi(apiKey: string, options: Options = {}) {
-  const { call, read } = caller(apiKey, options);
+  const { call, read, upload, binary } = caller(apiKey, options);
 
   return {
     // ---- Account ----
@@ -144,8 +211,21 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     reloginRecruiter: (accountId: number) => call<unknown>("POST", "/li_account/ReloginRecruiter", { body: { accountId } }),
     resyncAccount: (accountId: number) => call<unknown>("POST", "/li_account/Resync", { body: { accountId } }),
     updateProxy: (accountId: number, proxyCountryCode: string) => call<unknown>("POST", "/li_account/UpdateProxy", { body: { accountId, proxyCountryCode } }),
+    /** The person's own proxy (its password comes from the secure form only). */
+    updateProxyCustom: (accountId: number, customProxy: CustomProxy) => call<unknown>("POST", "/li_account/UpdateProxy", { body: { accountId, customProxy } }),
     updateInboxSync: (accountId: number, inboxScrapeMode: string) => call<unknown>("POST", "/li_account/UpdateInboxConfiguration", { body: { accountId, inboxScrapeMode } }),
-    removeAccount: (accountId: number, force?: boolean) => call<unknown>("DELETE", `/li_account/RemoveAccount/${seg(accountId)}`, { body: force === undefined ? {} : { force } }),
+    /** force: take it out of running campaigns first (a query parameter, as HeyReach documents it). */
+    removeAccount: (accountId: number, force?: boolean) => call<unknown>("DELETE", `/li_account/RemoveAccount/${seg(accountId)}`, { query: { force } }),
+    /** The sender's proxy. A custom proxy comes back with its password: callers hide it. */
+    accountProxy: (accountId: number) => read<Record<string, unknown>>("GET", `/li_account/GetAccountProxy/${seg(accountId)}`),
+    // Logging a LinkedIn account in. These take the person's LinkedIn password or session cookies, so they're
+    // only ever called from the secure form (the server route), never from a tool the AI can use.
+    connectAccount: (p: { username: string; password: string; twoFactorAuthKey?: string; proxyCountryCode?: string; customProxy?: CustomProxy; inboxScrapeMode?: string }) =>
+      call<{ linkedInAccountId?: string | number }>("POST", "/li_account/Connect", { body: clean(p) }),
+    connectWithCookies: (p: { cookies: { name: string; value: string; domain: string; path: string }[]; proxyCountryCode?: string; customProxy?: CustomProxy; inboxScrapeMode?: string; userAgent?: string }) =>
+      call<{ linkedInAccountId?: string | number }>("POST", "/li_account/ConnectWithCookies", { body: clean(p) }),
+    /** The code LinkedIn sent while logging in (HeyReach answers 409 when the account isn't waiting for one). */
+    submitPin: (accountId: number, pin: string) => call<unknown>("POST", "/li_account/SubmitPin", { body: { accountId, pin } }),
 
     // ---- Campaigns ----
     campaigns: (p: { offset?: number; limit?: number; keyword?: string; statuses?: string[]; accountIds?: number[] } = {}) =>
@@ -168,6 +248,10 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     createCampaign: (body: CampaignCreate) => call<{ campaignId?: number }>("POST", "/campaign/Create", { body }),
     updateSettings: (body: CampaignSettings & { campaignId: number }) => call<unknown>("POST", "/campaign/UpdateSettings", { body }),
     updateSequence: (campaignId: number, sequence: unknown) => call<unknown>("POST", "/campaign/UpdateSequence", { body: { campaignId, sequence } }),
+    /** Version 2 of Create / UpdateSequence: MESSAGE steps carry `messageVersions` (text and voice). Needed for voice steps. */
+    createCampaignV2: (body: CampaignCreate) => call<{ campaignId?: number }>("POST", "/campaign/CreateV2", { body }),
+    /** Replaces the whole sequence: message versions left out are deleted (read it with campaignSequenceV2 first). */
+    updateSequenceV2: (campaignId: number, sequence: unknown) => call<unknown>("POST", "/campaign/UpdateSequenceV2", { body: { campaignId, sequence } }),
     updateSchedule: (campaignId: number, schedule: unknown) => call<unknown>("POST", "/campaign/UpdateSchedule", { body: { campaignId, schedule } }),
     updateAccounts: (campaignId: number, linkedInAccountIds: number[]) => call<unknown>("POST", "/campaign/UpdateAccounts", { body: { campaignId, linkedInAccountIds } }),
     addCampaignAccounts: (campaignId: number, linkedInAccountIds: number[]) => call<unknown>("POST", "/campaign/AddLinkedInAccountsToCampaign", { body: { campaignId, linkedInAccountIds } }),
@@ -175,7 +259,19 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     /** A new draft campaign with the sequence and schedule of another one. (HeyReach spells the senders field with three c's.) */
     createFromTemplate: (p: CampaignSettings & { campaignIdForTemplate: number; linkedInAccountIds: number[] }) => {
       const { linkedInAccountIds, ...rest } = p;
-      return call<{ campaignId?: number }>("POST", "/campaign/CreateCampaignFromTemplate", { body: { ...rest, linkedInAcccountIdsForCampaign: linkedInAccountIds } });
+      // HeyReach requires these three; the two blacklist switches only exist on CreateV2, so they're left out here
+      const settings: Partial<typeof rest> = { ...rest };
+      delete settings.excludeFromLeadBlacklist;
+      delete settings.excludeFromCompanyBlacklist;
+      return call<{ campaignId?: number }>("POST", "/campaign/CreateCampaignFromTemplate", {
+        body: {
+          excludeContactedFromOtherCampaigns: false,
+          excludeHasOtherAccConversations: false,
+          excludeContactedFromSenderInOtherCampaign: false,
+          ...settings,
+          linkedInAcccountIdsForCampaign: linkedInAccountIds,
+        },
+      });
     },
     /** Uses AddLeadsToCampaignV2; if this HeyReach doesn't have it, the older AddLeadsToCampaign. */
     addLeadsToCampaign: async (p: { campaignId: number; accountLeadPairs: Pair[]; resumeFinishedCampaign?: boolean; resumePausedCampaign?: boolean }) => {
@@ -183,7 +279,7 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
         return await call<Counts>("POST", "/campaign/AddLeadsToCampaignV2", { body: p });
       } catch (error) {
         if (!missing(error)) throw error;
-        return call<Counts>("POST", "/campaign/AddLeadsToCampaign", { body: p });
+        return asCounts(await call<Counts | number>("POST", "/campaign/AddLeadsToCampaign", { body: p }));
       }
     },
     stopLeadInCampaign: (p: { campaignId: number; leadMemberId?: string; leadUrl?: string }) => call<unknown>("POST", "/campaign/StopLeadInCampaign", { body: p }),
@@ -198,6 +294,9 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
       read<{ items?: unknown[]; nextCursor?: string | null }>("POST", "/inbox/GetConversationsV3", { body: { limit: page(0, p.limit).limit, ...clean({ cursor: p.cursor, from: p.from, to: p.to }), filters: p.filters ?? {} } }),
     conversation: (accountId: number, conversationId: string) =>
       read<Record<string, unknown>>("GET", `/inbox/GetChatroom/${encodeURIComponent(String(accountId))}/${encodeURIComponent(conversationId)}`),
+    /** The audio of a voice message (ids from the conversation: its sender, its id, and the message's messageId). */
+    voiceMessageAudio: (accountId: number, conversationId: string, messageId: string) =>
+      binary(`/inbox/GetVoiceMessageAudio/${seg(accountId)}/${seg(conversationId)}/${seg(messageId)}`),
     sendMessage: (p: { message: string; subject?: string; conversationId: string; linkedInAccountId: number }) => call<unknown>("POST", "/inbox/SendMessage", { body: p }),
     setSeen: (p: { conversationId: string; linkedInAccountId: number; seen: boolean }) => call<unknown>("POST", "/inbox/SetSeenStatus", { body: p }),
 
@@ -221,7 +320,7 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
         return await call<Counts>("POST", "/list/AddLeadsToListV2", { body: { listId, leads } });
       } catch (error) {
         if (!missing(error)) throw error;
-        return call<Counts>("POST", "/list/AddLeadsToList", { body: { listId, leads } });
+        return asCounts(await call<Counts | number>("POST", "/list/AddLeadsToList", { body: { listId, leads } }));
       }
     },
     updateListLeadFields: (listId: number, leadMemberIdOrUrl: string, customFields: Record<string, string | null>) =>
@@ -244,8 +343,9 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     /** The same counts, one row per campaign (deleted campaigns included). */
     statsByCampaign: (p: { startDate: string; endDate: string; accountIds?: number[]; campaignIds?: number[] }) =>
       read<unknown>("POST", "/stats/GetOverallStatsByCampaign", { body: { startDate: p.startDate, endDate: p.endDate, accountIds: p.accountIds ?? [], campaignIds: p.campaignIds ?? [] } }),
+    /** pageNumber starts at 0 (HeyReach's own example asks for page 0 first). */
     network: (p: { senderId: number; pageNumber?: number; pageSize?: number }) =>
-      read<Record<string, unknown>>("POST", "/MyNetwork/GetMyNetworkForSender", { body: { senderId: p.senderId, pageNumber: Math.max(1, Math.floor(p.pageNumber ?? 1)), pageSize: Math.min(100, Math.max(1, Math.floor(p.pageSize ?? 50))) } }),
+      read<Record<string, unknown>>("POST", "/MyNetwork/GetMyNetworkForSender", { body: { senderId: p.senderId, pageNumber: Math.max(0, Math.floor(p.pageNumber ?? 0)), pageSize: Math.min(100, Math.max(1, Math.floor(p.pageSize ?? 50))) } }),
     isConnection: (p: { senderAccountId: number; leadProfileUrl?: string; leadLinkedInId?: string }) => read<unknown>("POST", "/MyNetwork/IsConnection", { body: clean(p) }),
 
     // ---- Webhooks ----
@@ -262,10 +362,10 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
       read<Page>("POST", "/blacklist/GetLeads", { body: { ...page(p.offset, p.limit), ...clean({ search: p.search, matchingStatus: p.matchingStatus }) } }),
     blacklistedCompanies: (p: { offset?: number; limit?: number; search?: string; matchingStatus?: string } = {}) =>
       read<Page>("POST", "/blacklist/GetCompanies", { body: { ...page(p.offset, p.limit), ...clean({ search: p.search, matchingStatus: p.matchingStatus }) } }),
-    /** 1–100 people, each with at least one of profileUrl, email, linkedinId, fullName. */
-    blacklistLeads: (leads: BlockedLead[]) => call<unknown>("POST", "/blacklist/AddLeads", { body: { leads } }),
+    /** 1–100 people, each with at least one of profileUrl, email, linkedInProfileId, fullName. */
+    blacklistLeads: (leads: BlockedLead[]) => call<BlacklistAdded>("POST", "/blacklist/AddLeads", { body: { leads } }),
     /** 1–100 companies, each with url (its LinkedIn page), name, or both. */
-    blacklistCompanies: (companies: { url?: string; name?: string }[]) => call<unknown>("POST", "/blacklist/AddCompanies", { body: { companies } }),
+    blacklistCompanies: (companies: { url?: string; name?: string }[]) => call<BlacklistAdded>("POST", "/blacklist/AddCompanies", { body: { companies } }),
     unblacklistLeads: (ids: number[]) => call<unknown>("POST", "/blacklist/RemoveLeads", { body: { ids } }),
     unblacklistCompanies: (ids: number[]) => call<unknown>("POST", "/blacklist/RemoveCompanies", { body: { ids } }),
 
@@ -273,7 +373,34 @@ export function createHeyReachApi(apiKey: string, options: Options = {}) {
     enrichEmail: (p: { profileUrl?: string; leadMemberId?: string }) => call<Record<string, unknown>>("POST", "/enrichment/enrich-email", { body: clean(p) }),
     enrichEmailJob: (jobId: number) => read<Record<string, unknown>>("GET", `/enrichment/enrich-email/check-job/${seg(jobId)}`),
 
-    // ---- Voice (read only: voice messages, cloned voices, ElevenLabs) ----
+    // ---- Voice: cloned and predefined voices, recorded clips, which voice each sender uses, ElevenLabs ----
+    /**
+     * Clones a voice from a 15–30 second sample. consentConfirmed: the person whose voice it is agreed.
+     * One clientRequestId per recording: resending the same one (after warnings or a timeout) never makes a second voice.
+     */
+    createCustomVoice: (p: { audio: Audio; name?: string; gender?: string; source?: string; ignoreSoftWarnings?: boolean; clientRequestId: string; consentConfirmed: boolean }) => {
+      const form = new FormData();
+      form.append("file", audioPart(p.audio), p.audio.fileName);
+      for (const [k, v] of Object.entries(clean({ name: p.name, gender: p.gender, source: p.source, ignoreSoftWarnings: p.ignoreSoftWarnings, clientRequestId: p.clientRequestId, consentConfirmed: p.consentConfirmed })))
+        form.append(k, String(v));
+      return upload<{ voice?: Record<string, unknown> | null; warnings?: { code: string; message: string }[] }>("/voice/CreateCustomVoice", form);
+    },
+    /** Your own recording (up to 50 seconds) for a STATIC voice step; returns its clipId. Never clones a voice. */
+    uploadStaticClip: (p: { audio: Audio; name?: string; ignoreSoftWarnings?: boolean }) => {
+      const form = new FormData();
+      form.append("file", audioPart(p.audio), p.audio.fileName);
+      if (p.name) form.append("name", p.name);
+      return upload<{ clipId?: number | null; durationMs?: number; transcript?: string | null; transcriptStatus?: string; warnings?: { code: string; message: string }[] }>("/voice/UploadStaticClip", form, {
+        ignoreSoftWarnings: p.ignoreSoftWarnings || undefined,
+      });
+    },
+    deleteCustomVoice: (voiceId: number) => call<unknown>("DELETE", `/voice/DeleteCustomVoice/${seg(voiceId)}`),
+    setSenderVoice: (accountId: number, pick: VoicePick) => call<unknown>("PUT", `/voice/SetSenderVoice/${seg(accountId)}`, { body: clean(pick) }),
+    removeSenderVoice: (accountId: number) => call<unknown>("DELETE", `/voice/RemoveSenderVoice/${seg(accountId)}`),
+    /** Voices for many senders at once; all or nothing. */
+    setSenderVoices: (assignments: (VoicePick & { accountId: number; genderOverride?: string })[]) =>
+      call<unknown>("POST", "/voice/BulkCommit", { body: { assignments: assignments.map((a) => clean(a)) } }),
+    refreshElevenLabs: () => call<unknown>("POST", "/voice/RefreshElevenLabsLibrary"),
     voices: (gender?: string) => read<unknown>("GET", "/voice/GetVoices", { query: { gender: gender || undefined } }),
     voiceUsage: (id: number, kind?: string) => read<unknown>("GET", `/voice/GetVoiceUsage/${seg(id)}`, { query: { kind: kind || undefined } }),
     senderVoice: (accountId: number) => read<unknown>("GET", `/voice/GetSenderVoice/${seg(accountId)}`),
@@ -303,14 +430,13 @@ export function createHeyReachOrgApi(apiKey: string, options: Options = {}) {
       return read<Page>("GET", "/management/organizations/workspaces", { query: { Offset: offset, Limit: limit } });
     },
     createWorkspace: (workspaceName: string, seatsLimit?: number) => call<Record<string, unknown>>("POST", "/management/organizations/workspaces", { body: clean({ workspaceName, seatsLimit }) }),
-    /** seatsLimit: a number sets the cap, null removes it, undefined leaves it. */
-    updateWorkspace: (workspaceId: number, p: { workspaceName?: string; seatsLimit?: number | null }) =>
-      call<unknown>("PATCH", `/management/organizations/workspaces/${seg(workspaceId)}`, {
-        body: { ...clean({ workspaceName: p.workspaceName }), ...(p.seatsLimit === undefined ? {} : { seatsLimit: p.seatsLimit === null ? null : { value: p.seatsLimit } }) },
-      }),
+    /** HeyReach needs both the name and the seat limit every time (callers fill in the current ones). */
+    updateWorkspace: (workspaceId: number, p: { workspaceName: string; seatsLimit: number }) =>
+      call<unknown>("PATCH", `/management/organizations/workspaces/${seg(workspaceId)}`, { body: { workspaceName: p.workspaceName, seatsLimit: { value: p.seatsLimit } } }),
     apiKeys: (workspaceId: number) => read<unknown>("GET", `/management/organizations/api-keys/workspaces/${seg(workspaceId)}`),
-    /** Types: PUBLIC, N8N, MAKE, ZAPIER, MCP. The answer holds the new key: never pass it to the AI. */
-    createApiKey: (workspaceId: number, apiKeyType: string) => call<unknown>("POST", `/management/organizations/api-keys/workspaces/${seg(workspaceId)}`, { body: { apiKeyType } }),
+    /** Answers { apiKeys: { publicApi, n8N, make, zapier, mcp } }: every value is a secret. */
+    /** Types: PUBLIC, N8N, MAKE, ZAPIER, MCP. Answers { key, previousKeyStatus }: the key never goes to the AI. */
+    createApiKey: (workspaceId: number, apiKeyType: string) => call<{ key?: string; previousKeyStatus?: string }>("POST", `/management/organizations/api-keys/workspaces/${seg(workspaceId)}`, { body: { apiKeyType } }),
     users: (p: { offset?: number; limit?: number; role?: string; invitationStatus?: string[] } = {}) => read<Page>("POST", "/management/organizations/users", { body: users(p) }),
     user: (userId: number) => read<Record<string, unknown>>("GET", `/management/organizations/users/${seg(userId)}`),
     workspaceUsers: (workspaceId: number, p: { offset?: number; limit?: number; role?: string; invitationStatus?: string[] } = {}) =>
@@ -319,12 +445,15 @@ export function createHeyReachOrgApi(apiKey: string, options: Options = {}) {
     inviteAdmins: (inviterEmail: string, emails: string[]) => call<unknown>("POST", "/management/organizations/users/invite/admins", { body: { inviterEmail, emails } }),
     inviteManagers: (inviterEmail: string, emails: string[], workspaceIds: number[]) =>
       call<unknown>("POST", "/management/organizations/users/invite/managers", { body: { inviterEmail, emails, workspaceIds } }),
+    /** HeyReach wants all 14 permission switches: the ones not given are sent as false. */
     inviteMembers: (inviterEmail: string, emails: string[], workspaceIds: number[], permissions: Record<string, boolean>) =>
-      call<unknown>("POST", "/management/organizations/users/invite/members", { body: { inviterEmail, emails, workspaceIds, permissions } }),
+      call<unknown>("POST", "/management/organizations/users/invite/members", {
+        body: { inviterEmail, emails, workspaceIds, permissions: Object.fromEntries(MEMBER_PERMISSIONS.map((k) => [k, permissions[k] === true])) },
+      }),
     linkedInAccounts: (p: { offset?: number; limit?: number; keyword?: string; workspaceIds?: number[] } = {}) =>
       read<Page>("POST", "/management/organizations/linkedin-accounts", { body: { ...page(p.offset, p.limit), ...clean({ keyword: p.keyword, workspaceIds: p.workspaceIds }) } }),
     deleteLinkedInAccount: (linkedInAccountId: number, forceDelete?: boolean) =>
-      call<unknown>("DELETE", `/management/organizations/linkedin-accounts/${seg(linkedInAccountId)}`, { body: forceDelete === undefined ? {} : { forceDelete } }),
+      call<unknown>("DELETE", `/management/organizations/linkedin-accounts/${seg(linkedInAccountId)}`, { query: { forceDelete } }),
     moveLinkedInAccount: (linkedInAccountId: number, workspaceId: number) =>
       call<unknown>("POST", "/management/organizations/linkedin-accounts/MoveToWorkspace", { body: { linkedInAccountId, workspaceId } }),
   };
@@ -332,8 +461,31 @@ export function createHeyReachOrgApi(apiKey: string, options: Options = {}) {
 
 export type HeyReachOrgApi = ReturnType<typeof createHeyReachOrgApi>;
 
+/** What a workspace member may do (InviteMembers' permission switches). */
+export const MEMBER_PERMISSIONS = [
+  "viewLinkedInSenders",
+  "manageLinkedInSendersSettings",
+  "viewLeadLists",
+  "importEditManageLeadLists",
+  "viewMyNetwork",
+  "viewCampaigns",
+  "editManageCampaigns",
+  "viewLinkedInSenderInboxes",
+  "replyFromLinkedInSenderInboxes",
+  "viewIntegrations",
+  "manageIntegrations",
+  "exportDataToCRMs",
+  "viewNotifications",
+  "manageNotifications",
+];
+/** How a blacklist entry resolved (the blacklist reads' matchingStatus filter). */
+export const MATCHING_STATUSES = ["Matching", "Matched", "NotFound", "BroadMatch"];
+
 export type Header = { name: string; value: string };
-export type BlockedLead = { profileUrl?: string; email?: string; linkedinId?: string; fullName?: string };
+/** linkedInProfileId: the member id HeyReach already holds for a lead (GetLead's linkedin_id). */
+export type BlockedLead = { profileUrl?: string; email?: string; linkedInProfileId?: string; fullName?: string };
+/** HeyReach answers 200 even when some entries didn't land: validationErrors says which, and why. */
+export type BlacklistAdded = { added?: number; duplicates?: string[]; validationErrors?: string[]; entries?: { inputIndex: number; id: number; created: boolean }[] };
 
 /** Header names that usually carry a secret. Those are added in HeyReach by the person, never through chat. */
 export const SECRET_HEADER = /auth|token|key|secret|pass|cookie|signature|session|credential|bearer/i;
@@ -377,7 +529,7 @@ export type LeadIn = {
 export type CampaignSettings = {
   name: string;
   linkedInUserListId: number;
-  excludeListId?: number;
+  excludeListId?: number | null;
   excludeContactedFromOtherCampaigns?: boolean;
   excludeHasOtherAccConversations?: boolean;
   excludeContactedFromSenderInOtherCampaign?: boolean;
@@ -453,17 +605,23 @@ const DELAY_UNITS = new Set(["HOUR", "DAY"]);
 
 /**
  * Checks a campaign sequence (HeyReach's PublicSequenceNodeDto tree) before it's sent, and describes it
- * in plain words for the approval card. Rules from HeyReach: every path ends in END; steps that branch
- * (connection request, message, the two checks) need both a "yes" (conditionalNode) and a "no"
- * (unconditionalNode) path; each node has actionDelay + actionDelayUnit HOUR or DAY. HeyReach checks
- * the rest itself (e.g. at least 3 hours before a connection request's next step).
+ * in plain words for the approval card. HeyReach's rules (UpdateSequence / UpdateSequenceV2):
+ * - every path ends in END; every other step has a next step (unconditionalNode);
+ * - only CONNECTION_REQUEST, CHECK_IS_CONNECTION, CHECK_IS_OPEN_PROFILE and FIND_EMAIL branch: they also need a
+ *   "yes" path (conditionalNode);
+ * - MESSAGE and INMAIL may have a "they replied" exit (conditionalNode), which must be END. Only the V2
+ *   endpoints take that, like voice notes: `v2` says the sequence needs them;
+ * - no other step may have a conditionalNode;
+ * - actionDelayUnit is HOUR (the default) or DAY. HeyReach checks the rest (e.g. 3 hours after an action step).
  */
-export function describeSequence(seq: unknown): { lines: string[]; problems: string[] } {
+export function describeSequence(seq: unknown): { lines: string[]; problems: string[]; v2: boolean } {
   const lines: string[] = [];
   const problems: string[] = [];
-  const BRANCHING = new Set(["CONNECTION_REQUEST", "MESSAGE", "CHECK_IS_CONNECTION", "CHECK_IS_OPEN_PROFILE"]);
-  const YES: Record<string, string> = { CONNECTION_REQUEST: "if accepted", MESSAGE: "if they reply", CHECK_IS_CONNECTION: "if connected", CHECK_IS_OPEN_PROFILE: "if open profile" };
-  const NO: Record<string, string> = { CONNECTION_REQUEST: "if not accepted", MESSAGE: "if no reply", CHECK_IS_CONNECTION: "if not connected", CHECK_IS_OPEN_PROFILE: "if not open profile" };
+  let voice = false;
+  const BRANCHING = new Set(["CONNECTION_REQUEST", "CHECK_IS_CONNECTION", "CHECK_IS_OPEN_PROFILE", "FIND_EMAIL"]);
+  const REPLY_EXIT = new Set(["MESSAGE", "INMAIL"]);
+  const YES: Record<string, string> = { CONNECTION_REQUEST: "if accepted", CHECK_IS_CONNECTION: "if connected", CHECK_IS_OPEN_PROFILE: "if open profile", FIND_EMAIL: "if an email is found" };
+  const NO: Record<string, string> = { CONNECTION_REQUEST: "if not accepted", CHECK_IS_CONNECTION: "if not connected", CHECK_IS_OPEN_PROFILE: "if not open profile", FIND_EMAIL: "if no email is found" };
   let count = 0;
   const walk = (node: unknown, depth: number, prefix: string, where: string) => {
     if (++count > 60) {
@@ -481,17 +639,25 @@ export function describeSequence(seq: unknown): { lines: string[]; problems: str
       return;
     }
     const delay = Number(n.actionDelay ?? 0);
-    const unit = typeof n.actionDelayUnit === "string" ? n.actionDelayUnit.toUpperCase() : "";
+    const unit = typeof n.actionDelayUnit === "string" ? n.actionDelayUnit.toUpperCase() : "HOUR";
     if (!DELAY_UNITS.has(unit)) problems.push(`${where} (${type}): actionDelayUnit must be HOUR or DAY.`);
-    if (!Number.isFinite(delay) || delay < 0) problems.push(`${where} (${type}): actionDelay must be 0 or more.`);
+    if (!Number.isFinite(delay) || delay < 0 || delay > 100) problems.push(`${where} (${type}): actionDelay must be from 0 to 100.`);
     const wait = delay > 0 ? `after ${delay} ${unit === "DAY" ? "day" : "hour"}${delay === 1 ? "" : "s"}: ` : "";
     const payload = (n.payload && typeof n.payload === "object" ? n.payload : {}) as Record<string, unknown>;
-    const messages = Array.isArray(payload.messages) ? payload.messages.filter((m) => typeof m === "string") : [];
+    // A MESSAGE step in the newer (V2) form lists messageVersions: text versions and voice notes.
+    const versions = type === "MESSAGE" && Array.isArray(payload.messageVersions) ? payload.messageVersions : null;
+    if (versions) voice = true; // voice notes and message versions only go through the V2 endpoints
+    const versionWords = versions ? checkVersions(versions, `${where} (MESSAGE)`, problems) : [];
+    const messages = versions
+      ? versions.filter((v) => v && typeof v === "object" && String((v as Record<string, unknown>).type ?? "TEXT").toUpperCase() === "TEXT").map((v) => String((v as Record<string, unknown>).message ?? ""))
+      : Array.isArray(payload.messages)
+        ? payload.messages.filter((m) => typeof m === "string")
+        : [];
     const quote = messages.length ? ` "${(messages[0] as string).slice(0, 160)}${(messages[0] as string).length > 160 ? "…" : ""}"${messages.length > 1 ? ` (+${messages.length - 1} variation${messages.length > 2 ? "s" : ""})` : ""}` : "";
     const pad = "  ".repeat(depth);
     const words: Record<string, string> = {
       CONNECTION_REQUEST: `Connection request${messages.length && messages.some((m) => (m as string).trim()) ? ` with note${quote}` : " (no note)"}`,
-      MESSAGE: `Message${quote}`,
+      MESSAGE: versions ? `Message: ${versionWords.join("; ") || "(no versions)"}` : `Message${quote}`,
       INMAIL: `InMail${typeof payload.subject === "string" ? ` "${payload.subject.slice(0, 80)}"` : ""}${quote}`,
       LIKE_POST: "Like their latest post",
       VIEW_PROFILE: "View their profile",
@@ -500,10 +666,13 @@ export function describeSequence(seq: unknown): { lines: string[]; problems: str
       CHECK_IS_OPEN_PROFILE: "Check: open profile?",
       SEND_LEAD_TO_INSTANTLY: "Send the lead to Instantly",
       SEND_LEAD_TO_SMARTLEAD: "Send the lead to Smartlead",
+      SEND_LEAD_TO_BISON: "Send the lead to EmailBison",
+      FIND_EMAIL: "Look up their email (can use HeyReach credits)",
       END: "End",
     };
     lines.push(`${pad}${prefix}${wait}${words[type] ?? `${type} (a step type Baba doesn't know; HeyReach checks it)`}`);
-    if ((type === "MESSAGE" || type === "INMAIL") && !messages.some((m) => (m as string).trim())) problems.push(`${where} (${type}): payload.messages needs the message text.`);
+    if (type === "MESSAGE" && versions ? !versions.length : (type === "MESSAGE" || type === "INMAIL") && !messages.some((m) => (m as string).trim()))
+      problems.push(`${where} (${type}): ${versions ? "payload.messageVersions needs at least one version" : "payload.messages needs the message text"}.`);
     if ((type === "MESSAGE" || type === "INMAIL" || type === "CONNECTION_REQUEST") && messages.some((m) => /\{[A-Za-z_]+\}|\{\{/.test(m as string)) && typeof payload.fallbackMessage !== "string") {
       problems.push(`${where} (${type}): uses personal fields like {FIRST_NAME}, so add payload.fallbackMessage (used when a field is empty).`);
     }
@@ -511,12 +680,73 @@ export function describeSequence(seq: unknown): { lines: string[]; problems: str
     if (BRANCHING.has(type)) {
       walk(n.conditionalNode, depth + 1, `${YES[type]} → `, `${where} → ${YES[type]}`);
       walk(n.unconditionalNode, depth + 1, `${NO[type]} → `, `${where} → ${NO[type]}`);
-    } else {
-      walk(n.unconditionalNode ?? n.conditionalNode, depth, "then ", `${where} → next`);
+      return;
     }
+    if (n.conditionalNode) {
+      const exit = n.conditionalNode as Record<string, unknown>;
+      if (!REPLY_EXIT.has(type)) problems.push(`${where} (${type}): only CONNECTION_REQUEST, CHECK_IS_CONNECTION, CHECK_IS_OPEN_PROFILE and FIND_EMAIL take a conditionalNode; remove it.`);
+      else if (typeof exit !== "object" || String(exit.nodeType ?? "").toUpperCase() !== "END") problems.push(`${where} (${type}): the "they replied" exit (conditionalNode) must be an END step.`);
+      else {
+        voice = true; // a reply exit only goes through the V2 endpoints
+        lines.push(`${pad}  if they reply → End`);
+      }
+    }
+    const replyExit = REPLY_EXIT.has(type) && Boolean(n.conditionalNode);
+    walk(n.unconditionalNode, replyExit ? depth + 1 : depth, replyExit ? "if no reply → " : "then ", `${where} → ${replyExit ? "if no reply" : "next"}`);
   };
   walk(seq, 0, "", "Step 1");
-  return { lines, problems };
+  return { lines, problems, v2: voice };
+}
+
+/**
+ * Checks a MESSAGE step's versions (HeyReach's rules for UpdateSequenceV2 / CreateV2) and describes each one.
+ * TEXT: up to 8,000 characters. VOICE DYNAMIC: a script HeyReach speaks in the sender's voice, up to 800
+ * characters and at least 3 words. VOICE STATIC: a recording uploaded first (staticClipId), no text.
+ */
+function checkVersions(versions: unknown[], where: string, problems: string[]) {
+  return versions.slice(0, 20).map((raw, i) => {
+    const v = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
+    const type = String(v.type ?? "TEXT").toUpperCase();
+    const mode = String(v.voiceMode ?? "DYNAMIC").toUpperCase();
+    const text = typeof v.message === "string" ? v.message : "";
+    const at = `${where} version ${i + 1}`;
+    if (type === "TEXT") {
+      if (!text.trim()) problems.push(`${at}: a TEXT version needs message.`);
+      if (text.length > 8000) problems.push(`${at}: a text message is at most 8,000 characters.`);
+      return `text "${text.slice(0, 120)}${text.length > 120 ? "…" : ""}"`;
+    }
+    if (type !== "VOICE") {
+      problems.push(`${at}: type must be TEXT or VOICE.`);
+      return type;
+    }
+    if (mode === "STATIC") {
+      if (!Number.isInteger(Number(v.staticClipId)) || !v.staticClipId) problems.push(`${at}: a STATIC voice note needs staticClipId (upload the recording first: heyreach_voice action "upload_clip").`);
+      if (text.trim()) problems.push(`${at}: a STATIC voice note has no message text (it plays the recording).`);
+      return `voice note: recording ${v.staticClipId ?? "?"}`;
+    }
+    if (mode !== "DYNAMIC") problems.push(`${at}: voiceMode must be DYNAMIC (spoken from a script) or STATIC (a recording).`);
+    if (text.length > 800) problems.push(`${at}: a spoken script is at most 800 characters.`);
+    if (text.trim().split(/\s+/).filter(Boolean).length < 3) problems.push(`${at}: a spoken script needs at least 3 words.`);
+    return `voice note spoken in the sender's voice: "${text.slice(0, 120)}${text.length > 120 ? "…" : ""}"`;
+  });
+}
+
+/**
+ * The V2 form of a sequence: MESSAGE steps written the older way (payload.messages) become text versions,
+ * because V2 MESSAGE steps only take messageVersions. Other steps are unchanged.
+ */
+export function sequenceV2(seq: unknown): unknown {
+  if (!seq || typeof seq !== "object") return seq;
+  const n = { ...(seq as Record<string, unknown>) };
+  if (String(n.nodeType ?? "").toUpperCase() === "MESSAGE" && n.payload && typeof n.payload === "object") {
+    const { messages, ...rest } = n.payload as Record<string, unknown>;
+    if (!Array.isArray(rest.messageVersions) && Array.isArray(messages)) {
+      n.payload = { ...rest, messageVersions: messages.filter((m) => typeof m === "string").map((message) => ({ type: "TEXT", message })) };
+    }
+  }
+  if (n.conditionalNode) n.conditionalNode = sequenceV2(n.conditionalNode);
+  if (n.unconditionalNode) n.unconditionalNode = sequenceV2(n.unconditionalNode);
+  return n;
 }
 
 /** Removes empty values (null, "", [], {}) so results cost fewer tokens. */

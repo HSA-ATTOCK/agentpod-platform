@@ -32,7 +32,7 @@ export async function POST(request: Request) {
       : Object.entries(ALLOWED_UPLOAD_TYPES).find(([, e]) => e === ext)?.[0];
   if (!type) {
     return Response.json(
-      { error: "Baba can read PDF, Word, Excel, PowerPoint, CSV, text and image files." },
+      { error: "Baba can take PDF, Word, Excel, PowerPoint, CSV, text, image and audio (MP3, WAV, M4A, OGG, AAC, FLAC) files." },
       { status: 415 },
     );
   }

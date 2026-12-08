@@ -56,6 +56,9 @@ export type AnswerBlock =
   | { type: "list"; items: { lead?: string; text: string }[] }
   | { type: "table"; columns: string[]; rows: string[][]; highlightRowIndex?: number };
 
+/** A secure HeyReach form for a LinkedIn sender: log in (password or cookies), LinkedIn's code, or the sender's own proxy. */
+export type HeyReachLinkedIn = { mode: "login" | "pin" | "own_proxy"; accountId?: number };
+
 export type ApprovalStatus = "pending" | "approved" | "rejected";
 
 export type ToolId = "web_search" | "code" | "gmail" | "slack" | "files";
@@ -161,7 +164,7 @@ export type ChatItem =
   /** A secure box for a Cloudflare API token (and, optionally, the account ID). */
   | { id: string; type: "cloudflare_request"; reason: string; status: "pending" | "saved"; account?: string }
   /** A secure box for a HeyReach API key. */
-  | { id: string; type: "heyreach_request"; reason: string; status: "pending" | "saved"; accounts?: string[]; org?: boolean }
+  | { id: string; type: "heyreach_request"; reason: string; status: "pending" | "saved"; accounts?: string[]; org?: boolean; linkedin?: HeyReachLinkedIn }
   /** A secure box for a Vercel token (mode "connect") or an app's settings on Vercel (mode "env"). */
   | {
       id: string;
