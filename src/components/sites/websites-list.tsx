@@ -29,7 +29,7 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
       <EmptyState
         icon={Globe}
         title="No websites yet"
-        description="Ask Baba to build one, e.g. “Build a website for my dental clinic with services, team and contact pages.” You'll get a preview link, and Baba can put it live on your Vercel account."
+        description="Ask Baba to build one, e.g. “Build a website for my dental clinic with services, team and contact pages.” You'll get a preview link, and Baba can put it live on your Vercel or Cloudflare account."
         action={<ButtonLink href={routes.ask}>Ask Baba</ButtonLink>}
       />
     );
@@ -44,7 +44,8 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
       <ul className="grid gap-3 lg:grid-cols-2">
         {items.map((w) => {
           const deploy = w.lastDeploy ? DEPLOY_TEXT[w.lastDeploy.status] : null;
-          const live = w.liveUrls[0] ?? w.babaLiveUrl;
+          const live = w.liveUrls[0] ?? w.cloudflare?.urls[0] ?? w.babaLiveUrl;
+          const hosts = [w.vercelProjects.length ? `on Vercel as ${w.vercelProjects.join(", ")}` : "", w.cloudflare ? `on Cloudflare as ${w.cloudflare.worker}` : ""].filter(Boolean);
           const messages = newMessages[w.id] ?? 0;
           return (
             <li key={`${w.kind}-${w.id}`}>
@@ -56,7 +57,7 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
                         {w.name}
                       </Link>
                     </h2>
-                    <p className="text-xs text-subtle">{w.kind === "app" ? `App on Vercel · ${w.id}` : w.vercelProjects.length ? `Website · on Vercel as ${w.vercelProjects.join(", ")}` : "Website"}</p>
+                    <p className="text-xs text-subtle">{w.kind === "app" ? `App on Vercel · ${w.id}` : hosts.length ? `Website · ${hosts.join(" · ")}` : "Website"}</p>
                   </div>
                   <ArrowRight aria-hidden="true" className="mt-1 size-4 shrink-0 text-subtle" />
                 </div>
@@ -90,14 +91,14 @@ export function WebsitesList({ items, newMessages, vercelProblem }: { items: Web
                       </dd>
                     </div>
                   )}
-                  {w.lastDeploy && (
+                  {(w.lastDeploy || w.cloudflare) && (
                     <div className="flex gap-2">
                       <dt className="w-16 shrink-0 text-subtle">
                         <Rocket aria-hidden="true" className="mr-1 inline size-3 align-[-1px]" />
                         Deploy
                       </dt>
                       <dd className="text-muted">
-                        <LocalTime iso={w.lastDeploy.at} format="relative" />
+                        <LocalTime iso={[w.lastDeploy?.at, w.cloudflare?.at].filter((a): a is string => Boolean(a)).sort().at(-1) ?? ""} format="relative" />
                       </dd>
                     </div>
                   )}

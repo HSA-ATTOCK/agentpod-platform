@@ -1,16 +1,22 @@
 import "server-only";
 import type { AppContext } from "@/lib/data/context";
 import { listMembers } from "@/lib/data/pages";
+import { cloudflareSites } from "@/lib/integrations/cloudflare";
 import { vercelConnection } from "@/lib/integrations/vercel";
 import { vercelWebsite, type VercelWebsite } from "@/lib/integrations/vercel-website";
 import { deployHistory, toSiteBrief } from "./websites";
-import { mergeWebsites, type DeployRow, type LegacyDeploy, type WebsiteListItem } from "./website-model";
+import { mergeWebsites, withCloudflare, type DeployRow, type LegacyDeploy, type WebsiteListItem } from "./website-model";
 
 /** What a website's page needs besides the site itself: its Vercel projects, chats and names. */
 export async function websitePageData(ctx: AppContext, find: (items: WebsiteListItem[]) => WebsiteListItem | undefined, site?: Parameters<typeof toSiteBrief>[0]) {
-  const [history, conn, members] = await Promise.all([deployHistory(ctx), vercelConnection(ctx.workspace.id).catch(() => null), listMembers(ctx).catch(() => [])]);
+  const [history, conn, members, onCloudflare] = await Promise.all([
+    deployHistory(ctx),
+    vercelConnection(ctx.workspace.id).catch(() => null),
+    listMembers(ctx).catch(() => []),
+    cloudflareSites(ctx.workspace.id),
+  ]);
   const legacy: LegacyDeploy[] = (conn?.config.deployments ?? []).map((d) => ({ project: d.project, url: d.url, at: d.at, siteId: d.siteId, production: d.production, deploymentId: d.id }));
-  const item = find(mergeWebsites({ sites: site ? [toSiteBrief(site)] : [], deploys: history.rows, legacy }));
+  const item = find(withCloudflare(mergeWebsites({ sites: site ? [toSiteBrief(site)] : [], deploys: history.rows, legacy }), onCloudflare));
   if (!item) return null;
   const vercel: { project: string; data: VercelWebsite }[] = await Promise.all(item.vercelProjects.map(async (project) => ({ project, data: await vercelWebsite(ctx, project) })));
   // Every chat this website came up in, for the files and the "in <chat>" links

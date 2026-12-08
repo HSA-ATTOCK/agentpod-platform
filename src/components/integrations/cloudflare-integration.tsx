@@ -1,6 +1,7 @@
 "use client";
 
-import { Cloud, ExternalLink } from "lucide-react";
+import { BrandLogo } from "./brand-logo";
+import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { CloudflareTokenSteps } from "@/components/ask/cloudflare-card";
@@ -88,9 +89,7 @@ export function CloudflareIntegration({ connection, canManage, available }: { co
       {toast}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-accent/20 bg-accent/10 text-accent">
-            <Cloud aria-hidden="true" className="size-4" />
-          </span>
+          <BrandLogo brand="cloudflare" name="Cloudflare" size="sm" />
           <div>
             <p className="font-medium text-foreground">Cloudflare (hosting and domains)</p>
             <p className="text-xs text-muted">Puts your websites on your own Cloudflare account and connects your domain. Every deploy and domain change needs your approval; email records are left alone.</p>

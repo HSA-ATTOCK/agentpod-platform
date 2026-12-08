@@ -1,6 +1,7 @@
 "use client";
 
-import { CircleCheck, ExternalLink, Triangle } from "lucide-react";
+import { BrandLogo } from "./brand-logo";
+import { CircleCheck, ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -99,9 +100,7 @@ export function VercelIntegration({ connection, canManage, available, children }
       <Card className={showVercel ? "flex flex-col gap-3 p-4" : "hidden"}>
         <div className="flex items-start justify-between gap-2">
           <div className="flex items-start gap-3">
-            <span className="flex size-9 shrink-0 items-center justify-center rounded-control bg-foreground text-background">
-              <Triangle aria-hidden="true" className="size-4 fill-current" />
-            </span>
+            <BrandLogo brand="vercel" name="Vercel" size="sm" />
             <div>
               <p className="font-medium text-foreground">Vercel</p>
               <p className="text-xs text-muted">Deploys need your approval each time; custom domains too.</p>

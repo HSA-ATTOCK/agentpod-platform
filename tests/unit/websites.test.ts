@@ -7,6 +7,7 @@ import {
   projectTitle,
   redeployPlan,
   websiteHref,
+  withCloudflare,
   withLegacyDeploys,
   type DeployRow,
   type SiteBrief,
@@ -177,4 +178,21 @@ test("domainState in plain words", () => {
   assert.equal(domainState({ verified: true, misconfigured: true, redirect: null }).text, "Waiting for its DNS records");
   assert.deepEqual(domainState({ verified: true, misconfigured: false, redirect: null }), { tone: "ok", text: "Working" });
   assert.match(domainState({ verified: true, misconfigured: false, redirect: "larkspur.example" }).text, /sends visitors on to larkspur\.example/);
+});
+
+test("withCloudflare attaches a website's newest Cloudflare home, and leaves apps and other sites alone", () => {
+  const s = site();
+  const other = site({ id: "22222222-2222-4222-8222-222222222222", name: "Other" });
+  const items = mergeWebsites({ sites: [s, other], deploys: [], legacy: [] });
+  const hosting = [
+    { siteId: s.id, worker: "old-name", urls: ["https://old-name.acme.workers.dev"], at: "2026-12-01T10:00:00Z", version: 1 },
+    { siteId: s.id, worker: "larkspur", urls: ["https://larkspur.example", "https://larkspur.acme.workers.dev"], at: "2026-12-03T10:00:00Z", version: 3 },
+  ];
+  const [mine, theirs] = withCloudflare(items, hosting);
+  assert.equal(mine.cloudflare?.worker, "larkspur");
+  assert.deepEqual(mine.cloudflare?.urls, ["https://larkspur.example", "https://larkspur.acme.workers.dev"]);
+  assert.equal(theirs.cloudflare, null);
+  // An app on Vercel never gets a Cloudflare home
+  const app = { ...mine, kind: "app" as const, cloudflare: undefined };
+  assert.equal(withCloudflare([app], hosting)[0].cloudflare, undefined);
 });

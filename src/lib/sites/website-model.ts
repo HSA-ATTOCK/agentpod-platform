@@ -63,6 +63,9 @@ export type SiteBrief = {
   updatedAt: string;
 };
 
+/** A Baba website on the workspace's own Cloudflare account. `urls`: own domains first, then workers.dev. */
+export type CloudflareHosting = { siteId: string; worker: string; urls: string[]; at: string; version: number | null };
+
 export type WebsiteListItem = {
   /** "site" pages are /sites/<id>; "app" pages (Vercel only) are /sites/vercel/<project>. */
   kind: "site" | "app";
@@ -77,9 +80,20 @@ export type WebsiteListItem = {
   /** Hosted by Baba (sites.production_url) rather than Vercel. */
   babaLiveUrl: string | null;
   lastDeploy: { at: string; status: DeployRow["status"] | "unknown"; project: string } | null;
+  /** Where it lives on Cloudflare, if Baba put it there (added after merging). */
+  cloudflare?: CloudflareHosting | null;
   conversationIds: string[];
   updatedAt: string;
 };
+
+/** Adds where each Baba website lives on Cloudflare (the newest Cloudflare site, if it's there twice). */
+export function withCloudflare(items: WebsiteListItem[], hosting: CloudflareHosting[]): WebsiteListItem[] {
+  return items.map((item) => {
+    if (item.kind !== "site") return item;
+    const mine = hosting.filter((h) => h.siteId === item.id).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+    return { ...item, cloudflare: mine[0] ?? null };
+  });
+}
 
 export const websiteHref = (kind: "site" | "app", id: string) => (kind === "site" ? `/sites/${id}` : `/sites/vercel/${encodeURIComponent(id)}`);
 

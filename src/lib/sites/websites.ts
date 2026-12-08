@@ -3,10 +3,11 @@ import { sessionCarry } from "@/lib/baba/model-switch";
 import { listSessionFiles } from "@/lib/baba/server";
 import { canDownload } from "@/lib/baba/files";
 import type { AppContext } from "@/lib/data/context";
+import { cloudflareSites } from "@/lib/integrations/cloudflare";
 import { apiFor, vercelConnection } from "@/lib/integrations/vercel";
 import { previewUrl } from "@/lib/sites/sites";
 import type { Database } from "@/types/database";
-import { mergeWebsites, type DeployRow, type LegacyDeploy, type SiteBrief, type WebsiteListItem } from "./website-model";
+import { mergeWebsites, withCloudflare, type DeployRow, type LegacyDeploy, type SiteBrief, type WebsiteListItem } from "./website-model";
 
 /**
  * Websites in one place (the Websites page and each website's page): Baba's previewed websites and
@@ -65,7 +66,7 @@ export function toSiteBrief(s: SiteRowFields, now = new Date().toISOString()): S
 
 /** Every website in the workspace, newest first. Asks Vercel once for live addresses (skipped if it fails). */
 export async function listWebsites(ctx: AppContext): Promise<{ items: WebsiteListItem[]; vercelConnected: boolean; vercelProblem: string | null }> {
-  const [{ data: siteRows }, history, conn] = await Promise.all([
+  const [{ data: siteRows }, history, conn, onCloudflare] = await Promise.all([
     ctx.supabase
       .from("sites")
       .select("id, name, slug, status, expires_at, current_version, production_url, custom_domain, domain_status, conversation_id, updated_at")
@@ -73,6 +74,7 @@ export async function listWebsites(ctx: AppContext): Promise<{ items: WebsiteLis
       .order("created_at", { ascending: false }),
     deployHistory(ctx),
     vercelConnection(ctx.workspace.id).catch(() => null),
+    cloudflareSites(ctx.workspace.id),
   ]);
   const legacy: LegacyDeploy[] = (conn?.config.deployments ?? []).map((d) => ({ project: d.project, url: d.url, at: d.at, siteId: d.siteId, production: d.production }));
   let projectDomains: Map<string, string[]> | null = null;
@@ -87,7 +89,7 @@ export async function listWebsites(ctx: AppContext): Promise<{ items: WebsiteLis
   }
   const now = new Date().toISOString();
   return {
-    items: mergeWebsites({ sites: (siteRows ?? []).map((s) => toSiteBrief(s, now)), deploys: history.rows, legacy, projectDomains }),
+    items: withCloudflare(mergeWebsites({ sites: (siteRows ?? []).map((s) => toSiteBrief(s, now)), deploys: history.rows, legacy, projectDomains }), onCloudflare),
     vercelConnected: Boolean(conn),
     vercelProblem,
   };

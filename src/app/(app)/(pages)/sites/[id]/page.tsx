@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
+import { CloudflarePanel } from "@/components/sites/cloudflare-panel";
 import { VercelPanel } from "@/components/sites/vercel-panel";
 import { WebsiteFiles } from "@/components/sites/website-files";
 import { ButtonLink } from "@/components/ui/button";
@@ -58,13 +59,15 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
   };
   const manage = canManage(ctx.workspace.role);
   const live = page?.vercel.find((v) => v.data.status === "ok" && v.data.liveUrls.length)?.data;
-  const liveUrl = (live?.status === "ok" ? live.liveUrls[0] : null) ?? s.production_url;
+  const cloudflare = page?.item.cloudflare ?? null;
+  const liveUrl = (live?.status === "ok" ? live.liveUrls[0] : null) ?? cloudflare?.urls[0] ?? s.production_url;
+  const hosts = [page?.item.vercelProjects.length ? `on Vercel (${page.item.vercelProjects.join(", ")})` : "", cloudflare ? `on Cloudflare (${cloudflare.worker})` : ""].filter(Boolean);
 
   return (
     <>
       <PageHeader
         title={s.name}
-        description={page?.item.vercelProjects.length ? `Website on Baba and on Vercel (${page.item.vercelProjects.join(", ")})` : "Website on Baba"}
+        description={hosts.length ? `Website on Baba and ${hosts.join(" and ")}` : "Website on Baba"}
         actions={
           <>
             {liveUrl && (
@@ -80,14 +83,15 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <div className="space-y-4">
           {page?.vercel.map((v) => (
             <VercelPanel key={v.project} project={v.project} initial={v.data} canManage={manage} names={page.names} />
           ))}
-          {!page?.vercel.length && (
+          {cloudflare && <CloudflarePanel hosting={cloudflare} currentVersion={s.current_version} conversationId={s.conversation_id} />}
+          {!page?.vercel.length && !cloudflare && (
             <Card className="p-4 text-sm text-muted">
-              Not on Vercel yet. To put it live on your own Vercel account, ask Baba in{" "}
+              Not live on your own hosting yet. To put it live on your Cloudflare or Vercel account, ask Baba in{" "}
               {s.conversation_id ? (
                 <Link href={`${routes.ask}?c=${s.conversation_id}`} className="text-accent hover:underline">
                   the chat
@@ -95,7 +99,7 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
               ) : (
                 "a chat"
               )}
-              : &quot;Put this website on Vercel&quot;.
+              : &quot;Put this website on Cloudflare&quot; (or Vercel).
             </Card>
           )}
           <Suspense fallback={<Card className="p-4 text-sm text-muted">Loading files…</Card>}>

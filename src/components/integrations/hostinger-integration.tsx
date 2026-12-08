@@ -1,6 +1,7 @@
 "use client";
 
-import { ExternalLink, Globe } from "lucide-react";
+import { BrandLogo } from "./brand-logo";
+import { ExternalLink } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Alert } from "@/components/ui/alert";
@@ -64,9 +65,7 @@ export function HostingerIntegration({ connection, canManage, available }: { con
       {toast}
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-start gap-3">
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-accent/20 bg-accent/10 text-accent">
-            <Globe aria-hidden="true" className="size-4" />
-          </span>
+          <BrandLogo brand="hostinger" name="Hostinger" size="sm" />
           <div>
             <p className="font-medium text-foreground">Hostinger (domains and DNS)</p>
             <p className="text-xs text-muted">Points your domain at your Vercel site. Every change needs your approval; email records are left alone.</p>

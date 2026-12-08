@@ -13,6 +13,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Sheet } from "@/components/ui/sheet";
 import { useToast } from "@/components/ui/toast";
+import { BrandLogo } from "@/components/integrations/brand-logo";
 import { IntegrationSearchBar, useIntegrationSearch } from "@/components/integrations/integration-search";
 import { integrationCatalog, type Integration } from "@/config/integrations";
 import { routes } from "@/config/routes";
@@ -31,21 +32,6 @@ type IntegrationsViewProps = {
   canManage: boolean;
   flash: { connected?: string; account?: string; error?: string };
 };
-
-/** First-letter placeholder instead of real brand logos. */
-function Monogram({ name, muted }: { name: string; muted?: boolean }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn(
-        "flex size-10 shrink-0 items-center justify-center rounded-control border border-border bg-surface-raised text-sm font-bold",
-        muted ? "text-subtle" : "text-foreground",
-      )}
-    >
-      {name[0]}
-    </span>
-  );
-}
 
 const CONNECT_GOOGLE = `/api/integrations/google/connect?return=${encodeURIComponent(routes.integrations)}`;
 
@@ -209,9 +195,12 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card className="space-y-4 p-5">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-medium text-foreground">Google accounts</h3>
-                <p className="text-xs text-muted">Gmail, Drive, Sheets and Calendar. Baba uses the default unless you name another.</p>
+              <div className="flex items-start gap-3">
+                <BrandLogo brand="google" name="Google" size="sm" />
+                <div>
+                  <h3 className="font-medium text-foreground">Google accounts</h3>
+                  <p className="text-xs text-muted">Gmail, Drive, Sheets and Calendar. Baba uses the default unless you name another.</p>
+                </div>
               </div>
               {canManage && googleConfigured && (
                 <a href={CONNECT_GOOGLE} className={buttonClasses({ size: "sm", variant: googleConnected ? "secondary" : "primary" })}>
@@ -291,9 +280,12 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
 
           <Card className="space-y-4 p-5">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <h3 className="font-medium text-foreground">Services with an API key</h3>
-                <p className="text-xs text-muted">Keys are encrypted and only used for requests to that service. Baba never sees them.</p>
+              <div className="flex items-start gap-3">
+                <BrandLogo brand="apikey" name="API key" size="sm" />
+                <div>
+                  <h3 className="font-medium text-foreground">Services with an API key</h3>
+                  <p className="text-xs text-muted">Keys are encrypted and only used for requests to that service. Baba never sees them.</p>
+                </div>
               </div>
               {canManage && keysAvailable && (
                 <Button size="sm" variant="secondary" onClick={() => { setKeyError(null); setKeyFormOpen(true); }}>
@@ -365,7 +357,7 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                   <Card className={cn("flex h-full flex-col justify-between p-5", integration.comingSoon && "opacity-75")}>
                     <div>
                       <div className="flex items-center justify-between">
-                        <Monogram name={integration.name} muted={integration.comingSoon} />
+                        <BrandLogo brand={integration.id} name={integration.name} />
                         {connected ? (
                           <Badge tone="success">
                             Connected{isGoogle && googleAccounts.length > 1 ? ` (${googleAccounts.length})` : ""}

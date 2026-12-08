@@ -1,5 +1,6 @@
 "use client";
 
+import { BrandLogo } from "./brand-logo";
 import { CircleCheck, KeyRound, Plug } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
@@ -89,9 +90,12 @@ export function NativeIntegrations({ services, canManage, available }: { service
         {shown.map((s) => (
           <Card key={s.key} className="flex flex-col gap-3 p-4">
             <div className="flex items-start justify-between gap-2">
-              <div>
-                <p className="font-medium text-foreground">{s.name}</p>
-                <p className="text-xs text-muted">{s.what}</p>
+              <div className="flex items-start gap-3">
+                <BrandLogo brand={s.key} name={s.name} size="sm" />
+                <div>
+                  <p className="font-medium text-foreground">{s.name}</p>
+                  <p className="text-xs text-muted">{s.what}</p>
+                </div>
               </div>
               {s.accounts.length > 0 ? <Badge tone="success">Connected</Badge> : s.appClientId ? <Badge tone="info">Ready to connect</Badge> : <Badge>Needs setup</Badge>}
             </div>

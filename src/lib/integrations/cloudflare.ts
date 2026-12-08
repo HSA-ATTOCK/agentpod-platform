@@ -3,6 +3,7 @@ import { canManage, type AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import type { CloudflareHosting } from "@/lib/sites/website-model";
 import type { Json } from "@/types/database";
 import {
   apexOf,
@@ -39,7 +40,7 @@ import { babaSiteFiles } from "./vercel";
 export const CLOUDFLARE_PROVIDER = "cloudflare";
 
 /** `origins`: a Baba website's addresses on Cloudflare (workers.dev, own domains), for its forms. */
-type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[] };
+type DeploymentRecord = { worker: string; url: string; at: string; siteId?: string; origins: string[]; version?: number };
 export type CloudflareConfig = {
   accountId: string;
   accountName: string;
@@ -92,6 +93,38 @@ export async function cloudflareOriginsForSite(workspaceId: string, siteId: stri
       .maybeSingle();
     const deployments = (data?.config as unknown as CloudflareConfig | null)?.deployments ?? [];
     return [...new Set(deployments.filter((d) => d.siteId === siteId).flatMap((d) => d.origins))];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * The Baba websites on the workspace's Cloudflare account, for the Websites page: where each lives
+ * (own domains first, then the workers.dev address), when and which version. Never throws.
+ */
+export async function cloudflareSites(workspaceId: string): Promise<CloudflareHosting[]> {
+  try {
+    const { data } = await getSupabaseAdmin()
+      .from("integrations")
+      .select("config")
+      .eq("workspace_id", workspaceId)
+      .eq("provider", CLOUDFLARE_PROVIDER)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const deployments = (data?.config as unknown as CloudflareConfig | null)?.deployments ?? [];
+    return deployments
+      .filter((d): d is DeploymentRecord & { siteId: string } => Boolean(d.siteId))
+      .map((d) => {
+        const all = [...new Set([...d.origins, ...(d.url ? [d.url] : [])])];
+        return {
+          siteId: d.siteId,
+          worker: d.worker,
+          urls: [...all.filter((o) => !o.endsWith(".workers.dev")), ...all.filter((o) => o.endsWith(".workers.dev"))],
+          at: d.at,
+          version: d.version ?? null,
+        };
+      });
   } catch {
     return [];
   }
@@ -298,6 +331,7 @@ async function remember(workspaceId: string, conn: CloudflareConnection, record:
   const merged: DeploymentRecord = {
     ...record,
     siteId: record.siteId ?? earlier?.siteId,
+    version: record.version ?? earlier?.version,
     origins: [...new Set([...record.origins, ...(earlier?.origins ?? [])])],
   };
   const deployments = [merged, ...(fresh.config.deployments ?? []).filter((d) => d.worker !== record.worker)].slice(0, 20);
@@ -343,7 +377,7 @@ async function deploy(api: CloudflareApi, conn: CloudflareConnection, ctx: AppCo
   }
   const result = await api.deployStatic(accountId, worker, built.files);
   const origins = [...(devUrl ? [devUrl] : []), ...(earlier?.origins ?? [])];
-  await remember(ctx.workspace.id, conn, { worker, url: ownDomain ?? devUrl ?? "", at: new Date().toISOString(), siteId: built.site.id, origins });
+  await remember(ctx.workspace.id, conn, { worker, url: ownDomain ?? devUrl ?? "", at: new Date().toISOString(), siteId: built.site.id, origins, version: built.version });
   await audit({
     actorId: ctx.user.id,
     actorEmail: ctx.user.email,

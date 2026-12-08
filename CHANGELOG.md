@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-18
+- **Websites on Cloudflare now show as live.** The Websites page only knew about Vercel, so a website Baba had put on Cloudflare still said "Not live yet". Now:
+  - the website's card says **Live**, shows its address (your own domain first, else the `workers.dev` one) and "on Cloudflare as …";
+  - the website's page has a **Live on Cloudflare** panel with every address, which version is there and when it was put there. If a newer version exists, it says so and tells you what to ask Baba ("Put the newest version on Cloudflare"). **Open live site** opens the Cloudflare address.
+  - Only sites Baba put on Cloudflare show up. A site uploaded to Cloudflare by hand can't be linked; ask Baba to put it there instead.
+- **Real logos on the Integrations page.** Every service shows its own logo instead of a first letter or nothing: Gmail, Google Calendar, Drive, Sheets, Stripe, GitHub, Notion, Microsoft Teams, Salesforce, Webhooks, Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Vercel, Hostinger and Cloudflare, plus Google and a key for the two "Connected" boxes. Each sits on a small white tile, so dark logos (GitHub, Notion, Vercel) show in dark mode. The shapes come from Simple Icons (public domain).
+- Fix: a website's page (and an app's page) scrolled sideways a little on phones when it had a Vercel panel.
+
 ## 2026-12-17
 - **New: Cloudflare hosting and custom domains.** Baba can now put a website it built on your own Cloudflare account and connect your domain to it. Say "put my website on Cloudflare" or "connect example.com to my Cloudflare site". A secure box in the chat (or Integrations → **Hosting → Cloudflare**) takes a Cloudflare API token, with steps showing which permissions it needs. The token is checked with Cloudflare, encrypted, and never shown in the chat or sent to the AI. Owners and admins only.
 - **How the hosting works:** the website's files go to Cloudflare as a Worker with static files (Cloudflare's current way to host sites; Pages is no longer being developed). The site gets a free address like `https://my-site.your-name.workers.dev`, clean addresses (`/about`) and its own 404 page. Its forms still send messages to Baba. Deploying again only uploads files that changed.

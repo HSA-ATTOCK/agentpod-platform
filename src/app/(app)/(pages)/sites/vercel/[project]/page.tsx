@@ -50,7 +50,7 @@ async function PageContent({ params }: PageProps<"/sites/vercel/[project]">) {
           </>
         }
       />
-      <div className="grid gap-4 xl:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         {vercel ? <VercelPanel project={project} initial={vercel.data} canManage={canManage(ctx.workspace.role)} names={page.names} /> : <Card className="p-4 text-sm text-muted">Nothing on Vercel.</Card>}
         <Suspense fallback={<Card className="p-4 text-sm text-muted">Loading files…</Card>}>
           <WebsiteFiles ctx={ctx} conversationIds={page.conversationIds} />
