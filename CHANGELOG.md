@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-26
+- **New "working" line in Ask Baba.** While Baba works, the bottom of the chat now shows one line, for example "✻ Writing menu.html 1m 21s":
+  - a small star in Baba's colour that turns (· ✢ ✶ ✻ ✽) while the task runs. It stays still if your device is set to reduce motion;
+  - what Baba is doing right now, taken from the task's live steps ("Searching the web", "Reading example.com", "Writing menu.html"). Between steps it says "Thinking", and while an approval card waits it says "Waiting for your OK";
+  - how long the task has been running. Hover over the time to see when it started.
+  - This replaces "Baba is thinking" with the bouncing dots and the separate "Working for … · started …" line. Screen readers hear "Baba is working: Writing menu.html, started 2:28 PM", without the ticking seconds.
+  - 5 new unit tests (328 in all). No `baba:setup` needed.
+
 ## 2026-12-25
 - **HeyReach: all 106 endpoints in HeyReach's official API are now in Baba.** Last time Baba had 92, taken from HeyReach's published packages. This time Baba was checked against HeyReach's own API description (docs.heyreach.io/openapi.json). That found 14 more endpoints and several places where Baba had guessed wrong. All are fixed.
 - **New: log a LinkedIn account into HeyReach from Baba.** Say "add a LinkedIn sender to HeyReach". A secure form appears in the chat (owners and admins only).

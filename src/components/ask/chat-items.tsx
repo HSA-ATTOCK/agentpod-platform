@@ -335,17 +335,3 @@ export function ErrorMessage({ item, onContinue }: { item: ItemOf<"error">; onCo
 export function TextReply({ item }: { item: ItemOf<"text"> }) {
   return <p className="whitespace-pre-wrap wrap-anywhere text-sm leading-relaxed text-foreground">{item.text}</p>;
 }
-
-/** "Baba is thinking…" with three bouncing dots. */
-export function ThinkingIndicator() {
-  return (
-    <div role="status" className="flex items-center gap-1.5 py-1.5 text-sm text-muted">
-      <span>Baba is thinking</span>
-      <span aria-hidden="true" className="inline-flex items-center gap-1">
-        <span className="size-1.5 animate-bounce rounded-full bg-accent" />
-        <span className="size-1.5 animate-bounce rounded-full bg-accent [animation-delay:150ms]" />
-        <span className="size-1.5 animate-bounce rounded-full bg-accent [animation-delay:300ms]" />
-      </span>
-    </div>
-  );
-}

@@ -17,7 +17,6 @@ import {
   ProgressBlock,
   SourcesRow,
   TextReply,
-  ThinkingIndicator,
   UserMessage,
 } from "./chat-items";
 import { DeployProgressCard } from "./deploy-progress-card";
@@ -29,8 +28,9 @@ import { HostingerRequestCard } from "./hostinger-card";
 import { VercelRequestCard } from "./vercel-card";
 import { MarkdownReply } from "./markdown-reply";
 import { MessageActions } from "./message-actions";
-import { TaskTime, TaskTimer } from "./task-time";
+import { TaskTime } from "./task-time";
 import { ToolApprovalCard } from "./tool-approval-card";
+import { WorkingStatus } from "./working-status";
 
 type MessageListProps = {
   items: ChatItem[];
@@ -288,8 +288,7 @@ export function MessageList({
           })}
           {working && (
             <BabaRow>
-              <ThinkingIndicator />
-              {runStartedAt && <TaskTimer startedAt={runStartedAt} />}
+              <WorkingStatus items={items} startedAt={runStartedAt} />
             </BabaRow>
           )}
         </div>
