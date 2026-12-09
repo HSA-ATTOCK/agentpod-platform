@@ -6,7 +6,7 @@
 2. Open **Ask Baba** and describe what you need in plain words. Attach files if useful: click the paperclip, drag files onto the message box, or paste a screenshot you just took with **Ctrl+V** (**⌘V** on a Mac).
 3. Baba plans bigger jobs first and asks you to confirm. It shows its progress, and asks your OK before anything that sends, publishes or changes something.
 
-You can switch chats or pages while Baba works; tasks keep running. While Baba works, the bottom of the chat shows a turning star, what Baba is doing right now (for example "Writing menu.html") and how long the task has been running.
+You can switch chats or pages while Baba works; tasks keep running. While Baba works, the bottom of the chat shows what Baba is doing right now (for example "Writing menu.html") and how long the task has been running. The moving symbol in front changes with the kind of work: bouncing dots while thinking, a turning star while making something, a circling magnifying glass while looking things up, a spinner while running something, a spinning orbit while a specialist works, and a pulsing amber dot when Baba is waiting for your OK.
 
 **Getting-started checklist.** A new chat shows a short checklist: tell Baba about your business, connect email and calendar, add a document, give a first task, turn on the daily briefing and invite a teammate. Steps tick off by themselves. Hide it with the ✕; it disappears when everything is done.
 

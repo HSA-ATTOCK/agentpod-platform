@@ -100,6 +100,73 @@ body {
   }
 }
 
+/*
+ * Ask Baba's "working" line (working-status.tsx)
+ * ----------------------------------------------
+ * baba-shimmer: a band of light that sweeps across the verb ("Writing"), in the verb's own colour.
+ * baba-pop: the symbol pops in when the kind of work changes. baba-fade: a new step's words fade in.
+ */
+.baba-shimmer {
+  background-image: linear-gradient(100deg, currentColor 40%, color-mix(in oklab, currentColor 35%, white) 50%, currentColor 60%);
+  background-size: 250% 100%;
+  background-position: 100% 0;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: baba-shimmer 2.4s linear infinite;
+}
+
+@keyframes baba-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+
+.baba-pop {
+  animation: baba-pop 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes baba-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+/* The magnifying glass circles a little, as if it's scanning */
+.baba-orbit {
+  animation: baba-orbit 1.4s linear infinite;
+}
+
+@keyframes baba-orbit {
+  0% {
+    transform: translate(2px, 0);
+  }
+  25% {
+    transform: translate(0, 2px);
+  }
+  50% {
+    transform: translate(-2px, 0);
+  }
+  75% {
+    transform: translate(0, -2px);
+  }
+  100% {
+    transform: translate(2px, 0);
+  }
+}
+
+.baba-fade {
+  animation: baba-fade 0.3s ease-out;
+}
+
+@keyframes baba-fade {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -110,6 +177,11 @@ body {
 
   html {
     scroll-behavior: auto;
+  }
+
+  /* The working line keeps still: no shimmer, bouncing, pulsing or popping (the symbols don't turn either) */
+  [role="status"][data-kind] * {
+    animation: none !important;
   }
 }
 

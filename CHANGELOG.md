@@ -1,12 +1,25 @@
 # Changelog
 
 ## 2026-12-26
-- **New "working" line in Ask Baba.** While Baba works, the bottom of the chat now shows one line, for example "✻ Writing menu.html 1m 21s":
-  - a small star in Baba's colour that turns (· ✢ ✶ ✻ ✽) while the task runs. It stays still if your device is set to reduce motion;
-  - what Baba is doing right now, taken from the task's live steps ("Searching the web", "Reading example.com", "Writing menu.html"). Between steps it says "Thinking", and while an approval card waits it says "Waiting for your OK";
-  - how long the task has been running. Hover over the time to see when it started.
-  - This replaces "Baba is thinking" with the bouncing dots and the separate "Working for … · started …" line. Screen readers hear "Baba is working: Writing menu.html, started 2:28 PM", without the ticking seconds.
-  - 5 new unit tests (328 in all). No `baba:setup` needed.
+- **New "working" line in Ask Baba.** While Baba works, the bottom of the chat now shows one line, for example "✻ Writing menu.html 1m 21s". It has three parts.
+  - **A moving symbol that changes with the kind of work**, each in its own colour, so the line keeps changing as Baba moves from step to step:
+
+    | Baba is… | For example | Symbol |
+    | --- | --- | --- |
+    | thinking | Thinking | three bouncing dots (Baba's original ones) |
+    | making something | Writing menu.html, Building the project | a turning star ✻ (green) |
+    | looking something up | Searching the web, Reading example.com | a magnifying glass circling as if it's scanning (blue) |
+    | running something | Installing packages, Using gmail send | a fast braille spinner ⠋ (green) |
+    | handing work to a specialist | Website Builder is on a sub-task | a spinning orbit (light green) |
+    | waiting for you | Waiting for your OK | a pulsing dot (amber) |
+
+    The symbol pops in when the kind of work changes, each new step's words fade in, and a band of light sweeps across the verb.
+  - **What Baba is doing right now**, taken from the task's live steps.
+  - **How long the task has been running.** Hover over the time to see when it started.
+  - This takes the place of "Baba is thinking" and the separate "Working for … · started …" line. The bouncing dots are still there, as the "Thinking" symbol.
+  - If your device is set to reduce motion, everything on the line holds still.
+  - Screen readers hear "Baba is working: Writing menu.html, started 2:28 PM", without the ticking seconds.
+  - 8 new unit tests (331 in all). No `baba:setup` needed.
 
 ## 2026-12-25
 - **HeyReach: all 106 endpoints in HeyReach's official API are now in Baba.** Last time Baba had 92, taken from HeyReach's published packages. This time Baba was checked against HeyReach's own API description (docs.heyreach.io/openapi.json). That found 14 more endpoints and several places where Baba had guessed wrong. All are fixed.
