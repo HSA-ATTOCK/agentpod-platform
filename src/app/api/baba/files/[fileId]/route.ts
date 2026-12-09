@@ -9,7 +9,8 @@ import { sessionCarry } from "@/lib/baba/model-switch";
  * GET /api/baba/files/[fileId]?conversation=<id>
  * Downloads a file Baba created. Only files from a conversation the user can see are served.
  * ?check=1 only says whether it can be downloaded ({ ok, reason }), so the app can explain
- * instead of starting a download that fails. ?inline=1 shows a picture in the chat.
+ * instead of starting a download that fails. ?inline=1 shows a picture in the chat; ?text=1 gives
+ * an svg or html file as plain text for a "pick one" card.
  */
 export async function GET(request: NextRequest, ctx: RouteContext<"/api/baba/files/[fileId]">) {
   const gate = await babaGate({ write: false });
@@ -38,11 +39,21 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/baba/fil
     const inline = params.get("inline") === "1";
     if (!file || reason) {
       // A picture in the chat just doesn't show; a link opened in a tab explains why
-      if (inline) return new Response(null, { status: 404 });
+      if (inline || params.get("text") === "1") return new Response(null, { status: 404 });
       return unavailablePage(reason ?? "This file wasn't found.");
     }
 
     const download = await claude.beta.files.download(fileId);
+    // ?text=1: an svg or html version shown on a "pick one" card. Sent as plain text (never run
+    // here); the chat draws it in a locked-down frame or as a picture.
+    if (params.get("text") === "1") {
+      if (!TEXT_TYPES.has(file.filename.split(".").pop()?.toLowerCase() ?? "")) return new Response(null, { status: 415 });
+      const text = await download.text();
+      if (text.length > MAX_TEXT) return new Response(null, { status: 413 });
+      return new Response(text, {
+        headers: { "Content-Type": "text/plain; charset=utf-8", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=3600", "Content-Security-Policy": "default-src 'none'" },
+      });
+    }
     const safeName = file.filename.replace(/[^\w.\- ]+/g, "_");
     // Only plain image types are shown inline, with the type set from the name, never sniffed
     const imageType = INLINE_IMAGE_TYPES[file.filename.split(".").pop()?.toLowerCase() ?? ""];
@@ -58,10 +69,14 @@ export async function GET(request: NextRequest, ctx: RouteContext<"/api/baba/fil
   } catch (error) {
     console.error("[baba/files]", error);
     if (check) return Response.json({ ok: false, reason: "Baba couldn't fetch this file just now. Try again in a minute." });
-    if (params.get("inline") === "1") return new Response(null, { status: 502 });
+    if (params.get("inline") === "1" || params.get("text") === "1") return new Response(null, { status: 502 });
     return unavailablePage(`Baba couldn't fetch this file just now (${errorMessage(error).slice(0, 200)}). Try again in a minute.`, 502);
   }
 }
+
+/** Files a "pick one" card reads as text, and how big they may be. */
+const TEXT_TYPES = new Set(["svg", "html", "htm"]);
+const MAX_TEXT = 2_000_000;
 
 const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 

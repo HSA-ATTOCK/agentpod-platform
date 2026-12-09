@@ -9,7 +9,7 @@ import { canDownload, type FileInfo } from "./files";
 import { followThreadFiles } from "./live-site";
 import { createProblemFinder, createProblemLog, finishedThread, type RunEvent, type RunProblem } from "./run-problems";
 import { errorMessage, getClaude, listSessionFiles } from "./server";
-import { createTranslator } from "./translate";
+import { createTranslator, describeTool } from "./translate";
 
 /** How often to send a keep-alive line, so proxies (Codespaces, Vercel) don't drop a quiet connection. */
 const HEARTBEAT_MS = 15_000;
@@ -191,6 +191,8 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         agent,
         emit,
         signal: liveFiles.signal,
+        thread: threadId,
+        describe: describeTool,
       });
     };
 

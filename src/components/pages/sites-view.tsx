@@ -3,7 +3,7 @@
 import { downloadCsvFile, toCsv } from "@/lib/csv";
 import { Check, ExternalLink, RotateCcw, Undo2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
@@ -57,11 +57,18 @@ function SiteMessages({
   act: (key: string, body: Record<string, unknown>, done: string) => Promise<void>;
 }) {
   const [showHandled, setShowHandled] = useState(false);
+  // Opened from "Baba noticed" (…#messages): open the list and bring it into view
+  const opened = useCallback((element: HTMLDetailsElement | null) => {
+    if (element && window.location.hash === "#messages") {
+      element.open = true;
+      element.scrollIntoView({ block: "start" });
+    }
+  }, []);
   const open = site.submissions.filter((f) => !submissionMeta(f.data).doneAt);
   const handled = site.submissions.length - open.length;
   const list = (showHandled ? site.submissions : open).slice(0, 50);
   return (
-    <details className="rounded-control border border-border">
+    <details ref={opened} id="messages" className="scroll-mt-20 rounded-control border border-border">
       <summary className="cursor-pointer px-3 py-2 text-sm text-muted">
         Form messages ({open.length} new{handled ? `, ${handled} handled` : ""})
       </summary>

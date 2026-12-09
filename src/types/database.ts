@@ -1608,6 +1608,42 @@ export type Database = {
         }
         Relationships: []
       }
+      conversation_shares: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          created_by: string | null
+          id: string
+          last_viewed_at: string | null
+          revoked_at: string | null
+          token: string
+          views: number
+          workspace_id: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_viewed_at?: string | null
+          revoked_at?: string | null
+          token: string
+          views?: number
+          workspace_id: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_viewed_at?: string | null
+          revoked_at?: string | null
+          token?: string
+          views?: number
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_feedback: {
         Row: {
           admin_note: string

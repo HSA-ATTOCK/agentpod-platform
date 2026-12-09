@@ -123,6 +123,11 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
             items.push({ id: `cloudflare_request-${event.id}`, type: "cloudflare_request", reason: event.reason, status: "pending" });
           }
           break;
+        case "choices":
+          if (!items.some((i) => i.id === `choices-${event.id}`)) {
+            items.push({ id: `choices-${event.id}`, type: "choices", question: event.question, options: event.options });
+          }
+          break;
         case "heyreach_request":
           if (!items.some((i) => i.id === `heyreach_request-${event.id}`)) {
             items.push({ id: `heyreach_request-${event.id}`, type: "heyreach_request", reason: event.reason, status: "pending", ...(event.org ? { org: true } : {}), ...(event.linkedin ? { linkedin: event.linkedin } : {}) });

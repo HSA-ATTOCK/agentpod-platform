@@ -1,4 +1,5 @@
 import type { ChatModelChoice } from "@/lib/baba/chat-models";
+import type { ChoiceOption } from "@/lib/chat/choices";
 
 /**
  * Ask Baba chat types.
@@ -178,6 +179,8 @@ export type ChatItem =
       account?: string;
       saved?: string[];
     }
+  /** 2–4 versions side by side (logos, homepage designs, taglines); chosen = the index the user picked. */
+  | { id: string; type: "choices"; question: string; options: ChoiceOption[]; chosen?: number }
   /** Shown when the conversation hits its spending cap; "Continue" resumes the same task. */
   | { id: string; type: "budget_paused"; status: "paused" | "resumed" }
   /**

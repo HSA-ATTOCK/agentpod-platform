@@ -1,5 +1,30 @@
 # Changelog
 
+## 2026-12-29
+Six new features.
+
+- **New: pick from versions.** When you ask for "a few options" (logos, homepages, headlines), Baba can show 2 to 4 versions side by side in the chat.
+  - Pictures, SVG drawings and web pages are shown as small previews. On a phone, swipe through them ("Swipe to see all 3").
+  - **View larger** opens one full screen. **Use this one** tells Baba which you chose, and it carries on with that one. The card keeps showing which one you picked.
+  - Web page previews run in a locked box: they can't reach Baba, your account or the internet. SVG drawings are shown as pictures, so code inside them never runs.
+- **New: time and cost guess before a task.** While you type, a small line under the message box guesses how long the task will take and roughly what it will cost, based on similar tasks in your workspace (or typical times when there aren't any yet).
+  - For bigger tasks, Baba checks first ("About 25 minutes, about $6.50. Go?"): **Go**, **Not now** (your message stays in the box), or **Don't ask me again**.
+  - It is a guess, not a promise. Your spending limits still apply as before.
+- **New: Baba speaks up first.** The new chat screen has a **Baba noticed** section with things that need you, each with a one-tap action:
+  - a Vercel deploy that failed (**Retry** asks Baba to find out why, fix it and deploy again), new messages from your website's form (**Read them**), actions waiting for your OK (**Review**), a task of yours that stopped with an error (**Open it**), and unread LinkedIn replies in HeyReach (**Draft answers**: Baba drafts replies and shows them to you first; nothing is sent without your OK).
+  - Three are shown, with **Show N more** for the rest. The X hides one (it comes back if something new happens).
+  - Viewers don't see it.
+- **New: share a replay link.** In a chat's menu, **Share replay link** makes a private link anyone can open without an account. It plays the chat back step by step: your messages, what Baba did, and its answers.
+  - Play, pause, 1×, 2× or 4× speed, **Show all**, and **Watch again**. It shows how many times the link was opened.
+  - File links, download links, file paths on Baba's computer, secure forms and approval details are left out. Errors are left out too.
+  - **New link** replaces the old one (the old one stops working). **Stop sharing** turns it off. Owners and admins can share any chat; members can share their own.
+  - Search engines are told not to list replay pages.
+- **New: team view.** When Baba hands work to several specialists at once, a board above the message box shows each one, what it's doing now, and "2 of 3 working". It disappears when they finish.
+- **New: make it look like this.** On the new chat screen, **Make it look like this** lets you attach a screenshot or a photo of a sketch. Baba gets the picture and a ready-made request to build a website that looks like it (you can change the words before sending).
+- **Changed:** a website's page opens its form messages straight away when you arrive from **Read them**.
+- **Run once:** `supabase/migrations/20261229090000_conversation_shares.sql` in the Supabase SQL editor (needed for replay links only; until then, Share replay link says which file to run). Then run `npm run baba:setup` (adds the "show versions" tool and the look-alike rules to Baba).
+- 25 new unit tests (382 in all).
+
 ## 2026-12-28
 Three new features.
 

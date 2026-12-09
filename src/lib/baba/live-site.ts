@@ -43,23 +43,34 @@ export function siteFileEvent(call: ToolCall, agent?: string): Extract<BabaStrea
 type ThreadEvent = { type: string; name?: string; input?: unknown; stop_reason?: { type?: string } };
 
 /**
- * Follows one specialist's thread (e.g. the Website Builder) while it works and sends its website
- * files to the live preview. Its tool calls don't appear in Baba's own stream. Stops when the
- * thread is done or `signal` aborts (the task ended). Never throws: the preview is a nice-to-have.
+ * Follows one specialist's thread (e.g. the Website Builder) while it works: sends its website files
+ * to the live preview and, with `describe` and `thread`, what it's doing to the team board. Its tool
+ * calls don't appear in Baba's own stream. Stops when the thread is done or `signal` aborts (the task
+ * ended). Never throws: both are nice-to-haves.
  */
 export async function followThreadFiles(input: {
   open: (signal: AbortSignal) => Promise<AsyncIterable<ThreadEvent>>;
   agent: string;
   emit: (event: BabaStreamEvent) => void;
   signal: AbortSignal;
+  /** The thread's id and a short label for a tool call ("Writing index.html"), for the team board. */
+  thread?: string;
+  describe?: (name: string, input: Record<string, unknown>) => string;
 }) {
   try {
     const events = await input.open(input.signal);
     for await (const event of events) {
       if (input.signal.aborted) break;
-      if (event.type === "agent.tool_use" && event.name) {
-        const file = siteFileEvent({ name: event.name, input: event.input }, input.agent);
-        if (file) input.emit(file);
+      if ((event.type === "agent.tool_use" || event.type === "agent.mcp_tool_use" || event.type === "agent.custom_tool_use") && event.name) {
+        if (event.type === "agent.tool_use") {
+          const file = siteFileEvent({ name: event.name, input: event.input }, input.agent);
+          if (file) input.emit(file);
+        }
+        if (input.describe && input.thread) {
+          const args = event.input && typeof event.input === "object" ? (event.input as Record<string, unknown>) : {};
+          const label = input.describe(event.name, args).replace(/\s+/g, " ").trim().slice(0, 120);
+          if (label) input.emit({ type: "team_activity", thread: input.thread, agent: input.agent, label });
+        }
       }
       const waiting = event.type === "session.thread_status_idle" && ["requires_action", "budget_reached"].includes(event.stop_reason?.type ?? "");
       if (event.type === "session.thread_status_terminated" || (event.type === "session.thread_status_idle" && !waiting)) break;

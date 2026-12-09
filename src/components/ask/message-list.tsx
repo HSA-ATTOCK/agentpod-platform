@@ -22,6 +22,7 @@ import {
 import { DeployProgressCard } from "./deploy-progress-card";
 import { HandoverCard } from "./handover-card";
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
+import { ChoicesCard } from "./choices-card";
 import { CloudflareRequestCard } from "./cloudflare-card";
 import { HeyReachRequestCard } from "./heyreach-card";
 import { HostingerRequestCard } from "./hostinger-card";
@@ -31,6 +32,8 @@ import { MessageActions, type FeedbackValue } from "./message-actions";
 import { TaskTime } from "./task-time";
 import { ToolApprovalCard } from "./tool-approval-card";
 import { WorkingStatus } from "./working-status";
+import { TeamBoard } from "./team-board";
+import { teamOnTask, type TeamLive } from "@/lib/chat/team";
 
 type MessageListProps = {
   items: ChatItem[];
@@ -57,6 +60,8 @@ type MessageListProps = {
   /** Scroll to this message and highlight it (a search result); focusKey changes to do it again. */
   focusItemId?: string;
   focusKey?: number;
+  /** What each specialist on the task is doing now (the team board). */
+  teamLive?: TeamLive;
 };
 
 type Handlers = Pick<
@@ -67,6 +72,8 @@ type Handlers = Pick<
   carryOn?: () => void;
   /** An update Baba wrote while working (not the turn's last reply): long ones fold up. */
   interim?: boolean;
+  /** False for viewers: they can look at versions but not pick one. */
+  canWrite?: boolean;
 };
 
 // Item types that get Copy / Retry / Helpful buttons underneath
@@ -87,7 +94,7 @@ const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
 function renderItem(
   item: ChatItem,
-  { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, carryOn, interim }: Handlers,
+  { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, carryOn, interim, canWrite = true }: Handlers,
 ): ReactNode {
   const cardProps = { canManage, conversationId, onSend, busy: working, onUpdate: (patch: Partial<ChatItem>) => onUpdateItem(item.id, patch) };
   switch (item.type) {
@@ -135,6 +142,8 @@ function renderItem(
       return <HeyReachRequestCard item={item} {...cardProps} />;
     case "oauth_app_request":
       return <OAuthAppCard item={item} {...cardProps} />;
+    case "choices":
+      return <ChoicesCard item={item} conversationId={conversationId} onUpdate={cardProps.onUpdate} onSend={onSend} busy={working} canPick={canWrite} />;
     case "budget_paused":
       return <BudgetPausedCard item={item} cost={cost} busy={working} onContinue={() => onContinue(item.id)} />;
     case "deploy_progress":
@@ -165,6 +174,7 @@ export function MessageList({
   canWrite = true,
   focusItemId,
   focusKey,
+  teamLive,
 }: MessageListProps) {
   // Messages saved by older versions when the connection dropped ("Load failed"): Baba carried on
   // regardless, so they only confuse
@@ -310,6 +320,7 @@ export function MessageList({
                     onSend,
                     interim: interimIds.has(item.id),
                     carryOn: canWrite && item.id === carryOnId ? onCarryOn : undefined,
+                    canWrite,
                   })
                 )}
                 {WITH_ACTIONS.has(item.type) && (
@@ -331,6 +342,7 @@ export function MessageList({
           })}
           {working && (
             <BabaRow>
+              <TeamBoard members={teamOnTask(allItems, teamLive)} />
               <WorkingStatus items={items} startedAt={runStartedAt} />
             </BabaRow>
           )}

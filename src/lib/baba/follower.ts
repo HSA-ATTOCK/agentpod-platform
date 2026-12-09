@@ -135,6 +135,11 @@ function remember(buffer: BabaStreamEvent[], event: BabaStreamEvent) {
       if (old.type === "site_file" && old.path === event.path) buffer.splice(at, 1);
     }
   }
+  // The team board only needs what each specialist is doing now
+  if (event.type === "team_activity") {
+    const at = buffer.findIndex((e) => e.type === "team_activity" && e.thread === event.thread);
+    if (at >= 0) buffer.splice(at, 1);
+  }
   if (event.type === "usage") {
     const at = buffer.findLastIndex((e) => e.type === "usage");
     if (at >= 0) buffer.splice(at, 1);

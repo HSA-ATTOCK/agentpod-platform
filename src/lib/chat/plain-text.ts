@@ -22,6 +22,8 @@ export function itemToPlainText(item: ChatItem): string {
         .join("\n\n");
     case "deploy_progress":
       return [`Vercel deploy of ${item.progress.project}: ${item.progress.phase}`, item.progress.url, item.progress.message].filter(Boolean).join("\n");
+    case "choices":
+      return [item.question, ...item.options.map((o, i) => `${i + 1}. ${o.title}${o.description ? `: ${o.description}` : ""}${o.text ? ` (${o.text})` : ""}${item.chosen === i ? " [picked]" : ""}`)].join("\n");
     case "handover":
       return item.direction === "in" ? [`Continued from "${item.otherTitle}"`, item.summary].filter(Boolean).join("\n\n") : `Continued in a fresh chat: "${item.otherTitle}"`;
     default:

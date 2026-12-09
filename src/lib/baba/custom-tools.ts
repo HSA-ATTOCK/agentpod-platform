@@ -77,7 +77,8 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import type { BabaStreamEvent } from "./protocol";
-import { findSessionFile, getClaude } from "./server";
+import { findSessionFile, getClaude, listSessionFiles } from "./server";
+import { readChoices, type ChoiceOption } from "@/lib/chat/choices";
 
 /**
  * Runs the custom tools Baba asks for, on our server:
@@ -113,6 +114,8 @@ function label(name: string, input: Input) {
       return `Asking for a ${str(input, "service_name") || "service"} API key`;
     case "api_request":
       return `Calling ${str(input, "service_name") || "a connected service"}`;
+    case "show_choices":
+      return "Showing you the versions to pick from";
     case "run_custom_agent":
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
@@ -323,6 +326,57 @@ async function alreadyDecided(sessionId: string, toolUseId: string, step: { id: 
   return "handled";
 }
 
+/**
+ * show_choices: finds each version's file among the session's files (an agent's newest file with
+ * that name; indexing can lag a few seconds behind the save, so it looks again before giving up)
+ * and shows the side-by-side card. Missing or unsupported files go back to Baba to fix.
+ */
+async function showChoices(toolUseId: string, sessionId: string, emit: (event: BabaStreamEvent) => void, input: Input) {
+  const read = readChoices(input);
+  if (!read.ok) {
+    await sendResult(sessionId, toolUseId, `${read.error} Nothing was shown; fix it and call show_choices again.`, true);
+    return;
+  }
+  const wanted = read.options.filter((o) => o.fileName).map((o) => o.fileName as string);
+  let files: Awaited<ReturnType<typeof listSessionFiles>> = [];
+  for (let attempt = 0; attempt < 4; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1500));
+    try {
+      files = await listSessionFiles(sessionId);
+    } catch (error) {
+      console.error("[baba/show_choices]", error);
+      continue;
+    }
+    if (wanted.every((name) => files.some((f) => f.filename === name))) break;
+  }
+  const missing = wanted.filter((name) => !files.some((f) => f.filename === name));
+  if (missing.length) {
+    await sendResult(
+      sessionId,
+      toolUseId,
+      `These files weren't found: ${missing.join(", ")}. Save each version in /mnt/session/outputs/ (not /tmp), then call show_choices again with those paths.`,
+      true,
+    );
+    return;
+  }
+  const options: ChoiceOption[] = read.options.map((o) => {
+    const file = o.fileName ? files.find((f) => f.filename === o.fileName) : undefined;
+    return {
+      title: o.title,
+      ...(o.description ? { description: o.description } : {}),
+      ...(o.text ? { text: o.text } : {}),
+      ...(file && o.kind ? { file: { id: file.id, name: file.filename, kind: o.kind } } : {}),
+    };
+  });
+  emit({ type: "choices", id: toolUseId, question: read.question, options });
+  await sendResult(
+    sessionId,
+    toolUseId,
+    `The ${options.length} versions are now shown side by side in the chat, each with a 'Use this one' button. Say one short line (e.g. "Here are ${options.length} versions; tap the one you like") and stop. The user's pick comes back as a message.`,
+    false,
+  );
+}
+
 export function createCustomToolHandler(scope: { workspaceId: string; conversationId: string; ctx: AppContext }): CustomToolHandler {
   return async (event, sessionId, emit) => {
     const input = (event.input ?? {}) as Input;
@@ -349,6 +403,12 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
   ): Promise<CustomToolOutcome> {
     const stepLabel = label(event.name, input);
     const stepId = `custom-${event.id}`;
+
+    if (event.name === "show_choices") {
+      await showChoices(event.id, sessionId, emit, input);
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
 
     if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);

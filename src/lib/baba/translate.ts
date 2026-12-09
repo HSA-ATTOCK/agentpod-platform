@@ -41,8 +41,8 @@ export function describeCommand(command: string): string {
   return rules.find(([pattern]) => pattern.test(c))?.[1] ?? "Running code";
 }
 
-/** Short label for the progress list. */
-function describeTool(name: string, input: ToolInput): string {
+/** Short label for the progress list (and the team board, for a specialist's own steps). */
+export function describeTool(name: string, input: ToolInput): string {
   switch (name) {
     case "web_search":
       return "Searching the web";

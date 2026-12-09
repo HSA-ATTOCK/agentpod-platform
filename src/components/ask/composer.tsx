@@ -34,6 +34,12 @@ type ComposerProps = {
   toolbar?: ReactNode;
   /** Opens talk mode (a spoken conversation). Without it there's no Talk button. */
   onTalk?: () => void;
+  /** A line under the box (the time and cost estimate). */
+  hint?: ReactNode;
+  /** Ask before sending (a big task): "About 25 minutes, about $6.50. Go?" Nothing is lost on "Not now". */
+  askFirst?: { question: string; detail: string } | null;
+  /** "Don't ask me again" was ticked. */
+  onNeverAsk?: () => void;
 };
 
 // Most files Baba can take in one message
@@ -55,6 +61,9 @@ export function Composer({
   addFilesRef,
   toolbar,
   onTalk,
+  hint,
+  askFirst,
+  onNeverAsk,
 }: ComposerProps) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   // Small pictures of attached images (kept here only: they never leave the browser)
@@ -62,6 +71,9 @@ export function Composer({
   const [dragging, setDragging] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // "Go?" before a big task, and whether "Don't ask me again" is ticked
+  const [confirming, setConfirming] = useState(false);
+  const [neverAsk, setNeverAsk] = useState(false);
   const fallbackRef = useRef<HTMLTextAreaElement | null>(null);
   const inputRef = textareaRef ?? fallbackRef;
 
@@ -79,6 +91,12 @@ export function Composer({
 
   function send() {
     if (!canSend || working) return;
+    if (askFirst && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    if (confirming && neverAsk) onNeverAsk?.();
+    setConfirming(false);
     onSend(value.trim(), ready);
     setAttachments([]);
     clearPreviews();
@@ -196,6 +214,24 @@ export function Composer({
 
   return (
     <div className="w-full">
+      {confirming && askFirst && (
+        <div role="group" aria-label="Check before starting" className="baba-fade mb-2 rounded-card border border-accent/40 bg-accent/10 p-3">
+          <p className="text-sm font-semibold text-foreground">{askFirst.question}</p>
+          <p className="mt-0.5 text-xs text-muted">{askFirst.detail}</p>
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            <button type="button" autoFocus onClick={send} className="h-9 rounded-full bg-accent px-4 text-sm font-semibold text-accent-foreground transition-colors hover:bg-accent-hover">
+              Go
+            </button>
+            <button type="button" onClick={() => setConfirming(false)} className="h-9 rounded-full px-3 text-sm font-medium text-muted transition-colors hover:bg-surface-hover hover:text-foreground">
+              Not now
+            </button>
+            <label className="ml-auto flex items-center gap-1.5 text-xs text-muted">
+              <input type="checkbox" checked={neverAsk} onChange={(e) => setNeverAsk(e.target.checked)} className="size-3.5 accent-[var(--accent)]" />
+              Don&apos;t ask me again
+            </label>
+          </div>
+        </div>
+      )}
       <div
         onDragOver={(e) => {
           if (!e.dataTransfer.types.includes("Files")) return;
@@ -281,7 +317,10 @@ export function Composer({
             ref={inputRef}
             rows={1}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              setConfirming(false);
+              onChange(e.target.value);
+            }}
             onKeyDown={handleKeyDown}
             onPaste={handlePaste}
             placeholder="Ask Baba to do anything…"
@@ -327,6 +366,7 @@ export function Composer({
           {note}
         </p>
       )}
+      {hint && !working && <div className="mt-2 flex justify-center">{hint}</div>}
       <p className="mt-2 text-center text-[11px] text-subtle">
         Baba can make mistakes. Sensitive actions always need your approval.
       </p>

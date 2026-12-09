@@ -332,6 +332,20 @@ Notes:
 - Talk mode uses the browser's Web Speech API (`src/components/ask/talk-mode.tsx`). No audio reaches the server. A message said in talk mode carries `voice: true`, and the chat route adds a note asking Baba for a short spoken answer.
 - Until the SQL is run, Teach Baba says which file to run. Likes, dislikes, the live preview and talk mode work without it.
 
+### C18. Versions to pick, estimates, notices, replay links, team view, look-alike pages (2026-12-29)
+
+1. Run `supabase/migrations/20261229090000_conversation_shares.sql` in the Supabase SQL editor. It adds the `conversation_shares` table (one row per replay link: a random 32-character token, the chat, who made it, when it was stopped, and a view count). RLS is on with no policies, and the browser roles have no access: only the server's secret key reads and writes it.
+2. Run `npm run baba:setup`. It adds the `show_choices` custom tool and its rules (`baba/choice-tools.mjs`) and the "look-alike pages" rule to the team.
+3. Deploy. No new settings: replay links and HeyReach notices use `SUPABASE_SECRET_KEY`, which is already set.
+
+Notes:
+- `show_choices`: Baba saves 2 to 4 versions in `/mnt/session/outputs` and calls the tool; the server checks the files exist (it retries for a few seconds) and sends a `choices` event. The browser shows images with `?inline=1`, and fetches SVG and HTML as plain text with `?text=1` (SVG/HTML only, up to 2 MB, served as `text/plain` with `nosniff` and `default-src 'none'`). SVGs are drawn as `<img>` (scripts never run) and HTML in a sandboxed frame with its own Content-Security-Policy.
+- Estimates: `GET /api/baba/estimate` uses the workspace's finished tasks from the last 180 days (`src/lib/estimate.ts`). No AI call.
+- Notices: `GET /api/baba/notices` (`src/lib/notices.ts`). Read-only; viewers get none.
+- Replay: `/api/baba/share` (GET, POST, DELETE) and the public page `/replay/[token]`. What's left out is decided in `src/lib/replay.ts` (unit-tested). The page is `noindex` and sends no referrer. An unknown or stopped link shows the not-found page, but with HTTP status 200, because the page streams.
+- Team view: the server sends `team_activity` events while specialists work (from the same thread streams the live preview follows).
+- Until the SQL is run, **Share replay link** names the file to run. Everything else works without it.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

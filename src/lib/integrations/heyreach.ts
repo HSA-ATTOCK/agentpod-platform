@@ -1784,3 +1784,37 @@ async function orgManage(api: HeyReachOrgApi, input: Input): Promise<Result> {
       return fail(`action must be one of: ${ORG_ACTIONS.join(", ")}.`);
   }
 }
+
+// ---- "Baba noticed": unread replies ----
+
+const unreadCache = new Map<string, { checkedAt: number; value: { keys: string[]; at: string } | null }>();
+
+/**
+ * Unread HeyReach conversations, for the "Baba noticed" cards: one key per conversation and its
+ * latest message, so a new message in the same conversation counts again. Null when HeyReach isn't
+ * connected or didn't answer in time. Kept for 5 minutes so opening Ask Baba doesn't call HeyReach
+ * every time.
+ */
+export async function heyreachUnreadReplies(workspaceId: string): Promise<{ keys: string[]; at: string } | null> {
+  const cached = unreadCache.get(workspaceId);
+  if (cached && Date.now() - cached.checkedAt < 5 * 60_000) return cached.value;
+  let value: { keys: string[]; at: string } | null = null;
+  try {
+    const conn = await heyreachConnection(workspaceId);
+    if (conn) {
+      const page = await Promise.race([
+        apiFor(conn.key).conversations({ offset: 0, limit: 50, filters: { seen: false } }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error("timeout")), 5000)),
+      ]);
+      const items = (Array.isArray(page.items) ? page.items : []) as Record<string, unknown>[];
+      const when = (i: Record<string, unknown>) => String(i.lastMessageAt ?? i.lastMessageDate ?? i.updatedAt ?? "");
+      const keys = items.map((i) => `${String(i.id ?? i.conversationId ?? "")}@${when(i)}`).filter((k) => !k.startsWith("@"));
+      const newest = items.map(when).filter((t) => !Number.isNaN(Date.parse(t))).sort().pop();
+      value = keys.length ? { keys, at: newest ?? new Date().toISOString() } : null;
+    }
+  } catch {
+    value = null;
+  }
+  unreadCache.set(workspaceId, { checkedAt: Date.now(), value });
+  return value;
+}

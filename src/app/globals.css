@@ -188,6 +188,41 @@ body {
   }
 }
 
+/* Team board (src/components/ask/team-board.tsx): a working specialist's avatar glows and pulses */
+.team-avatar-working {
+  animation: team-pulse 1.8s ease-in-out infinite;
+}
+
+@keyframes team-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, currentColor 35%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in oklab, currentColor 0%, transparent);
+  }
+}
+
+/* Replay links (src/components/replay/replay-player.tsx): each message slides in as it appears */
+@keyframes replay-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.replay-in {
+  animation: replay-in 0.35s ease-out both;
+}
+@media (prefers-reduced-motion: reduce) {
+  .replay-in {
+    animation: none;
+  }
+}
+
 /* Talk mode (src/components/ask/talk-mode.tsx): a glowing orb that breathes while listening,
    swirls while Baba works and pulses with each word Baba says */
 .talk-backdrop {

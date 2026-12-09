@@ -1,4 +1,5 @@
 import type { ApprovalTrust, DeployProgress, HeyReachLinkedIn } from "@/types/chat";
+import type { ChoiceOption } from "@/lib/chat/choices";
 import type { ChatModelChoice } from "./chat-models";
 
 /**
@@ -27,6 +28,8 @@ export type BabaStreamEvent =
    * preview beside the chat. Only web files (html, css, js, svg); never saved anywhere.
    */
   | { type: "site_file"; path: string; content?: string; edit?: { old: string; new: string; all: boolean }; agent?: string }
+  /** What a specialist (a thread: `thread`) is doing right now, for the team board, e.g. "Writing index.html". */
+  | { type: "team_activity"; thread: string; agent: string; label: string }
   | { type: "files"; files: { id: string; name: string; sizeBytes: number }[] }
   | { type: "usage"; costCents: number; capCents: number | null }
   /** Baba asks the user to connect a service: show a Connect button in the chat. */
@@ -72,6 +75,8 @@ export type BabaStreamEvent =
       project?: string;
       variables?: { key: string; description: string; secret: boolean; value?: string }[];
     }
+  /** Baba shows 2–4 versions side by side for the user to pick one (show_choices). */
+  | { type: "choices"; id: string; question: string; options: ChoiceOption[] }
   | { type: "error"; message: string }
   /** Keep-alive sent every few seconds; the UI ignores it. */
   | { type: "ping" }

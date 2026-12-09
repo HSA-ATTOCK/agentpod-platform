@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Loader2, MessageSquarePlus, MessagesSquare, PanelRight, Pencil, Trash2 } from "lucide-react";
+import { Ellipsis, Loader2, MessageSquarePlus, MessagesSquare, PanelRight, Pencil, Share2, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Badge } from "@/components/ui/badge";
 
@@ -20,6 +20,8 @@ type ChatHeaderProps = {
   onContinueFresh?: () => void;
   /** The fresh chat is being prepared. */
   continuingFresh?: boolean;
+  /** "Share replay link" (set for the chat's starter, owners and admins). */
+  onShare?: () => void;
 };
 
 const iconButton =
@@ -38,6 +40,7 @@ export function ChatHeader({
   onDelete,
   onContinueFresh,
   continuingFresh,
+  onShare,
 }: ChatHeaderProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -106,7 +109,7 @@ export function ChatHeader({
 
         {isSample && <Badge tone="info" className="hidden text-[11px] sm:inline-flex">Sample</Badge>}
 
-        {hasConversation && (canEdit || onContinueFresh || continuingFresh) && !renaming && (
+        {hasConversation && (canEdit || onContinueFresh || continuingFresh || onShare) && !renaming && (
           <div ref={menuRef} className="relative">
             <button
               ref={menuButtonRef}
@@ -140,6 +143,23 @@ export function ChatHeader({
                     <span>
                       {continuingFresh ? "Summarising…" : "Continue in a fresh chat"}
                       <span className="block text-[11px] text-subtle">Carries on from a summary: cheaper per message</span>
+                    </span>
+                  </button>
+                )}
+                {onShare && (
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onShare();
+                    }}
+                    className="flex w-full items-start gap-2 rounded-lg px-3 py-2 text-left text-sm text-foreground hover:bg-surface-hover"
+                  >
+                    <Share2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+                    <span>
+                      Share replay link
+                      <span className="block text-[11px] text-subtle">A read-only page that replays this chat</span>
                     </span>
                   </button>
                 )}

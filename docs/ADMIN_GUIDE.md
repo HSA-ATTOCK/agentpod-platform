@@ -46,6 +46,11 @@ Put each plan's Stripe Price ID in Plans. Customers pick a plan on **Usage & bil
 
 Automatic once the AWS setup is in place (Terraform passes `SITES_OAC_ID` and the permissions): the customer adds a domain, Baba requests the certificate and shows the DNS record; when the certificate is issued, **Check domain** creates a CloudFront distribution for that domain and shows the final CNAME. Each step is in the audit log (`site.custom_domain_*`). Each domain is a separate CloudFront distribution (AWS's default limit is 200 per account; ask AWS to raise it if needed).
 
+## Replay links and "Baba noticed"
+
+- **Replay links** (chat menu → **Share replay link**) let anyone with the link watch a chat played back, without signing in. Members can share only chats they started; owners and admins can share any chat in their workspace; viewers can't share. Each chat has at most one working link. **New link** stops the old one; **Stop sharing** turns it off. The replay leaves out file and download links, file paths, secure forms, approval details and errors, but **does show the words of the messages**, so don't share a chat with private details in it. Audit log actions: `conversation.shared`, `conversation.share_stopped`. Links are stored in `conversation_shares` (needs `20261229090000_conversation_shares.sql` and `SUPABASE_SECRET_KEY`); the page counts views.
+- **Baba noticed** on the new chat screen is worked out from what's already saved: failed Vercel deploys (last 3 days, only while the newest deploy of that site failed), form messages not yet marked done (last 14 days), steps waiting for approval, the person's own failed tasks (last 2 days), and unread HeyReach replies (when HeyReach is connected; checked at most every 5 minutes). Nothing new is stored on the server; hidden items are remembered in that browser.
+
 ## Agent changes
 
 Instructions, tools and default models are in `baba/team.mjs` (versioned in git). After changing it run `npm run baba:setup`: it publishes new versions, keeps your on/off and model choices, and registers the agents here.

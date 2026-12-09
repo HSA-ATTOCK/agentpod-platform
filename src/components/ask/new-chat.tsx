@@ -6,7 +6,9 @@ import { routes } from "@/config/routes";
 import { EXAMPLES } from "@/lib/examples/examples";
 import type { StartState } from "@/lib/data/getting-started";
 import { BabaAvatar } from "./baba-avatar";
+import { BabaNotices } from "./baba-notices";
 import { GettingStarted } from "./getting-started";
+import { LookLikeThis } from "./look-like-this";
 import { startersFor, type StarterIcon } from "./starters";
 
 const ICONS: Record<StarterIcon, typeof Inbox> = {
@@ -32,10 +34,12 @@ type NewChatProps = {
   /** Connected tools and finished first steps; missing for people who can't give tasks. */
   startState?: StartState;
   workspaceId: string;
+  /** "Make it look like this": attach the pictures and fill in the request (people who can give tasks). */
+  onLookLikeThis?: (files: File[]) => void;
 };
 
 /** Empty state for a new conversation: greeting, big message box, suggestions. */
-export function NewChat({ composer, onSend, startState, workspaceId }: NewChatProps) {
+export function NewChat({ composer, onSend, startState, workspaceId, onLookLikeThis }: NewChatProps) {
   const ideas = startState ? startersFor(startState.connected, startState.hasDocuments) : [];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-8 lg:px-8">
@@ -48,9 +52,12 @@ export function NewChat({ composer, onSend, startState, workspaceId }: NewChatPr
           Describe a task in plain language. Baba will plan it, do the work and ask before anything sensitive.
         </p>
 
+        {startState && <BabaNotices onSend={onSend} />}
+
         {startState && <GettingStarted state={startState} workspaceId={workspaceId} onSend={onSend} />}
 
         <div className="w-full max-w-2xl">{composer}</div>
+        {onLookLikeThis && <LookLikeThis onPictures={onLookLikeThis} />}
 
         {ideas.length > 0 && (
         <section aria-labelledby="suggestions-title" className="mt-10 w-full">

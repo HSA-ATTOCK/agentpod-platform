@@ -2,7 +2,7 @@
 
 import { Radio, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
@@ -38,10 +38,13 @@ import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
 import { readShare } from "@/lib/chat/shared-into-baba";
 import { openPausedCard } from "@/lib/chat/paused";
 import { titleFrom } from "@/lib/chat/title";
+import { lookLikeThisPrompt } from "@/lib/chat/look-like-this";
+import type { TeamLive } from "@/lib/chat/team";
 import { useToast } from "@/components/ui/toast";
 import { taskTimes } from "@/lib/task-time";
 import type { ChatAttachment, ChatItem, Conversation, TaskOutcome } from "@/types/chat";
 import { ChatHeader } from "./chat-header";
+import { ShareReplayDialog } from "./share-replay";
 import { Composer } from "./composer";
 import { ConversationList } from "./conversation-list";
 import { ModelPicker } from "./model-picker";
@@ -50,6 +53,8 @@ import { NewChat } from "./new-chat";
 import type { StartState } from "@/lib/data/getting-started";
 import { LivePreview } from "./live-preview";
 import { TalkMode } from "./talk-mode";
+import { EstimateHint } from "./estimate-hint";
+import { estimateBasis, estimateSentence, estimateTask, type PastTask } from "@/lib/estimate";
 import { TaskDetails } from "./task-details";
 
 /** Waits until this page is on screen and online (a locked phone or a backgrounded app can't reconnect). */
@@ -75,6 +80,8 @@ const SAVE_DELAY_MS = 800;
 
 // The Task details panel sits beside the chat from this width; below it, it opens as a sheet.
 const WIDE_SCREEN_QUERY = "(min-width: 1280px)";
+/** localStorage: "Don't ask me again" before big tasks. */
+const NEVER_ASK_KEY = "baba.estimate.never-ask";
 const LARGE_SCREEN_QUERY = "(min-width: 1024px)";
 /** Whether the screen is large enough for the live preview beside the chat (so phones don't run a hidden copy). */
 function subscribeLargeScreen(onChange: () => void) {
@@ -310,6 +317,18 @@ export function AskBaba({
   const [liveSites, setLiveSites] = useState<ReadonlyMap<string, LiveSite>>(new Map());
   const [livePanelOpen, setLivePanelOpen] = useState(true); // large screens
   const [liveSheetOpen, setLiveSheetOpen] = useState(false); // small screens
+  /** The workspace's recent finished tasks, for guessing a new task's time and cost. */
+  const [pastTasks, setPastTasks] = useState<PastTask[]>([]);
+  /** "Don't ask me again" before big tasks (this device). */
+  const [neverAskBig, setNeverAskBig] = useState(() => {
+    try {
+      return typeof window !== "undefined" && window.localStorage.getItem(NEVER_ASK_KEY) === "1";
+    } catch {
+      return false;
+    }
+  });
+  /** What each specialist is doing now, per chat (this visit only), for the team board. */
+  const [teamLive, setTeamLive] = useState<ReadonlyMap<string, TeamLive>>(new Map());
   /** Talk mode: a hands-free spoken conversation with Baba. */
   const [talkOpen, setTalkOpen] = useState(false);
 
@@ -328,6 +347,22 @@ export function AskBaba({
   const largeScreen = useSyncExternalStore(subscribeLargeScreen, () => window.matchMedia(LARGE_SCREEN_QUERY).matches, () => false);
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
+
+  // Past tasks for the estimate: on opening, and again whenever every task has finished
+  const allIdle = runningIds.size === 0;
+  useEffect(() => {
+    if (!canWrite || !allIdle) return;
+    let gone = false;
+    fetch("/api/baba/estimate", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : { tasks: [] }))
+      .then((data: { tasks?: PastTask[] }) => !gone && setPastTasks(Array.isArray(data.tasks) ? data.tasks : []))
+      .catch(() => {});
+    return () => {
+      gone = true;
+    };
+  }, [canWrite, allIdle, workspaceId]);
+  const typed = useDeferredValue(draft);
+  const estimate = useMemo(() => (canWrite && !working ? estimateTask(typed, pastTasks) : null), [canWrite, working, typed, pastTasks]);
   // A chat that has started (or is starting) runs on the model of its last message that set one
   // (null: Baba's usual setting). A model picked for it here is used from its next message.
   const chatModel = active
@@ -707,6 +742,13 @@ export function AskBaba({
             );
           }
           break;
+        case "team_activity":
+          setTeamLive((prev) => {
+            const now = prev.get(conversationId) ?? {};
+            if (now[event.thread]?.label === event.label) return prev;
+            return new Map(prev).set(conversationId, { ...now, [event.thread]: { agent: event.agent, label: event.label } });
+          });
+          break;
         case "site_file":
           setLiveSites((prev) => {
             const site = prev.get(conversationId) ?? EMPTY_SITE;
@@ -724,6 +766,12 @@ export function AskBaba({
             if (existing.type === "deploy_progress" && existing.progress.updatedAt > event.progress.updatedAt) return c;
             return { ...c, items: c.items.map((i) => (i.id === itemId ? card : i)) };
           });
+          break;
+        }
+        case "choices": {
+          const itemId = `choices-${event.id}`;
+          const card: ChatItem = { id: itemId, type: "choices", question: event.question, options: event.options };
+          updateConversation(conversationId, (c) => (c.items.some((i) => i.id === itemId) ? c : { ...c, items: [...c.items, card] }));
           break;
         }
         case "connect_request":
@@ -1277,6 +1325,8 @@ export function AskBaba({
 
   // "Continue in a fresh chat" in progress (summarising), by chat
   const [freshFor, setFreshFor] = useState<string | null>(null);
+  // "Share replay link" dialog open for the chat on screen
+  const [sharing, setSharing] = useState(false);
   /** The chat on screen can carry on in a fresh chat (it has started, isn't busy, and you can write). */
   const canContinueFresh = Boolean(active?.sessionId && active.loaded && !active.isSample && canWrite && !working && !active.paused);
 
@@ -1369,6 +1419,20 @@ export function AskBaba({
           textareaRef={textareaRef}
           addFilesRef={addFilesRef}
           onTalk={() => setTalkOpen(true)}
+          hint={estimate ? <EstimateHint estimate={estimate} /> : undefined}
+          askFirst={
+            estimate?.big && !neverAskBig
+              ? { question: `${estimateSentence(estimate)}. Go?`, detail: `This looks like a bigger task (${estimateBasis(estimate)}). It pauses at your spending cap and asks before going over.` }
+              : null
+          }
+          onNeverAsk={() => {
+            setNeverAskBig(true);
+            try {
+              window.localStorage.setItem(NEVER_ASK_KEY, "1");
+            } catch {
+              // private mode: just for this visit
+            }
+          }}
           toolbar={
             <ModelPicker
               choice={modelChoice}
@@ -1427,7 +1491,9 @@ export function AskBaba({
           onDelete={deleteActive}
           onContinueFresh={canContinueFresh ? () => void continueInFreshChat() : undefined}
           continuingFresh={Boolean(active && freshFor === active.id)}
+          onShare={active && !active.isSample && canWrite && (canManage || active.createdBy === userId) && active.items.some((i) => i.type === "user") ? () => setSharing(true) : undefined}
         />
+        {active && !active.isSample && <ShareReplayDialog key={active.id} conversationId={active.id} open={sharing} onClose={() => setSharing(false)} />}
 
         {active ? (
           <>
@@ -1449,6 +1515,7 @@ export function AskBaba({
               onSend={(text) => void send(text, [])}
               onEdit={(text) => setDraft(text)}
               canWrite={canWrite && !preview}
+              teamLive={teamLive.get(active.id)}
             />
             <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8 lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
               {hasLive && (
@@ -1475,6 +1542,20 @@ export function AskBaba({
             onSend={(prompt) => void send(prompt, [])}
             startState={canWrite ? startState : undefined}
             workspaceId={workspaceId}
+            onLookLikeThis={
+              canWrite
+                ? (files) => {
+                    addFilesRef.current?.(files);
+                    setDraft((current) => (current.trim() ? current : lookLikeThisPrompt(files.length)));
+                    requestAnimationFrame(() => {
+                      const box = textareaRef.current;
+                      if (!box) return;
+                      box.focus();
+                      box.setSelectionRange(box.value.length, box.value.length);
+                    });
+                  }
+                : undefined
+            }
           />
         )}
       </section>
