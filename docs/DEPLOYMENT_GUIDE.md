@@ -307,6 +307,16 @@ What Baba can then do (code: `src/lib/integrations/heyreach.ts` and `heyreach-ap
 What HeyReach's public API still can't do (so Baba can't either): edit a lead's name or company, remove a workspace's seat limit, delete a campaign or a list (pausing stops a campaign), start a conversation with someone new outside a campaign, billing. Baba says where to do these in HeyReach. Baba does not copy HeyReach's private dashboard calls: HeyReach's terms forbid it.
 - Troubleshooting: "didn't accept the API key" = deleted or mistyped (Baba asks to reconnect); "LinkedIn login needs fixing" in `heyreach_status` = reconnect it (`heyreach_senders reconnect`) or log it in again with the secure form; the login form saying HeyReach refused = check the plan has the Account Login API feature; "This account is not waiting for a PIN" = LinkedIn didn't ask for a code (check the status instead); "can't be changed while it's active" = pause the campaign first.
 
+### C16. Likes, dislikes and Admin → Feedback (2026-12-27)
+
+1. Run `supabase/migrations/20261226090000_message_feedback.sql` in the Supabase SQL editor. It adds the `message_feedback` table: one row per person per rated message, with the rating, their note, the question and Baba's message (copied from the saved chat by the server), and the admin's status and note.
+2. Deploy. No `baba:setup` and no new settings.
+
+Notes:
+- People can read only their own rows. Nobody can write from the browser. Writes go through `POST /api/feedback` (limited to 60 a minute per person) and `POST /api/admin/feedback` (platform admins only), using the server's secret key.
+- Code: `src/lib/feedback/` (`context.ts` works out the question and message, and `feedback.ts` saves, lists and resolves), `src/components/ask/message-actions.tsx` (the buttons and note box), and `src/app/admin/feedback/page.tsx`.
+- Until the SQL is run, the thumbs say feedback can't be saved yet and Admin → Feedback names the file to run. Nothing else is affected.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

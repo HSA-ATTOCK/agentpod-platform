@@ -1608,6 +1608,63 @@ export type Database = {
         }
         Relationships: []
       }
+      message_feedback: {
+        Row: {
+          admin_note: string
+          conversation_id: string
+          created_at: string
+          id: string
+          item_id: string
+          message: string
+          note: string
+          notified_at: string | null
+          rating: "up" | "down"
+          request: string
+          resolved_at: string | null
+          resolved_by: string | null
+          status: "open" | "resolved"
+          updated_at: string
+          user_id: string
+          workspace_id: string
+        }
+        Insert: {
+          admin_note?: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          item_id: string
+          message?: string
+          note?: string
+          notified_at?: string | null
+          rating: "up" | "down"
+          request?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: "open" | "resolved"
+          updated_at?: string
+          user_id: string
+          workspace_id: string
+        }
+        Update: {
+          admin_note?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          item_id?: string
+          message?: string
+          note?: string
+          notified_at?: string | null
+          rating?: "up" | "down"
+          request?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          status?: "open" | "resolved"
+          updated_at?: string
+          user_id?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       [_ in never]: never

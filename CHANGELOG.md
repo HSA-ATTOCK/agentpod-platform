@@ -1,5 +1,19 @@
 # Changelog
 
+## 2026-12-27
+- **Fixed: the 👍 / 👎 buttons under Baba's messages.** Before, a rating was only kept in the open page: it was never saved, it was gone after a reload, and a pressed thumb looked the same as an unpressed one (grey). Now:
+  - A tap saves the rating straight away, and it is still there after a reload or on another device.
+  - The pressed thumb is filled and coloured: green for 👍, red for 👎.
+  - Tap the same thumb again to take the rating away. Tapping the other thumb swaps it.
+- **New: a note box.** After a tap, a small box asks "What didn't you like?" (👎) or "What did you like?" (👍). Writing something is optional. **Send** (or Ctrl/Cmd + Enter) sends it, **Not now** (or Escape) closes it, and **Add a note** / **Edit note** next to the thumb opens it again later.
+- **New: Admin → Feedback.** Every like and dislike, with the person's note, who they are, the workspace and the chat. **What they asked and what Baba replied** opens the question and Baba's message (for a "Done" block, the reply under it too). Tabs: **Dislikes to look at**, **New likes**, **Fixed / seen** and **All**. The menu shows a red count of open dislikes.
+  - **Mark fixed** (dislikes) or **Mark seen** (likes): write what you changed and, if you like, tick **Tell … it's fixed**. They get a notification in the bell menu (and on their phone, if they turned that on) that opens the message they rated.
+  - **Reopen** puts it back in the list, and **Delete** removes it.
+  - If the person changes their rating or note later, it comes back as open.
+- Baba's server reads the question and the message from the saved chat itself, so what admins see can't be changed from the browser. People can only read their own ratings. Only Baba's server writes them.
+- **Run once:** `supabase/migrations/20261226090000_message_feedback.sql` in the Supabase SQL editor. Until it's run, the thumbs say feedback can't be saved yet, and Admin → Feedback says which file to run.
+- 6 new unit tests (337 in all). No `baba:setup` needed.
+
 ## 2026-12-26
 - **New "working" line in Ask Baba.** While Baba works, the bottom of the chat now shows one line, for example "✻ Writing menu.html 1m 21s". It has three parts.
   - **A moving symbol that changes with the kind of work**, each in its own colour, so the line keeps changing as Baba moves from step to step:

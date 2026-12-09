@@ -27,7 +27,7 @@ import { HeyReachRequestCard } from "./heyreach-card";
 import { HostingerRequestCard } from "./hostinger-card";
 import { VercelRequestCard } from "./vercel-card";
 import { MarkdownReply } from "./markdown-reply";
-import { MessageActions } from "./message-actions";
+import { MessageActions, type FeedbackValue } from "./message-actions";
 import { TaskTime } from "./task-time";
 import { ToolApprovalCard } from "./tool-approval-card";
 import { WorkingStatus } from "./working-status";
@@ -73,6 +73,15 @@ type Handlers = Pick<
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
 // Item types that ask the person to act (approve, connect, continue...): shown read-only to viewers
 const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "vercel_request", "hostinger_request", "cloudflare_request", "heyreach_request", "oauth_app_request"]);
+/** What the person had asked before the message at `index` (their last message before it). */
+function askedBefore(items: ChatItem[], index: number) {
+  for (let i = index - 1; i >= 0; i--) {
+    const item = items[i];
+    if (item.type === "user") return item.text;
+  }
+  return "";
+}
+
 // Item types that sit under the previous Baba message without their own avatar
 const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
@@ -176,6 +185,29 @@ export function MessageList({
       turnHasReply = true;
     }
   }
+  // This person's likes and dislikes in the chat, so the thumbs show after a reload
+  const [feedback, setFeedback] = useState<{ conversationId: string; byItem: Record<string, FeedbackValue> }>({ conversationId, byItem: {} });
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/feedback?conversationId=${encodeURIComponent(conversationId)}`)
+      .then((r) => (r.ok ? r.json() : { feedback: {} }))
+      .then((data: { feedback?: Record<string, FeedbackValue> }) => {
+        if (!cancelled) setFeedback({ conversationId, byItem: data.feedback ?? {} });
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [conversationId]);
+  const ratings = feedback.conversationId === conversationId ? feedback.byItem : {};
+  const onFeedbackSaved = (itemId: string, value: FeedbackValue | null) =>
+    setFeedback((prev) => {
+      const byItem = { ...(prev.conversationId === conversationId ? prev.byItem : {}) };
+      if (value) byItem[itemId] = value;
+      else delete byItem[itemId];
+      return { conversationId, byItem };
+    });
+
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
@@ -281,7 +313,18 @@ export function MessageList({
                   })
                 )}
                 {WITH_ACTIONS.has(item.type) && (
-                  <MessageActions copyText={itemToPlainText(item)} onRetry={canWrite ? onRetry : undefined} />
+                  <MessageActions
+                    copyText={itemToPlainText(item)}
+                    onRetry={canWrite ? onRetry : undefined}
+                    feedback={{
+                      conversationId,
+                      itemId: item.id,
+                      value: ratings[item.id],
+                      onSaved: onFeedbackSaved,
+                      message: itemToPlainText(item),
+                      request: askedBefore(items, index),
+                    }}
+                  />
                 )}
               </BabaRow>
             );

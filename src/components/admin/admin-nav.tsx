@@ -11,6 +11,7 @@ import {
   HeartPulse,
   LayoutDashboard,
   ScrollText,
+  ThumbsDown,
   Settings,
   UserCheck,
   Users,
@@ -30,13 +31,14 @@ const ITEMS = [
   { label: "Usage & costs", href: `${routes.admin}/usage`, icon: Gauge },
   { label: "Insights", href: `${routes.admin}/insights`, icon: ChartColumn },
   { label: "Errors", href: `${routes.admin}/errors`, icon: Bug },
+  { label: "Feedback", href: `${routes.admin}/feedback`, icon: ThumbsDown },
   { label: "Audit log", href: `${routes.admin}/audit`, icon: ScrollText },
   { label: "System health", href: `${routes.admin}/health`, icon: HeartPulse },
   { label: "Settings", href: `${routes.admin}/settings`, icon: Settings },
 ];
 
 /** The platform-admin navigation (separate from the workspace app). */
-export function AdminNav({ pendingCount }: { pendingCount: number }) {
+export function AdminNav({ pendingCount, dislikeCount = 0 }: { pendingCount: number; dislikeCount?: number }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Administration" className="flex gap-1 overflow-x-auto lg:flex-col">
@@ -56,6 +58,11 @@ export function AdminNav({ pendingCount }: { pendingCount: number }) {
             {item.label}
             {item.label === "Registrations" && pendingCount > 0 && (
               <span className="ml-auto rounded-full bg-accent px-1.5 text-[11px] font-semibold text-background">{pendingCount}</span>
+            )}
+            {item.label === "Feedback" && dislikeCount > 0 && (
+              <span title={`${dislikeCount} dislike${dislikeCount === 1 ? "" : "s"} to look at`} className="ml-auto rounded-full bg-danger px-1.5 text-[11px] font-semibold text-background">
+                {dislikeCount}
+              </span>
             )}
           </Link>
         );

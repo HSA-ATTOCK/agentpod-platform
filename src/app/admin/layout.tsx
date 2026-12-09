@@ -5,6 +5,7 @@ import { ButtonLink } from "@/components/ui/button";
 import { Logo } from "@/components/ui/logo";
 import { Spinner } from "@/components/ui/spinner";
 import { routes } from "@/config/routes";
+import { feedbackCounts } from "@/lib/feedback/feedback";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
 
 export const metadata: Metadata = { title: { default: "Admin", template: "%s · Baba admin" }, robots: { index: false } };
@@ -12,10 +13,12 @@ export const metadata: Metadata = { title: { default: "Admin", template: "%s · 
 /** Platform administration: a separate, protected area (404 for everyone who isn't a platform admin). */
 async function AdminFrame({ children }: { children: ReactNode }) {
   const ctx = await requirePlatformAdmin();
-  const [{ count: accounts }, { count: workspaces }] = await Promise.all([
+  const [{ count: accounts }, { count: workspaces }, feedback] = await Promise.all([
     ctx.db.from("platform_accounts").select("user_id", { count: "exact", head: true }).eq("status", "pending_approval"),
     // Before the workspace requests SQL file is run this just counts nothing
     ctx.db.from("workspace_requests").select("id", { count: "exact", head: true }).eq("status", "pending"),
+    // Before the feedback SQL file is run this is 0 (a missing table gives no count)
+    feedbackCounts(ctx).catch(() => ({ dislikes: 0, likes: 0 })),
   ]);
   const count = (accounts ?? 0) + (workspaces ?? 0);
   return (
@@ -34,7 +37,7 @@ async function AdminFrame({ children }: { children: ReactNode }) {
       </header>
       <div className="mx-auto flex max-w-7xl flex-col gap-6 p-4 sm:p-6 lg:flex-row lg:p-8">
         <aside className="lg:w-56 lg:shrink-0">
-          <AdminNav pendingCount={count ?? 0} />
+          <AdminNav pendingCount={count ?? 0} dislikeCount={feedback.dislikes} />
         </aside>
         <main className="min-w-0 flex-1 space-y-6">{children}</main>
       </div>

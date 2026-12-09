@@ -36,7 +36,7 @@ You can switch chats or pages while Baba works; tasks keep running. While Baba w
 
 | Page | For |
 |---|---|
-| Ask Baba | Chats. Use the search bar at the top to find any chat, message, task, file or workflow. Edit your last message with the pencil. A spinner next to a chat means Baba is working on it; a hand means it needs your OK. Tasks keep running, and alerts keep coming, after you close the app. |
+| Ask Baba | Chats. Use the search bar at the top to find any chat, message, task, file or workflow. Edit your last message with the pencil. Under each of Baba's messages, 👍 or 👎 tells the Baba team what worked (tap the same one again to take it back). A box then asks what you liked or didn't. The note is optional and only the Baba team sees it. If they fix something you disliked, you may get a notification that opens the message. A spinner next to a chat means Baba is working on it; a hand means it needs your OK. Tasks keep running, and alerts keep coming, after you close the app. |
 | Dashboard / Activity | What Baba did, cost and results. |
 | AI Agents | Baba's specialists, and **your own agents**: create a specialist (or start from a template) with your instructions, model (Claude, or OpenAI/Gemini if your platform allows them), web access (web search, and reading pages through Baba's server), connected tools (read-only) and cost limit. |
 | Workflows | Saved tasks: run on demand, on a schedule (your workspace's time zone) or from a webhook link. Add steps: *Do*, *Only continue if*, *Ask me first*, *Notify me*; drag them into order and see the flow diagram. Every change is kept as a version. |
