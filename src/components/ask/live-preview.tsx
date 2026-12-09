@@ -12,7 +12,20 @@ const baseName = (path: string) => path.split("/").filter(Boolean).pop() ?? path
  * locked-down frame (its own scripts run, but it can't reach Baba, your account or the internet's
  * APIs). It follows the page Baba is working on, sweeps on each update and lights up what changed.
  */
-export function LivePreview({ site, working, onClose, className }: { site: LiveSite; working: boolean; onClose?: () => void; className?: string }) {
+export function LivePreview({
+  site,
+  working,
+  onClose,
+  className,
+  titled = true,
+}: {
+  site: LiveSite;
+  working: boolean;
+  onClose?: () => void;
+  className?: string;
+  /** Show "Live preview" (off where the sheet around it already says so). */
+  titled?: boolean;
+}) {
   const pages = pagesOf(site.files);
   const [picked, setPicked] = useState<string | null>(null);
   const [device, setDevice] = useState<"desktop" | "phone">("desktop");
@@ -68,7 +81,7 @@ export function LivePreview({ site, working, onClose, className }: { site: LiveS
     <div className={cn("flex min-h-0 flex-col bg-surface", className)} data-live-preview>
       <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border px-3">
         <h2 className="flex items-center gap-2 text-sm font-semibold text-foreground">
-          Live preview
+          <span className={titled ? undefined : "sr-only"}>Live preview</span>
           {working ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-danger/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-danger">
               <span aria-hidden="true" className="size-1.5 animate-pulse rounded-full bg-danger" />

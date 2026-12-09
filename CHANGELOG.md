@@ -1,5 +1,32 @@
 # Changelog
 
+## 2026-12-28
+Three new features.
+
+- **New: Baba learns from likes and dislikes.** In Admin → Feedback, each like or dislike now has a **Teach Baba** button.
+  - Baba reads the person's note, what they asked and its own reply, and suggests one short lesson (for example "Always include the order number from the supplier's email when replying to suppliers"). Change the words if you like, or press **Suggest again**.
+  - Choose who it's for. **Only {their workspace}** saves it in that workspace's Memory, marked "✨ Learned from feedback", where they can see, change or remove it. **Every workspace** changes how Baba behaves for everyone.
+  - Tick **Tell … that Baba learned from it** to send them a notification. Under the message they rated, they also see "Baba learned from your feedback: …".
+  - Baba follows the lesson from the next new chat. The lesson is added to the start of each new chat, the same way Memory is.
+  - The new **Lessons** tab lists every lesson. A Baba-wide lesson can be turned off and on, and any lesson can be deleted. **Undo lesson** on the feedback takes it back.
+  - Suggestions use Claude's smallest, cheapest model (Haiku), about a tenth of a cent each. The feedback is treated as data to learn from, never as instructions, and secrets are never copied into a lesson.
+- **New: watch the website being built.** When Baba (or its Website Builder specialist) writes a website, a **Live preview** opens beside the chat and fills in as each file is written:
+  - It shows a red **LIVE** badge and "Updating index.html", with a band of light sweeping down the page on each change.
+  - The part that just changed glows for a moment, and the preview scrolls to it.
+  - It has a tab for each page and a computer/phone size switch. **Follow Baba** goes back to the page Baba is working on.
+  - On phones and small screens, tap **Watch the website being built** above the message box.
+  - Photos show as "Image coming soon" until the real preview link is ready, because the photos aren't sent with the files.
+  - The preview runs in a locked box: the website's own code can't reach Baba, your account, or the internet (it can only load fonts and libraries).
+  - It lasts while the page is open. The preview link in the chat is still the finished website.
+- **New: talk to Baba out loud.** The **Talk** button under the message box opens a hands-free conversation.
+  - Say what you need and pause: it's sent. Baba answers in two or three short spoken sentences, without reading out links, code or tables (those stay in the chat), and the words light up as it says them.
+  - Talk while Baba is speaking to interrupt it. Say "stop" to quiet it, "cancel this task" to stop the task, or "goodbye" (or press **End**) to finish.
+  - During long tasks it says what it's doing now and then. If a step needs your OK, it says so, and you approve it on screen (never by voice).
+  - Your voice is turned into text by your browser; Baba only gets the text. It works in Chrome, Edge and Safari, and the button is hidden where the browser can't listen.
+- **Fixed:** the message box hint ("Ask Baba to do anything…") no longer wraps onto a cut-off second line in a narrow chat column.
+- **Run once:** `supabase/migrations/20261227090000_feedback_lessons.sql` in the Supabase SQL editor (needed for Teach Baba only). Until it's run, Teach Baba says which file to run, and everything else works.
+- 20 new unit tests (357 in all). No `baba:setup` needed.
+
 ## 2026-12-27
 - **Fixed: the 👍 / 👎 buttons under Baba's messages.** Before, a rating was only kept in the open page: it was never saved, it was gone after a reload, and a pressed thumb looked the same as an unpressed one (grey). Now:
   - A tap saves the rating straight away, and it is still there after a reload or on another device.

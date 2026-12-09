@@ -317,6 +317,21 @@ Notes:
 - Code: `src/lib/feedback/` (`context.ts` works out the question and message, and `feedback.ts` saves, lists and resolves), `src/components/ask/message-actions.tsx` (the buttons and note box), and `src/app/admin/feedback/page.tsx`.
 - Until the SQL is run, the thumbs say feedback can't be saved yet and Admin → Feedback names the file to run. Nothing else is affected.
 
+### C17. Teach Baba, live preview and talk mode (2026-12-28)
+
+1. Run `supabase/migrations/20261227090000_feedback_lessons.sql` in the Supabase SQL editor. It:
+   - allows Memory entries with source `feedback`;
+   - adds the `baba_lessons` table (Baba-wide lessons; RLS on, and no access from the browser: only the server's secret key reads and writes it);
+   - adds `lesson`, `lesson_scope` and `lesson_ref` to `message_feedback`.
+2. Deploy. No `baba:setup` and no new settings.
+
+Notes:
+- Teach Baba calls Claude Haiku (`claude-haiku-5-5`) with the Anthropic key the server already has: one short request per suggestion. Everything else is in the browser or in the stream that already exists.
+- Lessons reach Baba in the first message of each new chat (`withBusinessContext` in `src/lib/baba/conversations.ts`): workspace lessons with the Memory, and enabled Baba-wide lessons (up to about 3,000 characters) under "Lessons from people's feedback on Baba".
+- Live preview: the server sends a `site_file` event when Baba, or a specialist, writes or edits an `.html`, `.css`, `.js` or `.svg` file (up to 512 KB). For specialists it follows their thread's event stream while the turn runs (`src/lib/baba/live-site.ts`). The browser builds the page into a sandboxed `srcdoc` frame with its own Content-Security-Policy (`src/lib/live-preview.ts`): no network calls, no forms, no access to the app.
+- Talk mode uses the browser's Web Speech API (`src/components/ask/talk-mode.tsx`). No audio reaches the server. A message said in talk mode carries `voice: true`, and the chat route adds a note asking Baba for a short spoken answer.
+- Until the SQL is run, Teach Baba says which file to run. Likes, dislikes, the live preview and talk mode work without it.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

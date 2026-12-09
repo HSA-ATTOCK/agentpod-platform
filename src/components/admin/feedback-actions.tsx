@@ -41,7 +41,7 @@ async function post(body: Record<string, unknown>) {
 export function FeedbackActions({ id, resolved, disliked, person, workspaceName, adminNote, lesson }: Props) {
   const router = useRouter();
   const [panel, setPanel] = useState<"fix" | "teach" | null>(null);
-  const [note, setNote] = useState(adminNote.startsWith("Baba learned: ") ? "" : adminNote);
+  const [note, setNote] = useState(adminNote?.startsWith("Baba learned: ") ? "" : (adminNote ?? ""));
   const [notify, setNotify] = useState(disliked);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);

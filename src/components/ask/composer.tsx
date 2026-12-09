@@ -286,13 +286,12 @@ export function Composer({
             onPaste={handlePaste}
             placeholder="Ask Baba to do anything…"
             className={cn(
-              "min-w-0 flex-1 resize-none bg-transparent py-2 leading-5 text-foreground placeholder:text-subtle focus:outline-none focus-visible:outline-none",
+              "min-w-0 flex-1 resize-none bg-transparent py-2 leading-5 text-foreground placeholder:truncate placeholder:text-subtle focus:outline-none focus-visible:outline-none",
               size === "large" ? "text-base" : "text-sm",
             )}
           />
 
           <VoiceInput value={value} onChange={onChange} />
-          {onTalk && !working && <TalkButton onTalk={onTalk} />}
 
           {working ? (
             <button
@@ -315,7 +314,12 @@ export function Composer({
             </button>
           )}
         </div>
-        {toolbar && <div className="mt-1 flex min-w-0 items-center">{toolbar}</div>}
+        {(toolbar || onTalk) && (
+          <div className="mt-1 flex min-w-0 items-center gap-2">
+            <div className="min-w-0">{toolbar}</div>
+            {onTalk && !working && <TalkButton onTalk={onTalk} />}
+          </div>
+        )}
       </div>
       {dragging && <p className="sr-only" aria-live="polite">Drop to attach</p>}
       {note && (

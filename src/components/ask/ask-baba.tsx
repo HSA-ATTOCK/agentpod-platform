@@ -2,7 +2,7 @@
 
 import { Radio, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
@@ -75,6 +75,13 @@ const SAVE_DELAY_MS = 800;
 
 // The Task details panel sits beside the chat from this width; below it, it opens as a sheet.
 const WIDE_SCREEN_QUERY = "(min-width: 1280px)";
+const LARGE_SCREEN_QUERY = "(min-width: 1024px)";
+/** Whether the screen is large enough for the live preview beside the chat (so phones don't run a hidden copy). */
+function subscribeLargeScreen(onChange: () => void) {
+  const query = window.matchMedia(LARGE_SCREEN_QUERY);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
 
 /**
  * True when the latest message's task has no "Completed in …" line yet, so it may still be running
@@ -318,6 +325,7 @@ export function AskBaba({
   const hasLive = Boolean(liveSite && pagesOf(liveSite.files).length > 0);
   /** The live preview is beside the chat (large screens). */
   const liveShown = hasLive && livePanelOpen;
+  const largeScreen = useSyncExternalStore(subscribeLargeScreen, () => window.matchMedia(LARGE_SCREEN_QUERY).matches, () => false);
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
   // A chat that has started (or is starting) runs on the model of its last message that set one
@@ -1447,7 +1455,7 @@ export function AskBaba({
                 <div className="mx-auto mb-2 flex max-w-3xl justify-center">
                   <button
                     type="button"
-                    onClick={() => (window.matchMedia("(min-width: 1024px)").matches ? setLivePanelOpen(true) : setLiveSheetOpen(true))}
+                    onClick={() => (window.matchMedia(LARGE_SCREEN_QUERY).matches ? setLivePanelOpen(true) : setLiveSheetOpen(true))}
                     className={cn(
                       "baba-fade inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/15",
                       livePanelOpen && "lg:hidden",
@@ -1472,7 +1480,7 @@ export function AskBaba({
       </section>
 
       {/* Live preview column (large screens): the website taking shape while Baba builds it */}
-      {liveShown && liveSite && (
+      {liveShown && liveSite && largeScreen && (
         <aside aria-label="Live preview" className="hidden w-[46%] min-w-[380px] max-w-[780px] shrink-0 border-l border-border lg:flex">
           <LivePreview site={liveSite} working={working} onClose={() => setLivePanelOpen(false)} className="w-full" />
         </aside>
@@ -1519,7 +1527,7 @@ export function AskBaba({
       </Sheet>
       {liveSite && (
         <Sheet open={liveSheetOpen && hasLive} onClose={() => setLiveSheetOpen(false)} side="bottom-on-phone" title="Live preview">
-          <LivePreview site={liveSite} working={working} className="h-[70dvh]" />
+          <LivePreview site={liveSite} working={working} titled={false} className="h-[70dvh]" />
         </Sheet>
       )}
       <Sheet open={taskSheetOpen} onClose={() => setTaskSheetOpen(false)} side="bottom-on-phone" title="Task details">

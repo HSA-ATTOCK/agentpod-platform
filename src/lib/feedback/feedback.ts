@@ -260,7 +260,7 @@ export async function learnFromFeedback(
   if (scope === "everyone") {
     const { data, error } = await ctx.db
       .from("baba_lessons")
-      .insert({ content: lesson, feedback_id: row.id, created_by: ctx.user.id })
+      .insert({ content: lesson, enabled: true, feedback_id: row.id, created_by: ctx.user.id })
       .select("id")
       .single();
     if (error) lessonDbError(error);
