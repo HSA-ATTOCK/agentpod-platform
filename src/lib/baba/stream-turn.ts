@@ -6,6 +6,7 @@ import type {
 import type { BabaStreamEvent } from "./protocol";
 import type { CustomToolHandler } from "./custom-tools";
 import { canDownload, type FileInfo } from "./files";
+import { followThreadFiles } from "./live-site";
 import { createProblemFinder, createProblemLog, finishedThread, type RunEvent, type RunProblem } from "./run-problems";
 import { errorMessage, getClaude, listSessionFiles } from "./server";
 import { createTranslator } from "./translate";
@@ -138,6 +139,10 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     rawEmit(event);
   };
 
+  // Following specialists' files for the live preview ends with this turn (or when it's stopped)
+  const liveFiles = new AbortController();
+  const stopLiveFiles = () => liveFiles.abort();
+  signal?.addEventListener("abort", stopLiveFiles, { once: true });
   try {
     // When this task started (before any setup): its time line starts here, and only files saved
     // since then are offered at the end (earlier ones are already in the chat)
@@ -170,6 +175,25 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         }
       }
     };
+    /**
+     * A specialist started (e.g. the Website Builder): follow its thread live, so the website files
+     * it writes reach the live preview beside the chat. Not for scheduled runs (nobody watches) or
+     * old threads seen while catching up. Stops when the thread ends or this turn does.
+     */
+    const followed = new Set<string>();
+    const followSpecialistFiles = (threadId: string, agent: string, processedAt?: string | null) => {
+      if (headless || followed.has(threadId)) return;
+      const at = processedAt ? Date.parse(processedAt) : Date.now();
+      if (Date.now() - at > 30 * 60_000) return;
+      followed.add(threadId);
+      void followThreadFiles({
+        open: (abort) => claude.beta.sessions.threads.events.stream(threadId, { session_id: sessionId }, { signal: abort }),
+        agent,
+        emit,
+        signal: liveFiles.signal,
+      });
+    };
+
     /** A specialist finished its part: check its own thread for failed steps (they don't show in Baba's). */
     const checkThread = async (thread: { threadId: string; agent: string }) => {
       const events: RunEvent[] = [];
@@ -181,6 +205,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
 
     const handle = async (event: BetaManagedAgentsStreamSessionEvents, isNew: boolean, runTools: boolean) => {
       if (event.type === "session.error") lastError = { type: event.error.type, message: event.error.message };
+      if (isNew && event.type === "session.thread_created") followSpecialistFiles(event.session_thread_id, event.agent_name, event.processed_at);
       // Running again: any approval it waited for has been answered
       if (event.type === "session.status_running") awaitingApproval = false;
       const result = translate(event);
@@ -362,6 +387,9 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       await track?.finish("failed").catch((e) => console.error(`[${logName}] track`, e));
       emit({ type: "done", reason: "failed" });
     }
+  } finally {
+    signal?.removeEventListener("abort", stopLiveFiles);
+    liveFiles.abort();
   }
 }
 

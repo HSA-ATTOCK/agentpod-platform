@@ -1,5 +1,6 @@
 import "server-only";
 import type { BetaManagedAgentsStreamSessionEvents } from "@anthropic-ai/sdk/resources/beta/sessions/events";
+import { siteFileEvent } from "./live-site";
 import type { BabaStreamEvent } from "./protocol";
 
 type ToolInput = Record<string, unknown>;
@@ -134,6 +135,11 @@ export function createTranslator() {
           const step = { label: describeTool(event.name, event.input), detail: toolDetail(event.name, event.input) };
           toolSteps.set(event.id, step);
           out.push({ type: "step", id: event.id, ...step, status: "running" });
+          // A website file: its content also goes to the live preview
+          if (event.type === "agent.tool_use") {
+            const file = siteFileEvent(event);
+            if (file) out.push(file);
+          }
         }
         if (event.evaluated_permission === "ask") {
           out.push({ type: "approval", toolUseId: event.id, toolName: event.name, summary: summarizeInput(event.input) });

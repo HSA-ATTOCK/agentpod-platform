@@ -6,6 +6,7 @@ import { uploadForBaba } from "@/lib/baba/client";
 import { clipboardFiles } from "@/lib/chat/paste";
 import { cn } from "@/lib/utils";
 import type { ChatAttachment } from "@/types/chat";
+import { TalkButton } from "./talk-button";
 import { VoiceInput } from "./voice-input";
 
 const MAX_LINES = 8;
@@ -31,6 +32,8 @@ type ComposerProps = {
   addFilesRef?: RefObject<((files: File[]) => void) | null>;
   /** Shown under the text box, inside the message box (the model picker). */
   toolbar?: ReactNode;
+  /** Opens talk mode (a spoken conversation). Without it there's no Talk button. */
+  onTalk?: () => void;
 };
 
 // Most files Baba can take in one message
@@ -51,6 +54,7 @@ export function Composer({
   textareaRef,
   addFilesRef,
   toolbar,
+  onTalk,
 }: ComposerProps) {
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   // Small pictures of attached images (kept here only: they never leave the browser)
@@ -288,6 +292,7 @@ export function Composer({
           />
 
           <VoiceInput value={value} onChange={onChange} />
+          {onTalk && !working && <TalkButton onTalk={onTalk} />}
 
           {working ? (
             <button

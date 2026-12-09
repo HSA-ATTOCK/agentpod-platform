@@ -1,9 +1,10 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Radio, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Sheet } from "@/components/ui/sheet";
+import { cn } from "@/lib/utils";
 import {
   confirmBabaTool,
   fetchModelPicks,
@@ -20,6 +21,7 @@ import {
   type StreamOptions,
 } from "@/lib/baba/client";
 import type { BabaStreamEvent } from "@/lib/baba/protocol";
+import { applySiteFile, EMPTY_SITE, pagesOf, type LiveSite } from "@/lib/live-preview";
 import { parseChatModel, sameChoice, type ChatModelChoice, type ModelPicks } from "@/lib/baba/chat-models";
 import {
   createConversation,
@@ -46,6 +48,8 @@ import { ModelPicker } from "./model-picker";
 import { MessageList } from "./message-list";
 import { NewChat } from "./new-chat";
 import type { StartState } from "@/lib/data/getting-started";
+import { LivePreview } from "./live-preview";
+import { TalkMode } from "./talk-mode";
 import { TaskDetails } from "./task-details";
 
 /** Waits until this page is on screen and online (a locked phone or a backgrounded app can't reconnect). */
@@ -295,6 +299,12 @@ export function AskBaba({
   const [taskPanelOpen, setTaskPanelOpen] = useState(true); // wide screens
   const [taskSheetOpen, setTaskSheetOpen] = useState(false); // small screens
   const [conversationsSheetOpen, setConversationsSheetOpen] = useState(false);
+  /** Website files Baba wrote in each chat (this visit only), for the live preview. */
+  const [liveSites, setLiveSites] = useState<ReadonlyMap<string, LiveSite>>(new Map());
+  const [livePanelOpen, setLivePanelOpen] = useState(true); // large screens
+  const [liveSheetOpen, setLiveSheetOpen] = useState(false); // small screens
+  /** Talk mode: a hands-free spoken conversation with Baba. */
+  const [talkOpen, setTalkOpen] = useState(false);
 
   const runsRef = useRef(new Map<string, AbortController>());
   /** When each running task started (for the live timer under it). */
@@ -304,6 +314,10 @@ export function AskBaba({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const active = conversations.find((c) => c.id === activeId) ?? null;
+  const liveSite = active ? liveSites.get(active.id) : undefined;
+  const hasLive = Boolean(liveSite && pagesOf(liveSite.files).length > 0);
+  /** The live preview is beside the chat (large screens). */
+  const liveShown = hasLive && livePanelOpen;
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
   // A chat that has started (or is starting) runs on the model of its last message that set one
@@ -685,6 +699,13 @@ export function AskBaba({
             );
           }
           break;
+        case "site_file":
+          setLiveSites((prev) => {
+            const site = prev.get(conversationId) ?? EMPTY_SITE;
+            const next = applySiteFile(site, event);
+            return next === site ? prev : new Map(prev).set(conversationId, next);
+          });
+          break;
         case "deploy_progress": {
           const itemId = `deploy-${event.id}`;
           const card: ChatItem = { id: itemId, type: "deploy_progress", toolUseId: event.id, progress: event.progress };
@@ -879,7 +900,7 @@ export function AskBaba({
     }
   }
 
-  async function send(text: string, attachments: ChatAttachment[]) {
+  async function send(text: string, attachments: ChatAttachment[], how: { voice?: boolean } = {}) {
     if (!canWrite) return;
     // A different model picked for this chat after it started: this message switches it
     const picked = active?.sessionId && active.id in nextModel ? nextModel[active.id] : undefined;
@@ -924,7 +945,8 @@ export function AskBaba({
       return;
     }
 
-    setDraft("");
+    // (Talk mode leaves whatever you'd typed in the box)
+    if (!how.voice) setDraft("");
     // (The server removes its copy itself once the message has switched the chat)
     if (switchTo !== undefined && active) setChatPick(active.id, undefined, { save: false });
 
@@ -961,7 +983,15 @@ export function AskBaba({
       setPendingWorkflow(undefined);
       const oldSessionId = active?.sessionId;
       void runBaba(id, oldSessionId, async (options) => {
-        const request = { conversationId: id, text, workflowId: workflow, attachments: files, model, ...(switchTo !== undefined ? { switchModel: true } : {}) };
+        const request = {
+          conversationId: id,
+          text,
+          workflowId: workflow,
+          attachments: files,
+          model,
+          ...(switchTo !== undefined ? { switchModel: true } : {}),
+          ...(how.voice ? { voice: true } : {}),
+        };
         if (switchTo === undefined) return streamBaba(request, options);
         // Switching model: the server answers with the chat's new session once it has switched
         let switched = false;
@@ -1306,7 +1336,11 @@ export function AskBaba({
   }
 
   function toggleTaskPanel() {
-    if (window.matchMedia(WIDE_SCREEN_QUERY).matches) setTaskPanelOpen((v) => !v);
+    // The live preview takes the task details' place: asking for the details swaps back
+    if (window.matchMedia(WIDE_SCREEN_QUERY).matches && liveShown) {
+      setLivePanelOpen(false);
+      setTaskPanelOpen(true);
+    } else if (window.matchMedia(WIDE_SCREEN_QUERY).matches) setTaskPanelOpen((v) => !v);
     else setTaskSheetOpen(true);
   }
 
@@ -1326,6 +1360,7 @@ export function AskBaba({
           size={size}
           textareaRef={textareaRef}
           addFilesRef={addFilesRef}
+          onTalk={() => setTalkOpen(true)}
           toolbar={
             <ModelPicker
               choice={modelChoice}
@@ -1377,7 +1412,7 @@ export function AskBaba({
           isSample={active?.isSample}
           hasConversation={Boolean(active)}
           canEdit={Boolean(active && (active.isSample || canManage || active.createdBy === userId))}
-          taskPanelOpen={taskPanelOpen}
+          taskPanelOpen={taskPanelOpen && !liveShown}
           onOpenConversations={() => setConversationsSheetOpen(true)}
           onToggleTaskPanel={toggleTaskPanel}
           onRename={renameActive}
@@ -1408,6 +1443,21 @@ export function AskBaba({
               canWrite={canWrite && !preview}
             />
             <div className="shrink-0 px-4 pb-3 pt-1 lg:px-8 lg:pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              {hasLive && (
+                <div className="mx-auto mb-2 flex max-w-3xl justify-center">
+                  <button
+                    type="button"
+                    onClick={() => (window.matchMedia("(min-width: 1024px)").matches ? setLivePanelOpen(true) : setLiveSheetOpen(true))}
+                    className={cn(
+                      "baba-fade inline-flex items-center gap-1.5 rounded-full border border-accent/30 bg-accent/10 px-3 py-1.5 text-xs font-medium text-accent transition-colors hover:bg-accent/15",
+                      livePanelOpen && "lg:hidden",
+                    )}
+                  >
+                    <Radio aria-hidden="true" className={cn("size-3.5", working && "animate-pulse")} />
+                    {working ? "Watch the website being built" : "Open the live preview"}
+                  </button>
+                </div>
+              )}
               <div className="mx-auto max-w-3xl">{composer("normal")}</div>
             </div>
           </>
@@ -1421,8 +1471,15 @@ export function AskBaba({
         )}
       </section>
 
+      {/* Live preview column (large screens): the website taking shape while Baba builds it */}
+      {liveShown && liveSite && (
+        <aside aria-label="Live preview" className="hidden w-[46%] min-w-[380px] max-w-[780px] shrink-0 border-l border-border lg:flex">
+          <LivePreview site={liveSite} working={working} onClose={() => setLivePanelOpen(false)} className="w-full" />
+        </aside>
+      )}
+
       {/* Task details column (wide screens) */}
-      {taskPanelOpen && (
+      {taskPanelOpen && !liveShown && (
         <aside aria-label="Task details" className="hidden w-80 shrink-0 flex-col border-l border-border bg-surface xl:flex">
           <div className="flex h-14 shrink-0 items-center justify-between border-b border-border px-4">
             <h2 className="text-sm font-semibold text-foreground">Task details</h2>
@@ -1446,11 +1503,25 @@ export function AskBaba({
       )}
 
       {toast}
+      {talkOpen && canWrite && (
+        <TalkMode
+          items={active?.items ?? []}
+          working={working}
+          onSend={(text) => void send(text, [], { voice: true })}
+          onStopTask={() => void stop()}
+          onClose={() => setTalkOpen(false)}
+        />
+      )}
 
       {/* Small-screen sheets */}
       <Sheet open={conversationsSheetOpen} onClose={() => setConversationsSheetOpen(false)} side="left" title="Conversations">
         {conversationList}
       </Sheet>
+      {liveSite && (
+        <Sheet open={liveSheetOpen && hasLive} onClose={() => setLiveSheetOpen(false)} side="bottom-on-phone" title="Live preview">
+          <LivePreview site={liveSite} working={working} className="h-[70dvh]" />
+        </Sheet>
+      )}
       <Sheet open={taskSheetOpen} onClose={() => setTaskSheetOpen(false)} side="bottom-on-phone" title="Task details">
         <TaskDetails
               conversation={active}

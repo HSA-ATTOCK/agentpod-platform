@@ -128,6 +128,13 @@ function remember(buffer: BabaStreamEvent[], event: BabaStreamEvent) {
       return;
     }
   }
+  // A whole website file replaces everything sent earlier for it (the content, then edits)
+  if (event.type === "site_file" && event.content !== undefined) {
+    for (let at = buffer.length - 1; at >= 0; at--) {
+      const old = buffer[at];
+      if (old.type === "site_file" && old.path === event.path) buffer.splice(at, 1);
+    }
+  }
   if (event.type === "usage") {
     const at = buffer.findLastIndex((e) => e.type === "usage");
     if (at >= 0) buffer.splice(at, 1);

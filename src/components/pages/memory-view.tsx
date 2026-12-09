@@ -333,6 +333,11 @@ export function MemoryView({
                             Suggested by Baba — not confirmed
                           </Badge>
                         )}
+                        {m.source === "feedback" && (
+                          <Badge tone="accent" title="The Baba team turned someone's like or dislike into this lesson. Baba follows it in new chats.">
+                            ✨ Learned from feedback
+                          </Badge>
+                        )}
                       </div>
                       <p className="text-sm text-foreground">{m.content}</p>
                     </div>

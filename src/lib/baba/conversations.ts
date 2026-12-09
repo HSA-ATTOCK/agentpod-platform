@@ -5,6 +5,7 @@ import { routes } from "@/config/routes";
 import { getAppContext, type AppContext } from "@/lib/data/context";
 import { sendEmail } from "@/lib/email/mailer";
 import { taskEmail, type TaskEmailKind } from "@/lib/email/templates";
+import { babaLessonsForPrompt } from "@/lib/feedback/feedback";
 import { memoryForPrompt } from "@/lib/knowledge/knowledge";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
 import { checkSpendAlerts } from "@/lib/platform/spend-alerts";
@@ -441,12 +442,14 @@ export async function monthlyLimitReached(ctx: AppContext): Promise<Response | n
 
 /** Puts the workspace's "About your business" notes in front of the first message of a conversation. */
 export async function withBusinessContext(supabase: AppContext["supabase"], workspaceId: string, text: string) {
-  const [{ data: ws }, memory, { data: custom }] = await Promise.all([
+  const [{ data: ws }, memory, { data: custom }, lessons] = await Promise.all([
     supabase.from("workspaces").select("name, business_context").eq("id", workspaceId).maybeSingle(),
     memoryForPrompt(supabase, workspaceId),
     supabase.from("custom_agents").select("name, description").eq("workspace_id", workspaceId).eq("enabled", true).order("name"),
+    babaLessonsForPrompt(),
   ]);
   const parts: string[] = [];
+  if (lessons) parts.push(`Lessons from people's feedback on Baba (follow these in every task):\n${lessons}`);
   if (ws?.business_context.trim()) parts.push(`About my business (${ws.name}), from my Baba settings:\n${ws.business_context.trim()}`);
   if (memory) parts.push(`Business memory (reuse this instead of asking again; "unconfirmed" items are Baba's suggestions, not verified facts):\n${memory}`);
   if (custom?.length) {

@@ -1,3 +1,4 @@
+import { VOICE_NOTE } from "@/lib/talk";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { syncSessionTools } from "@/lib/baba/agent-sync";
 import {
@@ -248,6 +249,8 @@ export async function POST(request: Request) {
           message += `\n\n[Files I attached, available in your workspace (read-only; copy before editing):\n${paths.join("\n")}]`;
         }
         message += blockedAgentsNote(blockedAgents);
+        // Talk mode: the answer is read out loud
+        if (body.voice === true) message += VOICE_NOTE;
         await claude.beta.sessions.events.send(sessionId, {
           events: [{ type: "user.message", content: [...blocks, { type: "text", text: message }] }],
         });

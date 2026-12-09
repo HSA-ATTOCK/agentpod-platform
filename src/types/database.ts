@@ -1615,6 +1615,9 @@ export type Database = {
           created_at: string
           id: string
           item_id: string
+          lesson: string
+          lesson_ref: string | null
+          lesson_scope: "workspace" | "everyone" | null
           message: string
           note: string
           notified_at: string | null
@@ -1633,6 +1636,9 @@ export type Database = {
           created_at?: string
           id?: string
           item_id: string
+          lesson?: string
+          lesson_ref?: string | null
+          lesson_scope?: "workspace" | "everyone" | null
           message?: string
           note?: string
           notified_at?: string | null
@@ -1651,6 +1657,9 @@ export type Database = {
           created_at?: string
           id?: string
           item_id?: string
+          lesson?: string
+          lesson_ref?: string | null
+          lesson_scope?: "workspace" | "everyone" | null
           message?: string
           note?: string
           notified_at?: string | null
@@ -1662,6 +1671,36 @@ export type Database = {
           updated_at?: string
           user_id?: string
           workspace_id?: string
+        }
+        Relationships: []
+      }
+      baba_lessons: {
+        Row: {
+          content: string
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          feedback_id: string | null
+          id: string
+          updated_at: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          feedback_id?: string | null
+          id?: string
+          updated_at?: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          feedback_id?: string | null
+          id?: string
+          updated_at?: string
         }
         Relationships: []
       }

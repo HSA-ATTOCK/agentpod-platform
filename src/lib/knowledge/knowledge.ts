@@ -12,8 +12,9 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
  *   always inside the workspace (Row Level Security).
  */
 
-export const MEMORY_CATEGORIES = ["company", "brand", "products", "audience", "policy", "style", "fact", "other"] as const;
-export type MemoryCategory = (typeof MEMORY_CATEGORIES)[number];
+import { MEMORY_CATEGORIES } from "./categories";
+
+export { MEMORY_CATEGORIES, type MemoryCategory } from "./categories";
 
 const CHUNK = 1500;
 const OVERLAP = 200;
@@ -32,7 +33,7 @@ export async function listMemory(ctx: AppContext) {
 export async function memoryText(ctx: AppContext) {
   const rows = await listMemory(ctx);
   if (rows.length === 0) return "Business memory is empty.";
-  return rows.map((r) => `- [${r.category}] ${r.content}${r.source === "baba" ? " (suggested by Baba, not confirmed)" : ""} (id ${r.id})`).join("\n");
+  return rows.map((r) => `- [${r.category}] ${r.content}${r.source === "baba" ? " (suggested by Baba, not confirmed)" : r.source === "feedback" ? " (learned from feedback)" : ""} (id ${r.id})`).join("\n");
 }
 
 export async function saveMemory(ctx: AppContext, input: { category: string; content: string; source: "user" | "baba"; id?: string }) {
@@ -209,7 +210,7 @@ export async function searchKnowledge(ctx: AppContext, query: string, limit = 8)
 export async function memoryForPrompt(supabase: AppContext["supabase"], workspaceId: string) {
   const { data } = await supabase.from("memory_entries").select("category, content, source").eq("workspace_id", workspaceId).order("category").limit(200);
   if (!data?.length) return "";
-  const lines = data.map((m) => `- [${m.category}] ${m.content}${m.source === "baba" ? " (unconfirmed)" : ""}`);
+  const lines = data.map((m) => `- [${m.category}] ${m.content}${m.source === "baba" ? " (unconfirmed)" : m.source === "feedback" ? " (lesson from feedback: follow it)" : ""}`);
   let text = lines.join("\n");
   if (text.length > 8000) text = `${text.slice(0, 8000)}\n- … (more in memory: use memory_list)`;
   return text;

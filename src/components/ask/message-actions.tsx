@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -11,7 +11,8 @@ const idle = "text-subtle hover:bg-surface-raised hover:text-foreground";
 const actionButton = `${buttonShape} ${idle}`;
 
 export type Rating = "up" | "down";
-export type FeedbackValue = { rating: Rating; note: string };
+/** `lesson`: what Baba learned from it (Admin → Feedback → Teach Baba), shown under the message. */
+export type FeedbackValue = { rating: Rating; note: string; lesson?: string };
 
 export type MessageFeedback = {
   conversationId: string;
@@ -97,11 +98,13 @@ export function MessageActions({ copyText, onRetry, feedback }: MessageActionsPr
   async function save(next: Rating | null, note: string) {
     if (!feedback) return false;
     setError(null);
-    setPending({ value: next ? { rating: next, note } : null });
+    // A lesson already learned from this message stays (it's only shown, never sent)
+    const lesson = feedback.value?.lesson;
+    setPending({ value: next ? { rating: next, note, ...(lesson ? { lesson } : {}) } : null });
     setBusy(true);
     try {
       const saved = await send(feedback, next, note);
-      feedback.onSaved(feedback.itemId, saved);
+      feedback.onSaved(feedback.itemId, saved && lesson ? { ...saved, lesson } : saved);
       return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't save that.");
@@ -194,6 +197,16 @@ export function MessageActions({ copyText, onRetry, feedback }: MessageActionsPr
           </>
         )}
       </div>
+
+      {current?.lesson && (
+        <p className="baba-fade flex max-w-xl items-start gap-1.5 rounded-lg border border-accent/25 bg-accent/5 px-2.5 py-1.5 text-xs text-foreground">
+          <Sparkles aria-hidden="true" className="mt-0.5 size-3.5 shrink-0 text-accent" />
+          <span>
+            <span className="font-semibold">Baba learned from your feedback: </span>
+            {current.lesson}
+          </span>
+        </p>
+      )}
 
       {feedback && boxOpen && rating && (
         <form

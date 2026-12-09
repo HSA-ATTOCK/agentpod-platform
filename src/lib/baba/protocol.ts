@@ -22,6 +22,11 @@ export type BabaStreamEvent =
   | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean; trust?: ApprovalTrust }
   /** A Vercel deploy's progress (`id`: the tool call), sent again with each change. */
   | { type: "deploy_progress"; id: string; progress: DeployProgress }
+  /**
+   * A website file Baba or a specialist just wrote (`content`) or edited (`edit`), for the live
+   * preview beside the chat. Only web files (html, css, js, svg); never saved anywhere.
+   */
+  | { type: "site_file"; path: string; content?: string; edit?: { old: string; new: string; all: boolean }; agent?: string }
   | { type: "files"; files: { id: string; name: string; sizeBytes: number }[] }
   | { type: "usage"; costCents: number; capCents: number | null }
   /** Baba asks the user to connect a service: show a Connect button in the chat. */
@@ -98,4 +103,6 @@ export type BabaChatRequest = {
   model?: ChatModelChoice | null;
   /** The model was changed in a chat that has started: carry on in a new session on `model` (null: Baba's usual setting). */
   switchModel?: boolean;
+  /** Said out loud in talk mode: Baba is asked to answer in a few short spoken sentences. */
+  voice?: boolean;
 };
