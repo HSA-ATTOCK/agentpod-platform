@@ -13,6 +13,8 @@
   - Research Analyst, Writer, Data Analyst, Finance Analyst, UI/UX Designer, Marketing & SEO and Mobile App Builder have new, much fuller instructions: each works like a senior expert in its field, with a step-by-step method, the checks a professional makes, and how a finished deliverable should look (e.g. the Finance Analyst reconciles totals and ages receivables; the Data Analyst profiles and cleans data and checks every key figure a second way; the Designer meets WCAG 2.2 AA and hands over design tokens).
   - A shared standard for all of them: finished, polished, correct work that answers the obvious next question, without padding or costly extras nobody asked for.
   - Website Builder and QA Reviewer (already very detailed) get a sharper quality bar; Baba's final replies lead with the result, then what was checked, then next steps.
+  - Each delivering specialist now ends with a short DONE CHECKLIST it ticks off before handing work back (e.g. the Finance Analyst: totals reconcile to the source, actuals and estimates are labelled, every figure is traceable).
+  - The Research Analyst and the UI/UX Designer think harder (effort low → medium): everything else is built on their work. A little more cost per task for them; the admin can change it in Admin → Agents.
   - Run `npm run baba:setup` to send the new instructions to Claude. Not yet tried on real tasks.
 
 ## 2026-12-30

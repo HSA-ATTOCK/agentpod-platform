@@ -25,3 +25,11 @@ test("every specialist that makes deliverables works to the shared expert standa
     assert.match(s.system, /no extra deliverables or long extras nobody asked for/, s.key);
   }
 });
+
+test("each delivering specialist ends with its own done checklist", async () => {
+  const { specialists } = await import("../../baba/team.mjs");
+  for (const s of specialists as { key: string; system: string }[]) {
+    if (s.key === "qa_reviewer" || s.key === "website_builder") continue; // they have their own long check lists
+    assert.match(s.system, /DONE CHECKLIST \(tick every item before you report/, s.key);
+  }
+});
