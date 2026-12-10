@@ -346,12 +346,61 @@ async function xero(name: string, input: Input, token: string, config: Record<st
 
 // ---- Shopify (read-only Admin GraphQL; fixed queries, no mutations) ----
 
-const SHOPIFY_QUERIES: Record<string, string> = {
-  orders: `query($first:Int!,$q:String){orders(first:$first,query:$q,sortKey:CREATED_AT,reverse:true){nodes{name createdAt displayFinancialStatus displayFulfillmentStatus totalPriceSet{shopMoney{amount currencyCode}} customer{displayName email} lineItems(first:10){nodes{title quantity}}}}}`,
-  products: `query($first:Int!,$q:String){products(first:$first,query:$q,sortKey:UPDATED_AT,reverse:true){nodes{title status totalInventory productType vendor priceRangeV2{minVariantPrice{amount currencyCode} maxVariantPrice{amount}}}}}`,
-  customers: `query($first:Int!,$q:String){customers(first:$first,query:$q,sortKey:UPDATED_AT,reverse:true){nodes{displayName email numberOfOrders amountSpent{amount currencyCode} createdAt}}}`,
-  inventory: `query($first:Int!,$q:String){productVariants(first:$first,query:$q){nodes{displayName sku inventoryQuantity product{title status}}}}`,
+const MONEY = "{shopMoney{amount currencyCode}}";
+const PAGE = "pageInfo{hasNextPage endCursor}";
+// Shopify refuses a query whose requested cost is over 1,000 points (a connection costs 2 + first, each
+// object 1). An order below costs about 40 (8 line items with prices), so orders come 20 to a page.
+export const SHOPIFY_ORDER_PAGE = 20;
+export const SHOPIFY_ORDER_ITEMS = 8;
+export const SHOPIFY_QUERIES: Record<string, string> = {
+  orders: `query($first:Int!,$q:String,$after:String){orders(first:$first,after:$after,query:$q,sortKey:CREATED_AT,reverse:true){${PAGE} nodes{name createdAt cancelledAt test tags displayFinancialStatus displayFulfillmentStatus subtotalPriceSet${MONEY} totalDiscountsSet${MONEY} totalShippingPriceSet${MONEY} totalPriceSet${MONEY} totalRefundedSet${MONEY} shippingAddress{countryCodeV2} customer{email} lineItems(first:${SHOPIFY_ORDER_ITEMS}){pageInfo{hasNextPage} nodes{title quantity originalUnitPriceSet${MONEY}}}}}}`,
+  products: `query($first:Int!,$q:String,$after:String){products(first:$first,after:$after,query:$q,sortKey:UPDATED_AT,reverse:true){${PAGE} nodes{title status totalInventory productType vendor priceRangeV2{minVariantPrice{amount currencyCode} maxVariantPrice{amount}}}}}`,
+  customers: `query($first:Int!,$q:String,$after:String){customers(first:$first,after:$after,query:$q,sortKey:UPDATED_AT,reverse:true){${PAGE} nodes{displayName email numberOfOrders amountSpent{amount currencyCode} createdAt}}}`,
+  inventory: `query($first:Int!,$q:String,$after:String){productVariants(first:$first,after:$after,query:$q){${PAGE} nodes{displayName sku inventoryQuantity product{title status}}}}`,
 };
+
+type Money = { shopMoney?: { amount?: string; currencyCode?: string } } | null;
+type ShopifyOrder = {
+  name: string;
+  createdAt: string;
+  cancelledAt?: string | null;
+  test?: boolean;
+  tags?: string[];
+  displayFinancialStatus?: string;
+  displayFulfillmentStatus?: string;
+  subtotalPriceSet?: Money;
+  totalDiscountsSet?: Money;
+  totalShippingPriceSet?: Money;
+  totalPriceSet?: Money;
+  totalRefundedSet?: Money;
+  shippingAddress?: { countryCodeV2?: string } | null;
+  customer?: { email?: string | null } | null;
+  lineItems?: { pageInfo?: { hasNextPage?: boolean }; nodes: { title: string; quantity: number; originalUnitPriceSet?: Money }[] };
+};
+
+/** One flat row per order, with everything a sales analysis needs to include or exclude it correctly. */
+export function flattenShopifyOrders(orders: ShopifyOrder[]) {
+  const amount = (m: Money | undefined) => (m?.shopMoney?.amount === undefined ? null : Number(m.shopMoney.amount));
+  return orders.map((o) => ({
+    order: o.name,
+    created: o.createdAt,
+    financial_status: o.displayFinancialStatus ?? null,
+    fulfillment_status: o.displayFulfillmentStatus ?? null,
+    cancelled_at: o.cancelledAt ?? null,
+    test: o.test ?? false,
+    tags: o.tags ?? [],
+    currency: o.totalPriceSet?.shopMoney?.currencyCode ?? null,
+    subtotal: amount(o.subtotalPriceSet),
+    discounts: amount(o.totalDiscountsSet),
+    shipping: amount(o.totalShippingPriceSet),
+    total: amount(o.totalPriceSet),
+    refunded: amount(o.totalRefundedSet),
+    country: o.shippingAddress?.countryCodeV2 ?? null,
+    customer_email: o.customer?.email ?? null,
+    items: (o.lineItems?.nodes ?? []).map((li) => ({ title: li.title, qty: li.quantity, unit_price: amount(li.originalUnitPriceSet) })),
+    ...(o.lineItems?.pageInfo?.hasNextPage ? { more_items: `only the first ${SHOPIFY_ORDER_ITEMS} line items are listed` } : {}),
+  }));
+}
 
 export async function shopifyGraphql(token: string, shop: string, query: string, variables: Record<string, unknown>) {
   const res = await fetch(`https://${shop}/admin/api/2025-01/graphql.json`, {
@@ -369,8 +418,16 @@ async function shopify(name: string, input: Input, token: string, config: Record
     const resource = str(input, "resource") || "orders";
     const query = SHOPIFY_QUERIES[resource];
     if (!query) throw new ToolError("resource must be orders, products, customers or inventory.");
-    const data = await shopifyGraphql(token, config.shop, query, { first: Math.min(100, Number(input.first) || 25), q: str(input, "query") || null });
-    return JSON.stringify(Object.values(data)[0]?.nodes ?? [], null, 1);
+    const max = resource === "orders" ? SHOPIFY_ORDER_PAGE : 100;
+    const first = Math.min(max, Math.max(1, Number(input.first) || Math.min(25, max)));
+    const data = await shopifyGraphql(token, config.shop, query, { first, q: str(input, "query") || null, after: str(input, "after") || null });
+    const conn = Object.values(data)[0] as { nodes?: unknown[]; pageInfo?: { hasNextPage?: boolean; endCursor?: string } } | undefined;
+    const nodes = conn?.nodes ?? [];
+    const rows = resource === "orders" ? flattenShopifyOrders(nodes as ShopifyOrder[]) : nodes;
+    const next = conn?.pageInfo?.hasNextPage && conn.pageInfo.endCursor
+      ? `\nMORE: there are more ${resource}. Call shopify_list again with the same query and after: "${conn.pageInfo.endCursor}".`
+      : `\nEND: that's all the ${resource} for this query.`;
+    return `${JSON.stringify(rows)}${next}`;
   }
   // shopify_sales_summary: totals for the last N days (up to 250 orders per page, 4 pages)
   const days = Math.min(365, Math.max(1, Number(input.days) || 30));

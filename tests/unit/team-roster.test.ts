@@ -84,7 +84,8 @@ test("the new specialists have the full structure and their safety rules", async
 test("Baba sends outreach only as drafts with approval, and keeps legal drafts marked as drafts", async () => {
   const { baba } = await load();
   assert.match(baba.system, /- OUTREACH: Sales & Outreach prepares the lead list/);
-  assert.match(baba.system, /every send or start waits for the user's approval/);
+  assert.match(baba.system, /Never send cold outreach with gmail_send, even when the user asks you to/);
+  assert.match(baba.system, /Starting a HeyReach campaign waits for the user's approval/);
   assert.match(baba.system, /never tell the user a legal document is ready to use as-is/);
   assert.match(baba.system, /- WHO DOES WHAT when two could:/);
 });
@@ -106,7 +107,7 @@ test("fixes from the dry-run reviews stay in place", async () => {
   assert.match(find("sales_outreach"), /connection notes of at most 200 characters/);
   assert.match(find("social_media"), /at most 5 hashtags per post or Reel/);
   // Mobile previews: every screen gets a page, and screenshots are served under the base path
-  assert.match(find("mobile_app_builder"), /"web": \{ "output": "static" \}/);
+  assert.match(find("mobile_app_builder"), /"output": "static" inside the existing "web" block/);
   assert.match(find("mobile_app_builder"), /Never remove baseUrl to make screenshots work/);
   // Writer: PDFs use a Unicode font; Data/Finance: formula results checked, dates parsed carefully
   assert.match(find("writer"), /DejaVuSans\.ttf/);
@@ -125,4 +126,43 @@ test("fixes from the dry-run reviews stay in place", async () => {
   assert.match(find("website_builder"), /save without EXIF data/);
   // Baba can't open Gmail attachments, so CVs are uploaded
   assert.match(baba.system, /CVs sent as attachments can't be opened from Gmail/);
+});
+
+test("fixes from the deep tests stay in place", async () => {
+  const { specialists, baba } = await load();
+  const find = (key: string) => specialists.find((s) => s.key === key)!.system;
+  const { nativeTools, NATIVE_RULES } = (await import("../../baba/native-tools.mjs")) as {
+    nativeTools: { name: string; input_schema: { properties: Record<string, unknown> } }[];
+    NATIVE_RULES: string;
+  };
+  const { GOOGLE_RULES } = (await import("../../baba/google-tools.mjs")) as { GOOGLE_RULES: string };
+  // Shopify: paged with "after", data saved where the analysts and QA look
+  assert.ok("after" in nativeTools.find((t) => t.name === "shopify_list")!.input_schema.properties);
+  assert.match(NATIVE_RULES, /\/tmp\/baba-work\/sources\/<service>-<report>-<period>\.json/);
+  // Spreadsheets: formula results checked even without LibreOffice
+  for (const key of ["data_analyst", "finance_analyst"]) assert.match(find(key), /pip install formulas/, key);
+  // Mobile: the preview server is written out if missing, times use the business's time zone
+  assert.match(find("mobile_app_builder"), /----- \/tmp\/baba-work\/qa-tools\/serve_out\.py -----/);
+  assert.match(find("mobile_app_builder"), /timeZone/);
+  // Website: required-field check that ignores fieldsets, and a not-found page flow
+  assert.match(find("website_builder"), /form input:invalid, form select:invalid, form textarea:invalid/);
+  assert.match(find("website_builder"), /"go": "\/no-such-page"/);
+  const serve = readFileSync(join(process.cwd(), "baba/qa-tools/serve_out.py"), "utf8");
+  assert.match(serve, /def send_error/);
+  assert.match(serve, /404\.html/);
+  // Designer and builders use the brief's facts, never a likely guess
+  assert.match(find("designer"), /Never fill a gap with a likely guess/);
+  // Support and HR drafts: clean bodies, notes for the owner in their own column
+  for (const key of ["customer_support", "hr_recruiting"]) assert.match(find(key), /note_for_owner/, key);
+  assert.match(find("customer_support"), /lost or damaged in delivery are the business's responsibility/);
+  // Legal: the UK complaints duty and special category data
+  assert.match(find("legal_drafter"), /acknowledge it within 30 days/);
+  assert.match(find("legal_drafter"), /special category data/);
+  // Social: placeholder posts stay out of scheduler imports
+  assert.match(find("social_media"), /stays out of any scheduler import file/);
+  // Baba: no cold email sending, briefs carry Memory, outside sites get paste-ready legal text
+  assert.match(GOOGLE_RULES, /Never use it\s+for cold emails/);
+  assert.match(baba.system, /Specialists can't see Memory/);
+  assert.match(baba.system, /For a site Baba doesn't host/);
+  assert.match(baba.system, /anyone who asked not to be contacted/);
 });

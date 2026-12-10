@@ -17,7 +17,7 @@ export const googleTools = [
     type: "custom",
     name: "gmail_search",
     description:
-      "Search the connected Gmail inbox. Uses Gmail search syntax (e.g. 'is:unread newer_than:2d', 'from:alice@x.com invoice'). Returns sender, subject, date and a snippet for each message. Use gmail_read for the full text.",
+      "Search the connected Gmail inbox. Uses Gmail search syntax (e.g. 'is:unread newer_than:2d', 'from:alice@x.com invoice'). Returns sender, subject, date and a snippet for each message (at most 25: if you get as many as you asked for, split the search by date with after:/before: so none are missed). Use gmail_read for the full text.",
     input_schema: {
       type: "object",
       properties: {
@@ -166,7 +166,8 @@ gets a Connect button in the chat. If several Google accounts are connected, pas
 it matters which one; otherwise the default account is used.
 - Read and search freely to do the task. Never invent email contents or file data.
 - Prepare replies with gmail_create_draft. Only use gmail_send when the user clearly asked to SEND;
-  each send waits for the user's approval in Baba (they see the recipient, subject and text).
+  each send waits for the user's approval in Baba (they see the recipient, subject and text). Never use it
+  for cold emails to people who haven't been in touch with the business: those are drafts the user sends.
 - calendar_create_event also waits for approval. Check availability with calendar_list_events first.
 - For docs.google.com, sheets/slides or drive.google.com links, ALWAYS use drive_read with the link (never
   web_fetch: Google blocks it). If the document comes back in parts, keep calling drive_read with the next
