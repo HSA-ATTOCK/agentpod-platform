@@ -36,6 +36,10 @@ CLAIM_WORDS = [
 ]
 # Common words that are claims only in claim form: "the best bakery", "London's best", "the only one", "the first to".
 CLAIM_FORMS = re.compile(r"\b(?:the|[A-Z][\w-]*'s|[A-Z][\w-]*’s)\s+(best|only|first|oldest|biggest|finest|favourite|favorite)\b(?:\s+[\w-]+){0,2}", re.I)
+FIRST_TAIL = re.compile(r"^(?:\s+[\w-]+){0,3}?\s+(?:in|to|ever)\b", re.I)  # "the first bakery in Hackney", "the first to", "the first ever"
+CLAIMS_BY = re.compile(r"\b(?:[Tt]he|[Aa]n?|[Oo]ur|[Ii]ts|[Tt]heir|[A-Z][\w-]*['’]s)\s+$")  # "the leading bakery", "Hackney's leading"; not "Leading a shift"
+NOT_CLAIMS = re.compile(r"^qualified\s+(?:lawyer|solicitor|legal)", re.I)  # the draft notice: "for review by a qualified lawyer"
+KIND_ORDER = {"word": 0, "form": 1, "year": 2, "rating": 3, "count": 4, "number": 5}  # words first, so 45 prices don't hide "award-winning"
 WORDS_RX = re.compile(r"(?<![\w-])(" + "|".join(re.escape(w) for w in sorted(CLAIM_WORDS, key=len, reverse=True)) + r")(?![\w-])", re.I)
 YEAR_RX = re.compile(r"\b(?:since|established(?:\s+in)?|est\.?|founded(?:\s+in)?|trading since|opened in|in business since)\s+((?:18|19|20)\d\d)\b", re.I)
 RATING_RX = re.compile(r"\b(\d(?:\.\d)?)\s*-?\s*stars?\b|\b(\d(?:\.\d)?)\s*(?:/|out of)\s*5\b|\brated\s+(\d(?:\.\d)?)\b", re.I)
@@ -102,6 +106,20 @@ def phrase_around(text, m):
     return m.group(0)
 
 
+def form_is_claim(m, text):
+    """"the first week" and "the person's first name" are ordinary words; "the first bakery in Hackney" and "Hackney's first" are claims."""
+    owner = m.group(0).split()[0]
+    possessive = owner.lower() != "the"
+    if possessive and not owner[0].isupper():
+        return False  # "the person's first name": the regex ignores case, owners must be names
+    word = m.group(1)
+    if word[0].isupper() and (possessive or owner == "the"):
+        return False  # "Manchester's Finest", "the Best Western": part of a name
+    if word.lower() == "first" and not possessive:
+        return FIRST_TAIL.match(text[m.end(1):]) is not None
+    return True
+
+
 def claims_in(text):
     """(kind, phrase, value, neighbours, sentence) for every claim-like phrase."""
     out = []
@@ -121,8 +139,14 @@ def claims_in(text):
         for m in WORDS_RX.finditer(plain):
             if READER.search(plain[:m.start()]):
                 continue  # "if you're insured": about the reader, not a claim by the business
+            if m.group(0).lower() == "leading" and not CLAIMS_BY.search(plain[:m.start()]):
+                continue  # "Leading a shift": a verb, not "the leading bakery"
+            if NOT_CLAIMS.match(plain[m.start():]):
+                continue
             out.append(("word", phrase_around(plain, m), m.group(0), neighbours(plain, m.start(), m.end()), sent))
         for m in CLAIM_FORMS.finditer(plain):
+            if not form_is_claim(m, plain):
+                continue
             out.append(("form", m.group(0), m.group(1), [w for w in words(m.group(0))[2:] if w not in STOP], sent))
     return out
 
@@ -167,11 +191,12 @@ def main():
                     continue
                 k = (kind, phrase.lower())
                 missing.setdefault(k, {"phrase": phrase, "sent": sent, "where": where, "n": 0})["n"] += 1
+    missing = dict(sorted(missing.items(), key=lambda kv: KIND_ORDER.get(kv[0][0], 9)))
     for k, m in list(missing.items())[:40]:
         more = f" and {m['n'] - 1} more place{'s' if m['n'] > 2 else ''}" if m["n"] > 1 else ""
         report.check(f"“{m['phrase']}” isn't in the facts ({m['where']}{more}: {c.short(m['sent'], 90)})")
     if len(missing) > 40:
-        report.check(f"…and {len(missing) - 40} more claims that aren't in the facts.")
+        report.more(len(missing) - 40, f"…and {len(missing) - 40} more claims that aren't in the facts.")
     if missing:
         report.info(f"{len(missing)} claim{'s' if len(missing) != 1 else ''} not found in the facts. For each one: remove it, give its source, or mark it [TO CONFIRM]. If you found it in research with a source, run again with --allow \"phrase\".")
     else:

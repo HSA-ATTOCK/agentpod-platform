@@ -34,6 +34,14 @@ class Report:
         self.checks += 1
         print(f"CHECK: {msg}", flush=True)
 
+    def more(self, n, msg, problem=False):
+        """One line standing for n findings that aren't listed, so RESULT still counts every one of them."""
+        if problem:
+            self.problems += n
+        else:
+            self.checks += n
+        print(f"{'PROBLEM' if problem else 'CHECK'}: {msg}", flush=True)
+
     def ok(self, msg):
         print(f"OK: {msg}", flush=True)
 

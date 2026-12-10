@@ -289,7 +289,7 @@ def check_found(figs, index, tol, report):
         more = f" and {len(fs) - 1} more place{'' if len(fs) == 2 else 's'}" if len(fs) > 1 else ""
         report.check(f"{raw} isn't in the data ({fs[0].place}{more}: {c.short(fs[0].sentence, 110)})")
     if len(missing) > MAX_LINES:
-        report.check(f"…and {len(missing) - MAX_LINES} more figures that aren't in the data.")
+        report.more(len(missing) - MAX_LINES, f"…and {len(missing) - MAX_LINES} more figures that aren't in the data.")
     return missing
 
 

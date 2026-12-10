@@ -44,6 +44,16 @@ TOKENS = re.compile(r"[^\W\d_][\w'’-]*|\d[\d.,:]*|[^\w\s]")
 LABEL = re.compile(r"^\s*([A-Za-z][^:]{0,40}?):\s+(.+)$")
 NEGATIVE = re.compile(r"^(?:no|none|not|don'?t|do not|never|avoid|without)\b", re.I)
 TITLES = re.compile(r"^(?:(?:a|an|the|dr|mr|mrs|ms|miss|prof)\.?\s+)+", re.I)
+# Lines that say what to deliver ("Goal: …", "Output: …"), as Baba writes a brief, and words that make a later sentence a request.
+ASK = re.compile(r"^(?:(?:your|the|my)\s+)?(?:goals?|aims?|tasks?|outputs?|deliverables?|deliver|needs?|wants?|asks?|questions?"
+                 r"|includes?|must|scope|requirements?|requests?|report|also)$", re.I)
+LISTY = re.compile(r"^(?:(?:your|the|my)\s+)?(?:outputs?|deliverables?|deliver|needs?|includes?)$", re.I)  # a comma list here is a list of deliverables
+CUE = re.compile(r"\b(?:wants?|needs?|asks?|please|should|must|make|create|write|draft|include|deliver|give|show|flag|decide|list"
+                 r"|explain|answer|add|build)\b", re.I)
+DET = re.compile(r"^(?:(?:a|an|the|one|two|three|four|five|six|her|his|their|our|my|your|each|every)\b|\d)", re.I)
+PATHLIKE = re.compile(r"^[\w./~*-]+\.\w{2,5}$|^\S*/\S*$")  # a file to deliver is a hard fact already
+INPUT_PATH = re.compile(r"(?:^|/)(?:uploads|work|baba-work)/")  # files the brief gives to read, not to deliver
+SENTENCE = re.compile(r"(?:(?<=[.!?])|(?<=[.!?][\"”’']))\s+(?=[A-Z\d(\"“'])")
 PRICE = re.compile(r"[£$€]\s?\d(?:[\d,]*\d)?(?:\.\d{2})?(?:\s?(?:k|m)\b)?")
 FACTS = [
     ("email", re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+")),
@@ -54,7 +64,7 @@ FACTS = [
     ("address", re.compile(r"\b\d{1,4}[A-Za-z]?\s+(?:[A-Z][a-z]+\s){1,3}(?:Street|St|Road|Rd|Lane|Ln|Avenue|Ave|Place|Square|Way|Close|Court|Drive|Terrace|Row|Hill|Parade|Walk|Gardens|Crescent|Grove|Park|Yard|Mews)\b")),
     ("postcode", re.compile(r"\b(?:[A-PR-UWYZ][0-9][0-9A-HJKPSTUW]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9ABEHMNPRV-Y]?) [0-9][ABD-HJLNP-UW-Z]{2}\b")),
     ("name", re.compile(r"[“\"]([^”\"\n]{2,60})[”\"]")),
-    ("file", re.compile(r"(?<![\w.-])([\w.-]+\.(?:zip|pdf|docx|xlsx|pptx|csv|ics))\b", re.I)),
+    ("file", re.compile(r"(?<![\w.-])([\w.-]+\.(?:zip|pdf|docx|xlsx|pptx|csv|ics|txt|md|svg|png|html|json))\b", re.I)),
 ]
 MONTHS = "january february march april may june july august september october november december".split()
 
@@ -113,6 +123,67 @@ def list_parts(body):
     return parts
 
 
+def top_split(text, pattern):
+    """Split on pattern, but never inside (brackets) or [brackets]."""
+    kept = []
+
+    def hide(m):
+        kept.append(m.group(0))
+        return f"\x00{len(kept) - 1}\x00"
+    masked = re.sub(r"\([^()]*\)|\[[^\]]*\]", hide, text)
+    return [re.sub(r"\x00(\d+)\x00", lambda m: kept[int(m.group(1))], part) for part in re.split(pattern, masked)]
+
+
+def clean(part):
+    part = re.sub(r"^(?:and|or|plus)\s+", "", part.strip(), flags=re.I)
+    return part.strip(" \"“”'‘’").rstrip(".?!;:").strip(" \"“”'‘’")
+
+
+def is_path(part):
+    return bool(PATHLIKE.match(re.sub(r"\s*\([^()]*\)", "", part).strip()))
+
+
+def prose_parts(text, listy=False):
+    """The things a sentence asks for: the list after its last colon, the parts of a question, the deliverables
+    joined by "and the …" / ", plus …" (each starting "a", "the", a number or a path…), or else the sentence itself.
+    After "Output:" or "Need:" (listy) every comma or "+" separates a deliverable."""
+    question = text.rstrip(" \"“”'’").endswith("?")
+    text = clean(text)
+    pieces = top_split(text, r":\s+")
+    if len(pieces) > 1:
+        text = clean(pieces[-1])
+        parts = [p for p in map(clean, top_split(text, r"\s*[,;]\s*")) if p]
+        if len(parts) >= 2 and all(len(p.split()) <= 14 for p in parts):
+            return parts
+    parts = [p for p in map(clean, top_split(text, r"\s*[,;]\s*|\s+\+\s+" if listy else r"\s*[,;]\s*")) if p]
+    if question and len(parts) >= 2:
+        return parts
+    split = [q for p in parts for q in map(clean, top_split(p, r"(?i)\s+and\s+(?=(?:a|an|the|one|two|three|four|five|\d)\b|[\w.-]*/)")) if q]
+    if len(split) >= 2 and (all(len(q.split()) <= 16 for q in split) if listy else all(DET.match(q) or is_path(q) for q in split)):
+        return split
+    return [text]
+
+
+def part_item(part):
+    short = len(re.sub(r"\([^()]*\)", "", part).split()) <= 3 and not re.search(r"\d", part)
+    return item(part, tidy(PRICE.sub("", re.sub(r"\([^()]*\)", "", part))) if short else phrase_terms(key_phrase(part)) or tidy(part))
+
+
+def prose(sentence, label=None, body=None):
+    """Items from one sentence of a "Goal:"/"Output:" line."""
+    text = body if body is not None else sentence
+    parts = [p for p in prose_parts(text, bool(label and LISTY.match(label.strip()))) if not is_path(p)]
+    if len(parts) == 1 and parts[0] == clean(text):
+        return [single(sentence, label, body)]
+    return [part_item(p) for p in parts]
+
+
+def is_request(sentence):
+    s = sentence.strip().rstrip(" \"”’'")
+    m = LABEL.match(s)
+    return s.endswith("?") or bool(CUE.search(s)) or bool(m and ASK.match(m.group(1).strip()))
+
+
 def item(what, term):
     what = re.sub(r"\s+([,.;])", r"\1", re.sub(r"\s+", " ", what)).strip(" .;")
     prices = PRICE.findall(what)
@@ -127,7 +198,7 @@ def single(sentence, label=None, body=None):
     return item(sentence, phrase_terms(phrase)) if phrase else None
 
 
-def sentence_items(sentence, from_bullet, asked, unwanted):
+def sentence_items(sentence, from_bullet, asked, unwanted, asking=False):
     sentence = sentence.strip()
     if not sentence:
         return
@@ -146,16 +217,27 @@ def sentence_items(sentence, from_bullet, asked, unwanted):
             asked.append(item(f"{label}: {p}", tidy(PRICE.sub("", re.sub(r"\([^()]*\)", "", p))) if short else phrase_terms(key_phrase(p))))
         if not parts and from_bullet:
             asked.append(single(sentence, label, body))
+        elif not parts and asking:
+            asked.extend(prose(sentence, label, body))
     elif from_bullet:
         asked.append(single(sentence))
+    elif asking:
+        asked.extend(prose(sentence))
 
 
-def line_items(text, from_bullet, asked, unwanted):
-    """Items from one line of the brief. A bracketed list becomes items of its own."""
+def line_items(text, from_bullet, asked, unwanted, asking=False):
+    """Items from one line of the brief. A bracketed list becomes items of its own. In an asking line ("Goal: …"),
+    the first sentence and every later one that asks for something are read for items."""
     def lift(m):
         inner = m.group(1)
         lm = LABEL.match(inner)
         parts = list_parts(lm.group(2) if lm else inner)
+        if not parts and asking:  # "(4 pages: Home, About us)" or "(one tip card, one offer card)" in a "Goal:" line
+            parts = [p for p in prose_parts(inner) if not is_path(p)]
+            if len(parts) < 2:
+                return m.group(0)
+            asked.extend(part_item(p) for p in parts)
+            return ""
         if not parts:
             return m.group(0)
         if lm:
@@ -164,8 +246,8 @@ def line_items(text, from_bullet, asked, unwanted):
             asked.extend(item(p, tidy(p)) for p in parts)
         return ""
     text = re.sub(r"\(([^()]*)\)", lift, text)
-    for sentence in re.split(r"(?<=[.!?])\s+(?=[A-Z\d(\"“'])", text):
-        sentence_items(sentence, from_bullet, asked, unwanted)
+    for i, sentence in enumerate(SENTENCE.split(text)):
+        sentence_items(sentence, from_bullet, asked, unwanted, asking and (i == 0 or is_request(sentence)))
 
 
 def variants(kind, value):
@@ -210,12 +292,15 @@ def draft(brief_path, out_path):
                 asked.append(item(h.group(2), phrase_terms(key_phrase(h.group(2))) or tidy(h.group(2))))
             continue
         b = BULLET.match(line)
-        line_items(b.group(1) if b else line, bool(b), asked, unwanted)
+        lm = None if b else LABEL.match(line)
+        line_items(b.group(1) if b else line, bool(b), asked, unwanted, bool(lm and ASK.match(lm.group(1).strip())))
     asked = list(dict.fromkeys(a for a in asked if a))
     for kind, rx in FACTS:
         for m in rx.finditer(text):
             value = (m.group(1) if kind == "name" else m.group(0)).strip()
             key = (kind, norm(value))
+            if kind == "file" and INPUT_PATH.search(re.search(r"[^\s(\"'“]*$", text[:m.start()]).group(0)):
+                continue  # an input to read, not a file to deliver
             if key in seen or (kind == "name" and len(value.split()) > 8):
                 continue
             seen.add(key)

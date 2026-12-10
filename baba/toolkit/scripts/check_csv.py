@@ -160,6 +160,18 @@ def check_values(t, report):
 
 
 def check_leftovers(t, report):
+    if t.fmt == "gmail-drafts":
+        # A draft flagged owner_needed is read by the owner before it's sent, so its marks are a CHECK;
+        # the owner's own note isn't sent, so marks there don't count.
+        sent, checked = [], []
+        for i, r in t.rows:
+            owner = t.get(r, "owner_needed").strip().lower() in ("yes", "y", "true")
+            for h, v in r.items():
+                if v and v.strip() and key(h) != "note_for_owner":
+                    (checked if owner else sent).append((f"row {i}, {h}", v))
+        c.text_checks(report, sent, placeholders_are_problems=True)
+        c.text_checks(report, checked)
+        return
     pairs = []
     for i, r in t.rows:
         for h, v in r.items():

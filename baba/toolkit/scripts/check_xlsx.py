@@ -96,6 +96,41 @@ def label_of(text):
     return re.sub(r"[\s:]+$", "", str(text).strip()).casefold()
 
 
+MONTH_WORD = re.compile(r"\b(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b", re.I)
+
+
+def text_criterion(cond):
+    """True for a criterion that can only mean "this text": "Bar", "M1", "T1". Numbers, dates, operators and wildcards stay with the library."""
+    s = cond.strip()
+    if not s or s[0] in "<>=#~" or "~" in s or re.search(r"[?*]", s) or s.upper() in ("TRUE", "FALSE") or MONTH_WORD.search(s):
+        return False
+    try:
+        float(s.replace(",", ""))
+        return False
+    except ValueError:
+        pass
+    return not re.fullmatch(r"\d{1,4}[/.-]\d{1,2}[/.-]\d{1,4}|\d{1,2}:\d{2}(?::\d{2})?(?:\s*[ap]m)?", s, re.I)
+
+
+def fix_text_criteria(formulas):
+    """The formulas library turns some labels into dates ("M1", "M2" and "T1" all become 1 January 2026), so
+    SUMIFS(…, "M1") matched every row. Text criteria are matched as text, case-insensitively, as Excel does."""
+    import numpy as np
+    from formulas import functions as F
+    orig = F.__dict__.get("__xfilter")
+    if orig is None or getattr(orig, "baba_text", False):
+        return
+
+    def xfilter(test_range, condition):
+        if isinstance(condition, str) and text_criterion(condition):
+            want = condition.strip().casefold()
+            return np.vectorize(lambda v: isinstance(v, str) and v.strip().casefold() == want, otypes=[bool])(test_range["raw"])
+        return orig(test_range, condition)
+
+    xfilter.baba_text = True
+    F.__dict__["__xfilter"] = xfilter
+
+
 class Book:
     def __init__(self, path):
         openpyxl = c.ensure("openpyxl")
@@ -133,6 +168,7 @@ class Book:
 
     def recalc(self):
         formulas = c.ensure("formulas")
+        fix_text_criteria(formulas)
         logging.disable(logging.CRITICAL)
         by_upper = {ws.title.upper().replace("'", "''"): ws.title for ws in self.sheets}
         with warnings.catch_warnings(), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO()):
@@ -170,7 +206,7 @@ def check_valid(book, report):
     for key in bad[:MAX_LINES]:
         report.problem(f"{where(key)} isn't a valid formula: {c.short(book.formulas[key])}")
     if len(bad) > MAX_LINES:
-        report.problem(f"…and {len(bad) - MAX_LINES} more formulas that aren't valid.")
+        report.more(len(bad) - MAX_LINES, f"…and {len(bad) - MAX_LINES} more formulas that aren't valid.", problem=True)
     return bad
 
 
@@ -187,7 +223,7 @@ def check_errors(book, report, known):
     for key, err, _ in errors[:MAX_LINES]:
         report.problem(f"{where(key)} gives {err}: it {ERRORS[err]} ({c.short(book.formulas[key])}).")
     if len(errors) > MAX_LINES:
-        report.problem(f"…and {len(errors) - MAX_LINES} more formulas that give an error.")
+        report.more(len(errors) - MAX_LINES, f"…and {len(errors) - MAX_LINES} more formulas that give an error.", problem=True)
     for key, err, missing in unknown[:MAX_LINES]:
         report.check(f"{where(key)} uses {', '.join(missing)}, which this checker can't calculate. If it's a real Excel function, check that cell's figure another way (pandas or by hand); if it's a typo, Excel will show {err}.")
     return errors
@@ -239,7 +275,7 @@ def check_pattern(book, report):
     for key, v, fa, fb, guess, side_a, side_b in hits[:10]:
         report.check(f"{where(key)} is a typed number ({fmt(v)}) between formulas ({c.short(fa, 30)} {side_a}, {c.short(fb, 30)} {side_b}): it breaks the pattern. Should it be {c.short(guess, 40)}?")
     if len(hits) > 10:
-        report.check(f"…and {len(hits) - 10} more typed numbers that break a run of formulas.")
+        report.more(len(hits) - 10, f"…and {len(hits) - 10} more typed numbers that break a run of formulas.")
 
 
 def find_row(book, label):

@@ -163,7 +163,7 @@ def main():
     for where, s, words in long_ones[:MAX_LONG_LINES]:
         report.check(f"{len(words)} words ({where}): “{c.short(s, 90)}” Split it into two or three sentences.")
     if len(long_ones) > MAX_LONG_LINES:
-        report.check(f"…and {len(long_ones) - MAX_LONG_LINES} more sentences over {LONG} words.")
+        report.more(len(long_ones) - MAX_LONG_LINES, f"…and {len(long_ones) - MAX_LONG_LINES} more sentences over {LONG} words.")
 
     passives = [m.group(0) for m in PASSIVE.finditer(joined) if m.group(1).lower() not in NOT_PASSIVE]
     if len(passives) >= max(3, len(sentences) // 10 + 1):

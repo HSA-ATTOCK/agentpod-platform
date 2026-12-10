@@ -40,7 +40,7 @@ SKIP_DIRS = {"node_modules", ".git", "cache", "__pycache__"}
 PICTURES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".avif", ".heic", ".bmp", ".tif", ".tiff", ".ico"}
 CODE = {".js", ".mjs", ".cjs", ".jsx", ".ts", ".tsx", ".css", ".scss", ".py", ".sh", ".rb", ".php", ".go", ".java", ".kt", ".swift", ".vue", ".svelte"}
 CONTENT = {".html", ".htm", ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".xml", ".yaml", ".yml", ".toml", ".ini", ".env", ".svg"}
-BINARY_DOCS = {".docx", ".pdf", ".pptx"}
+BINARY_DOCS = {".docx", ".pdf", ".pptx", ".xlsx", ".xlsm"}  # read through extract_text: as raw bytes they're zips, skipped as binary
 
 EMAIL = re.compile(r"(?<![\w.+-])([A-Za-z0-9._%+-]{1,64})@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.([A-Za-z]{2,24}))(?![\w-])")
 NOT_TLDS = {"png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "css", "js", "ico", "woff", "woff2"}
@@ -234,7 +234,7 @@ class Finder:
             else:
                 self.report.check(f"{label} in {places[0]}{more}, outside the columns made for it. Is it meant to be there? (A customer's details shouldn't be repeated in a reply.)")
         if len(items) > MAX_LINES:
-            (self.report.problem if self.mode == "public" else self.report.check)(f"…and {len(items) - MAX_LINES} more personal details.")
+            self.report.more(len(items) - MAX_LINES, f"…and {len(items) - MAX_LINES} more personal details.", problem=self.mode == "public")
         for file, counts in self.per_file.items():
             parts = [f"{n} {k}{'' if n == 1 else 'es' if k.endswith('s') else 's'}" for k, n in counts.items() if k != "first"]
             listed = ", ".join(parts[:-1]) + (" and " if len(parts) > 1 else "") + parts[-1]

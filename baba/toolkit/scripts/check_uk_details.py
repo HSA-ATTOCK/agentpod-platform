@@ -49,7 +49,7 @@ FCA = re.compile(r"(?i:\b(?:FCA|financial conduct authority)\b(?:\s+(?:firm\s+)?
 SORT = re.compile(r"(?i:\bsort\s*code\b)" + LEAD + r"(\d[\d -]{2,10}\d)")
 PHONE = re.compile(r"(?<![\d+])(?:\+44\s?(?:\(0\)\s?)?|0)\d(?:[\s-]?\d){7,10}(?![\d])")
 PHONE_LABEL = re.compile(r"(?i:\b(?:tel|telephone|phone|call|mobile|mob|ring|whatsapp|text|fax)\b)[^\d+]{0,12}$")
-POSTCODE = re.compile(r"\b([A-PR-UWYZ][0-9][0-9A-HJKPSTUW]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9ABEHMNPRV-Y]?)( ?)([0-9][ABD-HJLNP-UW-Z]{2})\b")
+POSTCODE = re.compile(r"(?<!#)\b([A-PR-UWYZ][0-9][0-9A-HJKPSTUW]?|[A-PR-UWYZ][A-HK-Y][0-9][0-9ABEHMNPRV-Y]?)( ?)([0-9][ABD-HJLNP-UW-Z]{2})\b")
 # National numbers Ofcom keeps for TV and radio drama: not real lines.
 DRAMA = ("1134960", "1144960", "1154960", "1164960", "1174960", "1184960", "1214960", "1314960", "1414960", "1514960", "1614960",
          "2079460", "1632960", "2896496", "2920180", "1914980", "7700900", "8081570", "9098790", "3069990")
@@ -176,7 +176,9 @@ class Finder:
             except Exception:
                 continue
             nsn = str(num.national_number)
-            if self.pn.is_valid_number(num):
+            if nsn.startswith(DRAMA) and len(nsn) == 10:
+                self.add("phone", nsn, raw, place)  # the phone library calls some drama ranges invalid; they're still phone numbers
+            elif self.pn.is_valid_number(num):
                 self.add("phone", nsn, raw, place)
             elif PHONE_LABEL.search(text[:m.start()]):
                 self.problem(f"phone number {raw} on {place} isn't a valid UK number: check the number of digits ({len(nsn) + 1} with the leading 0; most have 11).")
@@ -259,10 +261,13 @@ def main():
     # drama numbers, the brief, and the same detail written two ways
     seen_drama = {}
     for d in finder.details:
-        if drama(d) and d.value not in facts.get("phone", {}):
+        if drama(d):
             seen_drama.setdefault(d.value, d)
     for d in seen_drama.values():
-        report.check(f"phone number {d.shown} on {d.place} is in a range Ofcom keeps for TV and radio drama, so it isn't a real line. Fine in a sample; wrong for a real business.")
+        if d.value in facts.get("phone", {}):
+            report.check(f"phone number {d.shown} on {d.place} is the one in the brief, but it's in a range Ofcom keeps for TV and radio drama, so it isn't a real line. Use it, and tell the owner to confirm the real number before this is published.")
+        else:
+            report.check(f"phone number {d.shown} on {d.place} is in a range Ofcom keeps for TV and radio drama, so it isn't a real line. Fine in a sample; wrong for a real business.")
     flagged = set()
     for d in finder.details:
         known_values = facts.get(d.kind)

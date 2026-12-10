@@ -68,6 +68,19 @@ def bank_holidays(region):
         c.usage_error(f"--region must be one of: {', '.join(REGIONS)} (got {region!r}).")
     hol = c.ensure("holidays")
     return hol.country_holidays("GB", subdiv=REGIONS[region]), f"bank holidays from holidays {hol.__version__}, {region.replace('-', ' ').title()}"
+# "1 Jan–30 Nov 2026", "1 December to 31 January 2027": the end's year belongs to the start too.
+_WD_ANY = WD.replace("(?P<wd>", "(?:")
+RANGE_END = re.compile(rf"\s*(?:–|—|-|to|until|till|through)\s*{_WD_ANY}(?:\d{{1,2}}(?:st|nd|rd|th)?(?:\s+of)?\s+{MON.replace('(?P<mon>', '(?P<m1>')}\.?"
+                       rf"|{MON.replace('(?P<mon>', '(?P<m2>')}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?),?\s+(?P<ry>\d{{4}})\b", re.I)
+
+
+def range_year(text, end, mo):
+    """The year of a yearless date that starts a range ending in a dated day, or None."""
+    m = RANGE_END.match(text, end)
+    if not m:
+        return None
+    end_mo = MONTHS[(m.group("m1") or m.group("m2")).lower()[:3]]
+    return int(m.group("ry")) - (1 if mo > end_mo else 0)
 
 
 def find_dates(text, today, us):
@@ -94,6 +107,8 @@ def find_dates(text, today, us):
                     y = int(g["y"]) if g.get("y") else None
                     if not 1 <= d <= 31:
                         continue
+                if y is None and kind in ("dm", "md"):
+                    y = range_year(text, m.end(), mo)
                 if y is None:
                     y = today.year
                     try:

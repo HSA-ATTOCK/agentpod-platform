@@ -58,6 +58,20 @@ def result_line(out):
     return lines[0]
 
 
+def counts_add_up(out):
+    """RESULT counts every finding: the lines shown plus N for each "…and N more" line, which stands for N unlisted ones."""
+    import re
+    total = {"PROBLEM": 0, "CHECK": 0}
+    for line in out.splitlines():
+        kind = line.split(":", 1)[0]
+        if kind in total:
+            more = re.search(r"…and (\d+) more", line)
+            total[kind] += int(more.group(1)) if more else 1
+    m = re.match(r"RESULT: (\d+) problems?, (\d+) checks?", result_line(out))
+    assert (int(m.group(1)), int(m.group(2))) == (total["PROBLEM"], total["CHECK"]), f"{total} vs {m.group(0)}:\n{out}"
+    return total
+
+
 def common():
     sys.path.insert(0, SCRIPTS)
     import _common
@@ -354,6 +368,28 @@ def case_xlsx_errors_and_text_numbers():
     assert code == 0, out
     expect(out, "#DIV/0!", "PROBLEM: 1 number stored as text", "CHECK: fullCalcOnLoad")
     result_line(out)
+
+
+@case("check_xlsx")
+def case_xlsx_long_error_list_counts_every_cell():
+    rows = [["Item", "Value"]] + [[f"Ratio {i}", "=1/0"] for i in range(25)]
+    code, out = run("check_xlsx", _book("many-errors.xlsx", rows))
+    assert code == 0, out
+    assert counts_add_up(out)["PROBLEM"] == 25, out
+
+
+@case("check_xlsx")
+def case_xlsx_text_criteria_that_look_like_dates():
+    """The formulas library reads "M1" or "T1" as a date, so SUMIFS on such labels matched every row (a false PROBLEM)."""
+    rows = [["Ref", "Shift", "Hours", "", "Ref", "Shift", "Label", "Total"],
+            ["C1", "M1", 2, "", "C1", "M1", "Twocond", '=SUMIFS($C$2:$C$5,$A$2:$A$5,E2,$B$2:$B$5,F2)'],
+            ["C1", "M2", 5, "", "", "", "Literal", '=SUMIFS($C$2:$C$5,$A$2:$A$5,"C2",$B$2:$B$5,"M2")'],
+            ["C2", "M1", 7, "", "", "", "Counted", '=COUNTIFS($A$2:$A$5,"C1",$B$2:$B$5,"T1")'],
+            ["C2", "M2", 11, "", "", "", "Over five", '=SUMIFS($C$2:$C$5,$C$2:$C$5,">5")']]
+    code, out = run("check_xlsx", _book("shifts.xlsx", rows), "--expect", "Twocond=2", "--expect", "Literal=11",
+                    "--expect", "Counted=0", "--expect", "Over five=18")
+    assert code == 0, out
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
 
 
 @case("check_xlsx")
@@ -671,6 +707,21 @@ def case_csv_gmail_drafts():
 
 
 @case("check_csv")
+def case_csv_gmail_drafts_marks_the_owner_will_see():
+    """A [TO CONFIRM] in a draft the owner must check first is a CHECK (the prompt allows it); one in the owner's note isn't counted."""
+    head = "message_id,to,subject,body,priority,owner_needed,note_for_owner\n"
+    flagged = head + ('18d1,sam@example.com,Interview,"Hi Sam, could you come in on [TO CONFIRM: interview date]?",high,yes,'
+                      '"Pick the [TO CONFIRM] date, then send"\n'
+                      '18d2,jo@example.com,Re: hours,"Hi Jo, we open at 8.",low,no,\n')
+    code, out = run("check_csv", _csv("flagged-drafts.csv", flagged), "--for", "gmail-drafts")
+    assert code == 0, out
+    expect(out, "CHECK:", "1 [TO CONFIRM] mark", "row 2")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out
+    unflagged = head + '18d3,al@example.com,Order,"Hi Al, it ships on [TO CONFIRM: date].",low,no,\n'
+    code, out = run("check_csv", _csv("unflagged-drafts.csv", unflagged), "--for", "gmail-drafts")
+    expect(out, "PROBLEM:", "[TO CONFIRM]")  # nobody is asked to look before it's sent
+
+@case("check_csv")
 def case_csv_generic_encoding_and_odd():
     f = _csv("win.csv", "name,city\nRenée,Zürich\n", encoding="cp1252")
     code, out = run("check_csv", f, "--for", "generic")
@@ -690,6 +741,18 @@ def _txt(name, text):
     with open(f, "w", encoding="utf-8") as fh:
         fh.write(text)
     return f
+
+
+@case("check_dates")
+def case_dates_range_takes_its_year():
+    """"1 Jan–30 Nov 2026" is one range: its start is 1 January 2026, not the coming 1 January 2027."""
+    f = _txt("range.md", "Sales from 1 Jan–30 Nov 2026 rose 8%. Orders from 1 December to 31 January 2027 doubled. Report on 3 March.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    assert code == 0, out
+    expect(out, "1 January 2026", "1 December 2026", "Sunday 31 January 2027")
+    import re
+    assert not re.search(r"(?<!\d)1 January 2027", out), out  # (31 January 2027 is the range's real end)
+    assert "3 March 2026" not in out, out  # a date on its own still means the coming one
 
 
 @case("check_dates")
@@ -839,6 +902,25 @@ def case_claims_clean_docx():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+
+@case("check_claims")
+def case_claims_ordinary_words_and_long_lists():
+    """Ordinals, verbs and the required draft notice aren't claims; a long list counts every claim and shows words first."""
+    facts = _txt("BRIEF5.md", BRIEF)
+    plain = _txt("plain.md", "If the first parcel is lost, we send another in the first week. Leading a shift means opening up. "
+                             "Please add the person's first name. DRAFT – for review by a qualified lawyer before use.\n")
+    code, out = run("check_claims", plain, "--facts", facts)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    code, out = run("check_claims", _txt("claims2.md", "The first bakery in Hackney to bake rye. Hackney's first sourdough school. "
+                                                       "The leading bakery in Hackney.\n"), "--facts", facts)
+    low = out.lower()
+    assert "first bakery" in low and "hackney's first" in low and "leading bakery" in low, out
+    many = _txt("many.md", "".join(f"Item {i} costs £{i}.50. " for i in range(101, 146)) + "Our award-winning loaf.\n")
+    code, out = run("check_claims", many, "--facts", facts)
+    assert "award-winning" in out, out  # a claim word isn't hidden behind 45 prices
+    assert result_line(out) == "RESULT: 0 problems, 46 checks", out  # every claim counted, not just the lines shown
+    counts_add_up(out)
+
 @case("check_numbers")
 def case_numbers_against_data():
     # Net profit is a formula, so it only has a value once the workbook is recalculated.
@@ -852,6 +934,17 @@ def case_numbers_against_data():
     code, out = run("check_numbers", report, "--data", data, "--tolerance", "0.5%")
     assert result_line(out) == "RESULT: 0 problems, 1 check", out
 
+
+
+@case("check_numbers")
+def case_numbers_long_list_counts_every_figure():
+    data = _txt("small.csv", "month,sales\nJan,100\n")
+    report = _txt("long.md", "".join(f"Line {i}: £{i},250 of sales. " for i in range(11, 56)) + "\n")
+    code, out = run("check_numbers", report, "--data", data)
+    assert code == 0, out
+    expect(out, "more figures")
+    assert result_line(out) == "RESULT: 0 problems, 45 checks", out  # 45 figures missing, though only 40 are listed
+    counts_add_up(out)
 
 @case("check_numbers")
 def case_numbers_accounts_export_with_a_title_line():
@@ -951,6 +1044,36 @@ def case_privacy_never_anywhere():
 
 
 @case("check_privacy")
+def case_privacy_reads_spreadsheets():
+    """A workbook is a zip: it was skipped as binary, so a card number in a chart's data sheet passed."""
+    site = _site("chart-data", {"notes.md": "Monthly sales chart for the website.\n"})
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Customer", "Email", "Card"])
+    ws.append(["Jo Bloggs", "jo.bloggs@gmail.com", "4111 1111 1111 1111"])
+    wb.save(os.path.join(site, "orders.xlsx"))
+    code, out = run("check_privacy", site, "--for", "public", "--facts", _txt("PF.md", PRIVACY_FACTS))
+    assert code == 0, out
+    expect(out, "card number ending 1111", "j…@gmail.com", "orders.xlsx")
+    clean = _site("chart-data-clean", {"notes.md": "Monthly sales chart.\n"})
+    _book(os.path.join("chart-data-clean", "sales.xlsx"), [["Month", "Sales"], ["Jan", 100]])
+    code, out = run("check_privacy", clean, "--for", "public", "--facts", _txt("PF3.md", PRIVACY_FACTS))
+    expect(out, "in 2 files")  # the workbook is counted, not skipped
+    assert "4111 1111 1111 1111" not in out, out  # never printed in full
+    code, out = run("check_privacy", os.path.join(site, "orders.xlsx"), "--for", "public", "--facts", _txt("PF2.md", PRIVACY_FACTS))
+    expect(out, "card number ending 1111", "j…@gmail.com")
+
+
+@case("check_privacy")
+def case_privacy_long_list_counts_every_detail():
+    page = _txt("guestbook.md", "".join(f"Thanks to guest{i}@gmail.com for the kind words. " for i in range(35)) + "\n")
+    code, out = run("check_privacy", page, "--for", "public")
+    assert code == 0, out
+    assert counts_add_up(out)["PROBLEM"] >= 35, out
+
+
+@case("check_privacy")
 def case_privacy_public_and_facts():
     facts = _txt("PRIVACY-BRIEF.md", PRIVACY_FACTS)
     site = _site("bakery-site", {
@@ -1006,14 +1129,26 @@ def case_uk_bad_details():
 
 
 @case("check_uk_details")
+def case_uk_drama_numbers_and_colours():
+    """Hex colours aren't postcodes; drama-range mobiles and 01632 numbers are found though the phone library calls them invalid."""
+    f = _txt("brand.md", "Brand colours: #E3F0EE (mint) and #B33A23. Call 07700 900123 or 01632 960123. Shop: 41 Tib Street, Manchester M4 1LA.\n")
+    code, out = run("check_uk_details", f)
+    assert code == 0, out
+    expect(out, "CHECK: phone number 07700 900123", "CHECK: phone number 01632 960123", "drama")
+    low = out.lower()
+    assert "e3f" not in low and "isn't a valid uk number" not in low, out
+    assert result_line(out) == "RESULT: 0 problems, 2 checks", out
+
+
+@case("check_uk_details")
 def case_uk_facts_and_clean():
     facts = _txt("UK-BRIEF.md", "Hearth & Crumb Ltd, company number 14829301, VAT GB 999 9999 73. Phone 0161 496 0732. 41 Tib Street, Manchester M4 1LA.\n")
     clean = _txt("footer.md", "Hearth & Crumb Ltd · Company no. 14829301 · VAT reg. GB999999973 · 0161 496 0732 · 41 Tib Street, Manchester M4 1LA\n"
                  "Wholesale enquiries: 0121 234 5678. Scottish partner SC123456, charity no. SC012345, FCA FRN 123456.\n")
     code, out = run("check_uk_details", clean, "--facts", facts)
     assert code == 0, out
-    expect(out, "OK:", "format only")
-    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    expect(out, "OK:", "format only", "CHECK: phone number 0161 496 0732", "in the brief", "confirm the real number")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out  # the brief's own number is still a drama number: said once
     wrong = _txt("footer2.md", "Company no. 14829310 · VAT GB999999973 · 41 Tib Street, Manchester M4 1AL\n")
     code, out = run("check_uk_details", wrong, "--facts", facts)
     expect(out, "PROBLEM: company number 14829310", "brief (14829301)", "PROBLEM: postcode M4 1AL", "brief (M4 1LA)")
@@ -1051,6 +1186,16 @@ def case_plain_hard_text():
     assert code == 0, out
     expect(out, "PROBLEM: reading ease", "target 60", "CHECK: 45 words", "“hereinafter”", "plain alternative", "capitals", "click here")
     assert len([l for l in out.splitlines() if l.startswith("PROBLEM:")]) == 1, out  # everything else is judgement: CHECK
+
+
+@case("check_plain")
+def case_plain_long_sentence_list_counts_every_one():
+    long = "We bake bread and cakes every morning for the shop and for the cafes and offices nearby who order from us each week of the year and more"
+    f = _txt("long-sentences.md", " ".join(f"{long} number {i}." for i in range(14)) + "\n")
+    code, out = run("check_plain", f, "--for", "public")
+    assert code == 0, out
+    expect(out, "more sentences over")
+    assert counts_add_up(out)["CHECK"] >= 14, out
 
 
 @case("check_plain")
@@ -1191,6 +1336,80 @@ def case_brief_prose_and_lists():
            "OK: FOUND booking form: preferred days/times", "OK: FOUND Accepts Bupa and AXA Health insurance")  # "/" also matches "and"; 3 words also try the first 2
     assert result_line(out) == "RESULT: 1 problem, 0 checks", out
 
+
+
+BRIEF_BABA = (  # the way Baba briefs a specialist: "Label: sentences" lines, no bullets
+    "Goal: the owner wants a November management pack: how the business is doing year to date, cash position and runway, "
+    "who owes money (and a chase list), DSO for wholesale customers, and how many pounds of sales a month she needs to break even.\n"
+    "Data (saved unchanged from Xero by me): work/finance/pl.csv. I saved the bank statement as uploads/bank.csv. Today is 6 December 2026.\n"
+    "Questions: the owner asks: \"How did online sales do in 2026? Which kits sell best, what's my average order, are people coming back, "
+    "and which months were strongest?\" She wants to decide which kits to push for Christmas and January.\n"
+    "Output: the triage table and the drafts file so I can create Gmail drafts, plus the top contact reasons with fixes. "
+    "Flag anything for the owner. Your report: the direct answers with figures. Done = figures reconcile.\n"
+    "Deliver: outputs/sales.xlsx (summary sheet, monthly table) and 2–3 charts as PNG in outputs/.\n")
+
+
+@case("check_brief")
+def case_brief_in_babas_format():
+    """Baba writes briefs as "Goal: / Output:" sentences: the lists, questions and deliverables in them become items."""
+    folder = path("baba-brief")
+    os.makedirs(folder, exist_ok=True)
+    brief = os.path.join(folder, "brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write(BRIEF_BABA)
+    code, out = run("check_brief", "--draft", brief)
+    assert code == 0, out
+    with open(os.path.join(folder, "CHECKLIST.draft.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    whats = [l[2:].split(" :: ")[0] for l in text.splitlines() if l.startswith("- ")]
+    for what in ("how the business is doing year to date", "cash position and runway", "who owes money (and a chase list)",
+                 "DSO for wholesale customers", "how many pounds of sales a month she needs to break even",
+                 "How did online sales do in 2026", "Which kits sell best", "what's my average order", "are people coming back",
+                 "which months were strongest", "She wants to decide which kits to push for Christmas and January",
+                 "the triage table", "the drafts file so I can create Gmail drafts", "the top contact reasons with fixes",
+                 "Flag anything for the owner", "Your report: the direct answers with figures", "summary sheet", "monthly table",
+                 "2–3 charts as PNG in outputs/"):
+        assert what in whats, (what, whats)
+    for noise in ("saved", "Today is", "Done", "Data", "outputs/sales.xlsx"):  # inputs and the done line aren't things to deliver
+        assert not any(w.startswith(noise) for w in whats), (noise, whats)
+    assert "no bullets or headings" not in text, text
+    assert all(" :: " in l and l.split(" :: ")[1].strip() for l in text.splitlines() if l.startswith("- ")), text  # every item has a term
+
+
+BRIEF_BABA_LISTS = (
+    "Goal: design spec for Brightline's new website (4 pages: Home, Services & prices, About us, Book an appointment). "
+    "Facts: uploads/cv-1.txt and work/briefs/notes.md.\n"
+    "Also: the owner wants to choose between 2 text-logo ideas: make them as SVG files for the chooser.\n"
+    "Need: job description + job ad (ad for Indeed and the café's Instagram), an interview kit with scoring guide, screening of the "
+    "4 CVs against the must-haves, candidate email drafts (invite for the shortlisted, kind rejection for the others), and the role details file.\n"
+    "Output: outputs/plan.docx (about 8–10 pages: contents page, page numbers, one simple chart of 2026 monthly sales, executive summary first) "
+    "AND a PDF version outputs/plan.pdf. Deliverables: outputs/social.xlsx (+ CSV), the posts document, and 3 branded graphics as PNG "
+    "(one tip card, one offer card for free delivery over £45, one 'open hours' card), outputs/ad.txt and outputs/logo-1.svg.\n")
+
+
+@case("check_brief")
+def case_brief_in_babas_format_lists():
+    """Lists in brackets after a label, "Need:" lists without "a"/"the", "AND", and the files to deliver (not the inputs)."""
+    folder = path("baba-brief-lists")
+    os.makedirs(folder, exist_ok=True)
+    brief = os.path.join(folder, "brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write(BRIEF_BABA_LISTS)
+    code, out = run("check_brief", "--draft", brief)
+    assert code == 0, out
+    with open(os.path.join(folder, "CHECKLIST.draft.md"), encoding="utf-8") as fh:
+        lines = [l[2:] for l in fh.read().splitlines() if l.startswith("- ")]
+    whats = [l.split(" :: ")[0] for l in lines]
+    for what in ("Home", "Services & prices", "About us", "Book an appointment", "make them as SVG files for the chooser",
+                 "job description", "job ad (ad for Indeed and the café's Instagram)", "an interview kit with scoring guide",
+                 "screening of the 4 CVs against the must-haves", "candidate email drafts", "invite for the shortlisted",
+                 "kind rejection for the others", "the role details file", "contents page", "page numbers",
+                 "one simple chart of 2026 monthly sales", "executive summary first", "a PDF version outputs/plan.pdf",
+                 "the posts document", "3 branded graphics as PNG", "one tip card", "one offer card for free delivery over £45",
+                 "one 'open hours' card", "file ad.txt", "file logo-1.svg", "file plan.docx"):
+        assert what in whats, (what, whats)
+    for noise in ("file cv-1.txt", "file notes.md"):  # files the brief gives as inputs aren't deliverables
+        assert noise not in whats, (noise, whats)
 
 def _gps_photo(name, size=(3000, 2000)):
     from PIL import Image
