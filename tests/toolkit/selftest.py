@@ -549,6 +549,103 @@ def case_text_odd_inputs():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+# ---------------------------------------------------------------------------------------------
+# check_csv
+# ---------------------------------------------------------------------------------------------
+LEAD_COLS = "profile_url,first_name,last_name,company_name,position,email,location,website,source,fit_reason,icebreaker,status"
+
+
+def _csv(name, text, encoding="utf-8"):
+    f = path(name)
+    with open(f, "w", encoding=encoding, newline="") as fh:
+        fh.write(text)
+    return f
+
+
+@case("check_csv")
+def case_csv_leads_routes():
+    rows = [
+        "https://www.linkedin.com/in/jane-baker-123,Jane,Baker,Hearth & Crumb,Owner,,London,hearthandcrumb.co.uk,Company site 2026-11-30,Independent bakery,,new",
+        ",Sam,Patel,Mill Lane Cafe,Owner,hello@milllane.example,Leeds,,Mill Lane site 2026-11-30,Cafe,,email only",
+        ",,,Rye & Co,,,York,https://ryeandco.example,Directory 2026-11-30,Deli,,website only",
+        ",,,Corner Deli,,,York,,Directory 2026-11-30,Deli,,no route",
+    ]
+    code, out = run("check_csv", _csv("leads.csv", LEAD_COLS + "\n" + "\n".join(rows) + "\n"), "--for", "leads")
+    assert code == 0, out
+    expect(out, "CHECK:", "1 row has no contact route", "row 5")
+    expect_none(out)  # a row with an email but no profile_url is fine
+    none = [LEAD_COLS] + [f",,,Shop {i},,,York,,Directory 2026-11-30,Deli,,new" for i in range(3)]
+    code, out = run("check_csv", _csv("leads-none.csv", "\n".join(none) + "\n"), "--for", "leads")
+    expect(out, "PROBLEM: no row has a contact route")
+
+
+@case("check_csv")
+def case_csv_leads_duplicates_and_bad_values():
+    rows = [
+        ",,,Hearth & Crumb Ltd,,info@hearth.example,London,,Site 2026-11-30,Bakery,,new",
+        ",,,hearth and crumb,,,London,hearth.example,Directory 2026-11-30,Bakery,,new",
+        "https://www.linkedin.com/in/amy-1,Amy,Lee,Oven Co,Owner,,Hull,,Site 2026-11-30,Bakery,,new",
+        "https://www.linkedin.com/in/bo-2,Bo,Chan,Oven Co,Baker,,Hull,,Site 2026-11-30,Bakery,,new",
+        "https://www.linkedin.com/company/oven-co,Cy,Dee,Kiln,Owner,not-an-email,Hull,,Site 2026-11-30,Bakery,[TO CONFIRM],new",
+    ]
+    code, out = run("check_csv", _csv("leads-dup.csv", LEAD_COLS + "\n" + "\n".join(rows) + "\n"), "--for", "leads")
+    expect(out, "PROBLEM: duplicate", "Hearth & Crumb", "rows 2 and 3")
+    assert "Oven Co" not in " ".join(l for l in out.splitlines() if "duplicate" in l), out  # two people at one firm is fine
+    expect(out, "linkedin.com/in/", "not-an-email", "[TO CONFIRM]")
+
+
+@case("check_csv")
+def case_csv_buffer():
+    head = "Text,Image URL,Tags,Posting Time\n"
+    code, out = run("check_csv", _csv("buffer-instagram-jan.csv", head +
+                    "New loaf #bread,,,2099-01-05 09:00\n"
+                    "Old post,https://cdn.example/a.jpg,,2020-01-01 09:00\n"
+                    "Bad time,https://cdn.example/b.jpg,,05/01/2099 9am\n"), "--for", "buffer")
+    assert code == 0, out
+    expect(out, "PROBLEM:", "row 2", "image", "in the past", "YYYY-MM-DD HH:mm")
+    good = head + "Fresh bread today #bakery,https://cdn.example/a.jpg,,2099-01-05 09:00\n"
+    code, out = run("check_csv", _csv("buffer-instagram-ok.csv", good), "--for", "buffer")
+    expect_none(out)
+    code, out = run("check_csv", _csv("buffer-facebook.csv", head + "Text only is fine on Facebook,,,\n"), "--for", "buffer")
+    expect_none(out)
+    code, out = run("check_csv", _csv("buffer-x.csv", "text,image url\nhi,\n"), "--for", "buffer", "--channel", "x")
+    expect(out, "PROBLEM:", "Text", "Image URL")  # Buffer's column names are case-sensitive
+
+
+@case("check_csv")
+def case_csv_gmail_drafts():
+    head = "message_id,to,subject,body,priority,owner_needed,note_for_owner\n"
+    bad = head + ('18c2,ann@example.com,Your order,"Hi Ann,\nNote: check the refund first.\nThanks",high,yes,\n'
+                  '18c3,bo@example.com,Re: hours,"Hi Bo, we open at 8.",low,no,\n')
+    code, out = run("check_csv", _csv("drafts.csv", bad), "--for", "gmail-drafts")
+    assert code == 0, out
+    expect(out, "PROBLEM:", "row 2", "Note:", "note_for_owner")
+    hr = "message_id,to,subject,body,note_for_owner\n,,Your application,\"Hi Priya, thanks for applying.\",Add Priya's email: the CV came as a file\n"
+    code, out = run("check_csv", _csv("hr-drafts.csv", hr), "--for", "gmail-drafts")
+    expect_none(out)
+    expect(out, "CHECK:", "Baba must fill")
+    marked = "message_id,to,subject,body,note_for_owner\n,[TO CONFIRM: Priya's email],Your application,Hi Priya.,Find her email\n"
+    code, out = run("check_csv", _csv("marked.csv", marked), "--for", "gmail-drafts")
+    expect(out, "PROBLEM:", "[TO CONFIRM]")
+    assert "aren't email addresses" not in out, out  # reported once, as a mark to fill in
+    bom = "﻿message_id;to;subject;body;note_for_owner\n18c4;cy@example.com;Booking;Hi Cy, see you at 10.;Nothing to check\n"
+    code, out = run("check_csv", _csv("semi.csv", bom), "--for", "gmail-drafts")
+    expect_none(out)
+    assert "missing" not in out.lower(), out
+
+
+@case("check_csv")
+def case_csv_generic_encoding_and_odd():
+    f = _csv("win.csv", "name,city\nRenée,Zürich\n", encoding="cp1252")
+    code, out = run("check_csv", f, "--for", "generic")
+    expect(out, "PROBLEM:", "UTF-8")
+    code, out = run("check_csv", _csv("ok.csv", "email,first_name,step1_subject\na@example.com,Al,Idea for {company_name}\n"), "--for", "generic")
+    expect_none(out)  # merge fields are expected in an outreach-tool import
+    for args in ([path("ok.csv")], [path("ok.csv"), "--for", "heyreach"], [_csv("empty.csv", ""), "--for", "generic"]):
+        code, out = run("check_csv", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
