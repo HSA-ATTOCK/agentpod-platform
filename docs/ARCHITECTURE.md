@@ -55,6 +55,11 @@ measuring quality and cost on real tasks.
 - All agents share the session's sandbox: code, files and data one agent creates are
   available to the others.
 - Every session gets a spending cap so one task can't run up an unexpected bill.
+- Specialists also have the **Baba toolkit**, a skill with small Python checkers (`baba/toolkit/`, uploaded by
+  `npm run baba:setup` and pinned to a version in `baba.lock.json`). They run in the sandbox on the agent's own files:
+  document layout, recalculated spreadsheet formulas, figures against their data, colour contrast, text lengths,
+  plain English, import files, dates, claims, personal data, UK business details and the brief. Each prints
+  PROBLEM/CHECK lines and one RESULT line. They need no network and no keys, and they never change the files they check.
 
 ### Example: "Build me a website for my bakery"
 

@@ -61,3 +61,8 @@ Instructions, tools and default models are in `baba/team.mjs` (versioned in git)
 - Baba itself also uses the model on its row, unless the person picks another model under the message box. That choice is only for Baba itself, in that chat. Specialists always use the model set here, because Claude can't change a specialist's model for one chat.
 - Behind the scenes, Baba's team points at a fixed version of each specialist. Changing a specialist's model saves the team again, so Baba uses the new version. If a chat ever still shows a specialist's old model, press **Re-apply team to Claude**.
 - **New instructions and tools** (after an update to `baba/`) live on Claude, not in the app, so deploying doesn't send them. Run `npm run baba:setup` in the Codespace after deploying. Admin → System health shows **"Agents' instructions on Claude"** in red until you do.
+
+**The Baba toolkit** (checking tools the specialists run before they report, in `baba/toolkit/`):
+- `npm run baba:setup` uploads it to Claude as the skill "baba-toolkit" first, and attaches it to every specialist. It uploads a new version only when the files changed. If the upload fails, nothing else is changed: see TROUBLESHOOTING.
+- To check the agents can use it, run `npm run baba:check-toolkit`. It runs one short session with the Writer (capped at $0.20) and prints PASS, or FAIL with what to do next.
+- To test the tools themselves without Claude: `python3 tests/toolkit/selftest.py`.

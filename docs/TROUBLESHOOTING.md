@@ -25,5 +25,8 @@
 | A custom agent's OpenAI/Gemini model disappeared | Its API key was removed or the admin removed the model | Admin → Settings → Other AI models, and the server's API keys. |
 | Knowledge search misses obvious matches | Keyword search only | Add `OPENAI_API_KEY` or `VOYAGE_API_KEY` for search by meaning. |
 | Long document cut off | Older chat before part-reading | Ask again; Baba reads Google Docs in parts until the end. |
+| `npm run baba:setup` says "Couldn't upload the Baba toolkit" | Wrong or missing `ANTHROPIC_API_KEY`, no network, or the account can't create skills | Check the key in `.env.local` and run setup again. Nothing else was changed, so it's safe to retry. If it still fails, run `python3 tests/toolkit/selftest.py` to rule out a broken file, and send the error. |
+| `npm run baba:check-toolkit` says FAIL | The toolkit isn't uploaded or attached yet, or the agent didn't use it | Run `npm run baba:setup`, then the check again. If it still fails, send its output (it shows the agent's reply). |
+| An agent's report lists a toolkit PROBLEM it says doesn't apply | The tool can't know every context | That's allowed: the agent must say why. If the same false alarm keeps coming back, send the file and the line. |
 
 Logs: server errors are one JSON line each (`"level":"error"`). Admin → System health shows dependencies and recent failed tasks.
