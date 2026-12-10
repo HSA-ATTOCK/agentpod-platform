@@ -1644,6 +1644,27 @@ export type Database = {
         }
         Relationships: []
       }
+      maintenance_visitors: {
+        Row: {
+          email: string
+          last_seen_at: string
+          notified_at: string | null
+          user_id: string
+        }
+        Insert: {
+          email: string
+          last_seen_at?: string
+          notified_at?: string | null
+          user_id: string
+        }
+        Update: {
+          email?: string
+          last_seen_at?: string
+          notified_at?: string | null
+          user_id?: string
+        }
+        Relationships: []
+      }
       message_feedback: {
         Row: {
           admin_note: string

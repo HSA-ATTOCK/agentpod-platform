@@ -574,9 +574,11 @@ export function SettingsForm(props: {
   defaultTaskCapUsd: number;
   externalModels: OutsideModel[];
   providers: Record<"anthropic" | "openai" | "google", boolean>;
+  /** People who ran into maintenance and get a "we're back" email when it's turned off */
+  maintenanceWaiting?: number;
 }) {
   const { run, busy, error, toast } = useAdminAction();
-  const { externalModels, providers, ...rest } = props;
+  const { externalModels, providers, maintenanceWaiting = 0, ...rest } = props;
   const [f, setF] = useState({ ...rest, defaultMonthlyLimitUsd: String(props.defaultMonthlyLimitUsd), defaultTaskCapUsd: String(props.defaultTaskCapUsd) });
   const [models, setModels] = useState(externalModels.map((m) => ({ ...m, inputPerMTok: String(m.inputPerMTok), outputPerMTok: String(m.outputPerMTok), fallback: m.fallback ?? "" })));
   const setModel = (i: number, patch: Partial<(typeof models)[number]>) => setModels(models.map((m, j) => (j === i ? { ...m, ...patch } : m)));
@@ -601,7 +603,12 @@ export function SettingsForm(props: {
       <Row title="Approve new accounts" text="New sign-ups wait on a review screen until an administrator approves them. People invited to a workspace are approved automatically.">
         <Switch checked={f.requireApproval} label="Approve new accounts" onChange={(v) => setF({ ...f, requireApproval: v })} />
       </Row>
-      <Row title="Maintenance mode" text="Only platform administrators can use the app and Baba. Everyone else sees the message below.">
+      <Row
+        title="Maintenance mode"
+        text={`Only platform administrators can use the app and Baba. Everyone else sees the message below. When you turn it off, only the people who tried to use Baba meanwhile get one "Baba is back" email${
+          maintenanceWaiting ? ` (${maintenanceWaiting} ${maintenanceWaiting === 1 ? "person is" : "people are"} waiting for it now)` : ""
+        }.`}
+      >
         <Switch checked={f.maintenanceMode} label="Maintenance mode" onChange={(v) => setF({ ...f, maintenanceMode: v })} />
       </Row>
       <Input id="s-maint" label="Maintenance message" value={f.maintenanceMessage} onChange={(e) => setF({ ...f, maintenanceMessage: e.target.value })} />

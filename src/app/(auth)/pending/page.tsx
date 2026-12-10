@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { routes } from "@/config/routes";
 import { getAppContext, mfaPending } from "@/lib/data/context";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
+import { noteMaintenanceVisitor } from "@/lib/platform/maintenance";
 import { notifyAdminsOfRegistration } from "@/lib/platform/registrations";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
@@ -57,8 +58,15 @@ async function Status() {
       if (await mfaPending(supabase)) redirect(`${routes.twoFactor}?next=${encodeURIComponent(routes.ask)}`);
       return <StatusCard icon={ShieldAlert} title={PROBLEM.title} text={PROBLEM.text} email={account.email} />;
     }
+    // Only people who run into maintenance get the "we're back" email when it ends
+    await noteMaintenanceVisitor(account.userId, account.email);
     return (
-      <StatusCard icon={Wrench} title="Down for maintenance" text={settings.maintenanceMessage} email={account.email} />
+      <StatusCard
+        icon={Wrench}
+        title="Down for maintenance"
+        text={`${settings.maintenanceMessage} We'll email you at ${account.email} as soon as Baba is back.`}
+        email={account.email}
+      />
     );
   }
 

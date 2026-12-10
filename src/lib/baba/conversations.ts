@@ -8,6 +8,7 @@ import { taskEmail, type TaskEmailKind } from "@/lib/email/templates";
 import { babaLessonsForPrompt } from "@/lib/feedback/feedback";
 import { memoryForPrompt } from "@/lib/knowledge/knowledge";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
+import { noteMaintenanceVisitor } from "@/lib/platform/maintenance";
 import { checkSpendAlerts } from "@/lib/platform/spend-alerts";
 import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -70,6 +71,8 @@ export async function babaGate({ write, workspaceId }: { write: boolean; workspa
   }
   const settings = await getPlatformSettings(ctx.supabase);
   if (settings?.maintenanceMode && !ctx.isPlatformAdmin) {
+    // They'll get a "we're back" email when maintenance is turned off
+    await noteMaintenanceVisitor(ctx.user.id, ctx.user.email);
     return { ok: false, response: Response.json({ error: settings.maintenanceMessage }, { status: 503 }) };
   }
   if (write && ctx.workspace.role === "viewer") {

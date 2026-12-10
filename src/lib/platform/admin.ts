@@ -1,6 +1,7 @@
 import "server-only";
 import { revalidateTag } from "next/cache";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
 import { routes } from "@/config/routes";
 import { babaConfig, getClaude } from "@/lib/baba/server";
 import { getAppContext, type AppContext } from "@/lib/data/context";
@@ -9,6 +10,7 @@ import { accountDecisionEmail, adminPasswordResetEmail } from "@/lib/email/templ
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { cancelSubscriptionsFor } from "@/lib/billing/stripe";
+import { emailMaintenanceVisitors } from "./maintenance";
 import { deleteWorkspaceCompletely } from "./workspace-delete";
 import type { ExternalModel } from "@/lib/ai/gateway";
 import type { Json, TablesUpdate } from "@/types/database";
@@ -298,8 +300,12 @@ export async function saveSettings(ctx: AdminContext, input: SettingsInput) {
     updated_by: ctx.user.id,
     updated_at: new Date().toISOString(),
   };
+  const { data: before } = await ctx.db.from("platform_settings").select("maintenance_mode").eq("id", 1).single();
   const { error } = await ctx.db.from("platform_settings").update(patch).eq("id", 1);
   if (error) throw new AdminError(error.message);
+  // Maintenance just ended: email the people who tried to use Baba meanwhile (only them), after
+  // the response so the admin doesn't wait for the emails
+  if (before?.maintenance_mode && !input.maintenanceMode) after(() => emailMaintenanceVisitors());
   revalidateTag("landing", "max");
   await audit({ ...actor(ctx), action: "settings.updated", targetType: "platform", details: patch });
 }

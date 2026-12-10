@@ -368,6 +368,14 @@ Notes:
 - The list of Baba's addresses (`src/lib/app-host.ts`) is also used by the tools. Hosts under `SITES_PUBLIC_DOMAIN` and the `SITES_PREVIEW_URL` host count as customers' sites, not Baba's.
 - Server-side requests to addresses that came from a user or Baba go through `publicOnlyAgent` (`src/lib/net/public-only.ts`). It refuses private addresses after DNS, on every connection.
 
+
+### C20. "Baba is back" emails after maintenance (2026-12-31)
+
+1. Run `supabase/migrations/20261231090000_maintenance_visitors.sql` in the Supabase SQL editor (safe to run again). It adds the list of people who tried to use Baba during maintenance; only the server can read it.
+2. Deploy. Nothing else to set: the emails go through the same Gmail sender as the other emails (without it they're skipped and tried again the next time maintenance is turned off).
+
+How it works: a signed-in person who opens Baba (or sends Baba a message) while maintenance mode is on is remembered, and the maintenance screen tells them "We'll email you at … as soon as Baba is back". When an admin turns maintenance off in Admin → Settings, only those people get one "Baba is back" email. Visitors who aren't signed in can't be emailed (Baba doesn't know their address).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

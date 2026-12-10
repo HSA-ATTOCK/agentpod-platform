@@ -4,12 +4,16 @@ import { AdminPage } from "@/components/admin/admin-page";
 import { DemoVideoForm } from "@/components/admin/landing-controls";
 import { parseExternalModels, providerConfigured } from "@/lib/ai/gateway";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
+import { maintenanceVisitorsWaiting } from "@/lib/platform/maintenance";
 
 export const metadata: Metadata = { title: "Platform settings" };
 
 async function Content() {
   const ctx = await requirePlatformAdmin();
-  const { data: s } = await ctx.db.from("platform_settings").select("*").eq("id", 1).single();
+  const [{ data: s }, maintenanceWaiting] = await Promise.all([
+    ctx.db.from("platform_settings").select("*").eq("id", 1).single(),
+    maintenanceVisitorsWaiting().catch(() => 0),
+  ]);
   if (!s) return <p className="text-sm text-danger">Platform settings are missing. Apply the database migrations.</p>;
   return (
     <div className="max-w-2xl space-y-6">
@@ -17,6 +21,7 @@ async function Content() {
         requireApproval={s.require_approval}
         maintenanceMode={s.maintenance_mode}
         maintenanceMessage={s.maintenance_message}
+        maintenanceWaiting={maintenanceWaiting}
         announcement={s.announcement ?? ""}
         defaultMonthlyLimitUsd={Number(s.default_monthly_limit_usd)}
         defaultTaskCapUsd={Number(s.default_task_cap_usd)}

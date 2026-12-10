@@ -3,6 +3,24 @@ import type { SubmissionRow } from "@/lib/sites/submission-format";
 import type { Email } from "./mailer";
 import { escape, layout } from "./layout";
 
+/** To someone who tried to use Baba during maintenance: it's working again. */
+export function backOnlineEmail(input: { to: string; url: string }): Email {
+  const line =
+    "Earlier you tried to use Baba while we were doing maintenance. That's finished: Baba is working again, and your chats, files and settings are all still there.";
+  return {
+    to: input.to,
+    subject: "Baba is back",
+    html: layout({
+      heading: "We're back",
+      paragraphs: [line, "Thanks for your patience."],
+      button: { label: "Open Baba", url: input.url },
+      preheader: "Maintenance is finished. Baba is working again.",
+      footer: "You're getting this one-time email because you tried to use Baba during maintenance.",
+    }),
+    text: `We're back\n\n${line}\n\nThanks for your patience.\n\nOpen Baba: ${input.url}`,
+  };
+}
+
 const ROLE: Record<string, string> = { owner: "Owner", admin: "Admin", member: "Member", viewer: "Viewer" };
 
 export function inviteEmail(input: { to: string; workspaceName: string; inviterName: string; role: string; url: string }): Email {
