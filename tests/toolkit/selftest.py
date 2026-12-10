@@ -294,6 +294,33 @@ def _pdf(name, text, font="Helvetica", letter=False):
 
 
 @case("check_doc")
+def case_doc_page_limit():
+    """Re-run: the Finance Analyst's first draft of a "1–2 page summary" was 3 pages, and check_doc said only "OK: A4 pages"."""
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+    f = path("three-pages.pdf")
+    pdf = canvas.Canvas(f, pagesize=A4)
+    for i in range(3):
+        pdf.setFont("Helvetica", 12)
+        pdf.drawString(72, 760, f"Management summary, page {i + 1}")
+        pdf.showPage()
+    pdf.save()
+    code, out = run("check_doc", f, "--pages", "1-2")
+    assert code == 0, out
+    expect(out, "PROBLEM:", "3 pages", "1–2")
+    code, out = run("check_doc", f, "--pages", "1–3")  # an en dash, as briefs write it
+    assert "PROBLEM" not in out, out
+    code, out = run("check_doc", f, "--pages", "2")
+    expect(out, "PROBLEM:", "3 pages")
+    code, out = run("check_doc", _docx("long-plan.docx", pages=3, page_field=True), "--pages", "1-2")
+    expect(out, "CHECK:", "rough")  # Word's count is an estimate here: look, don't fail it
+    assert "PROBLEM" not in out, out
+    for bad in ("x", "3-1", "0"):
+        code, out = run("check_doc", f, "--pages", bad)
+        assert code == 2 and "ERROR:" in out, (bad, out)
+
+
+@case("check_doc")
 def case_pdf_boxes_and_pages():
     f = _pdf("rupee.pdf", "Price ₹500 in Łódź\n**Total** due")
     code, out = run("check_doc", f)
@@ -1029,6 +1056,23 @@ def case_claims_ordinary_words_and_long_lists():
     counts_add_up(out)
 
 @case("check_numbers")
+def case_numbers_label_points_to_its_row():
+    """Re-run (grader A): "Rye & Caraway Kit sold 81" passed because 81 was another product's figure."""
+    book = _book("products.xlsx", [["Product", "Units", "Revenue"], ["Rye & Caraway Kit", 95, 1234.5], ["Country Kit", 81, 2000],
+                                   ["Starter Jar", 120, 900], ["Repeat rate", 0.635, None]], sheet="Products")
+    rep = _txt("products.md", "The Rye & Caraway Kit sold 81 units.\nThe Country Kit sold 81 units.\nStarter Jar revenue was £900.\n"
+                              "The repeat rate is 64% of customers.\nWe sold 120 units of one product.\n")
+    code, out = run("check_numbers", rep, "--data", book)
+    assert code == 0, out
+    flagged = [l for l in out.splitlines() if l.startswith("CHECK:")]
+    assert len(flagged) == 1 and "81" in flagged[0] and "Rye & Caraway Kit" in flagged[0] and "95" in flagged[0], out
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out  # 64% is 63.5% rounded; 120 has no label to follow
+    js = _txt("workings.json", '{"kits": {"rye_caraway_kit_units": 95, "country_kit_units": 81}}')
+    code, out = run("check_numbers", rep, "--data", js, book)
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out
+
+
+@case("check_numbers")
 def case_numbers_against_data():
     # Net profit is a formula, so it only has a value once the workbook is recalculated.
     data = _book("pack.xlsx", [["Item", "Value"], ["Sales", 11492.30], ["Margin", 0.12], ["Costs", 3000], ["Net profit", "=B2-B4"]], sheet="P&L")
@@ -1517,6 +1561,14 @@ def case_brief_in_babas_format_lists():
         assert what in whats, (what, whats)
     for noise in ("file cv-1.txt", "file notes.md"):  # files the brief gives as inputs aren't deliverables
         assert noise not in whats, (noise, whats)
+    expect(out, "check_doc.py", "--pages 8-10")  # "about 8–10 pages" is a length to check, not a word to find
+    with open(os.path.join(folder, "CHECKLIST.draft.md"), encoding="utf-8") as fh:
+        assert "--pages 8-10" in fh.read()
+    one = os.path.join(folder, "one.md")
+    with open(one, "w", encoding="utf-8") as fh:
+        fh.write("Output: outputs/pack.xlsx and a 1–2 page summary outputs/summary.pdf. Also a one-page flyer.\n")
+    code, out = run("check_brief", "--draft", one)
+    expect(out, "--pages 1-2", "--pages 1")
 
 def _gps_photo(name, size=(3000, 2000)):
     from PIL import Image

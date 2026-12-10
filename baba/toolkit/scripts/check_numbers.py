@@ -15,6 +15,8 @@ data at the precision it's written: £11.5k matches 11,492.30, 12% matches 0.12,
 
   - A figure that isn't in the data is a CHECK: correct it, or add the working to the data, so
     every figure in the report can be traced back.
+  - A figure whose label names a row, column or JSON key ("Rye & Caraway Kit sold 81") must be in
+    those cells: 81 found only in another product's row is a CHECK.
   - The same label with two different figures ("Net profit £8,510" in one place, "Net profit
     £8,150" in another), in one report or across several, is a PROBLEM. A label is the words
     just before the figure; figures for different periods ("in January", "monthly") are kept apart.
@@ -64,7 +66,14 @@ PERIOD_WORDS = {"monthly": "month", "month": "month", "months": "month", "weekly
                 "ytd": "ytd", "q1": "q1", "q2": "q2", "q3": "q3", "q4": "q4", "h1": "h1", "h2": "h2"}
 YEARISH = re.compile(r"^(?:fy)?\d{2,4}$|^(?:19|20)\d\d$")
 
-Fig = namedtuple("Fig", "num place sentence label shown period")
+Fig = namedtuple("Fig", "num place sentence label shown period aside")
+# "(up £1,214", "short by £1,326", "from £x to": a change or an aside, not the value its label names
+ASIDE = re.compile(r"(?:\(|\b(?:up|down|rose|fell|grew|dropped|increased?|decreased?|changed?|more|less|higher|lower|short|over|under|by|from|to|"
+                   r"gap|difference|of|about|around|nearly|almost|roughly|approximately)\b)\s*[-+−]?\s*$", re.I)
+Cell = namedtuple("Cell", "value words name where")  # a number in the data with the words that label it
+GENERIC = set("""total totals sale sales revenue revenues value values amount amounts number numbers average avg mean median per share
+rate rates order orders customer customers unit units price prices cost costs income profit profits loss losses net gross sold spent paid
+figure figures count counts sum all overall each new old main other column row sheet data""".split())
 
 
 def half_step(num, tol=0.0):
@@ -132,7 +141,43 @@ def figures_in(where, text):
             prev_end = end_of(nums[i - 1]) if i else 0
             next_start = nums[i + 1].start if i + 1 < len(nums) else len(sent)
             label, shown, period = label_and_period(sent, n.start, end_of(n), prev_end, next_start)
-            out.append(Fig(n, where, sent.strip(), label, shown, frozenset(period)))
+            after = [w for w in words_of(CUT.split(sent[end_of(n):next_start])[0]) if w.lower() not in FILLER][:1]
+            aside = bool(ASIDE.search(sent[prev_end:n.start])) or bool(label_words(" ".join(after)))  # "£190 interest": named after, not before
+            out.append(Fig(n, where, sent.strip(), label, shown, frozenset(period), aside))
+    return out
+
+
+def label_words(text):
+    """The specific words of a label: "The Rye & Caraway Kit sold" -> {rye, caraway, kit}."""
+    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", str(text or "")).replace("_", " ")
+    out = set()
+    for w in words_of(text):
+        w = w.lower().strip("'&-")
+        if len(w) < 3 or w in FILLER or w in GENERIC or is_period(w) or not w.isalpha():
+            continue
+        out.add(w[:-1] if w.endswith("s") and len(w) > 3 else w)
+    return frozenset(out)
+
+
+def is_label(v):
+    return isinstance(v, str) and 0 < len(v.strip()) <= 120 and not PLAIN.fullmatch(v.strip()) and re.search(r"[A-Za-z]{3}", v)
+
+
+def grid_cells(grid, sheet):
+    """Labelled numbers from one sheet or CSV: {(row, col): value} -> Cells with the text to their left and the header above."""
+    texts = {k: v.strip() for k, v in grid.items() if is_label(v)}
+    by_row, by_col = {}, {}
+    for (r, col), t in sorted(texts.items()):
+        by_row.setdefault(r, []).append((col, t))
+        by_col.setdefault(col, []).append((r, t))
+    out = []
+    for (r, col), v in grid.items():
+        for x in cell_numbers(v) if not is_label(v) else []:
+            left = [t for cc, t in by_row.get(r, []) if cc < col]
+            above = [t for rr, t in by_col.get(col, []) if rr < r][-1:]
+            words = label_words(" ".join(left + above))
+            if words:
+                out.append(Cell(x, words, left[0] if left else above[0], f"{sheet}{' ' if sheet else ''}row {r}"))
     return out
 
 
@@ -161,11 +206,23 @@ def cached_values(path):
         return []
 
 
+def book_cells(book, with_formulas):
+    sheets = {}
+    for k, v in book.cells.items():
+        sheets.setdefault(k[0], {})[k[1:]] = v
+    if with_formulas:
+        for k in book.formulas:
+            if (v := book.values.get(k)) is not None:
+                sheets.setdefault(k[0], {})[k[1:]] = v
+    return [cell for name, grid in sheets.items() for cell in grid_cells(grid, name)]
+
+
 def load_xlsx(path, report):
     book = cx.Book(path)
     vals = [x for v in book.cells.values() for x in cell_numbers(v)]
     n = len(book.formulas)
     if not n:
+        CELLS.extend(book_cells(book, False))
         return vals, ""
     why = ""
     if n > cx.MAX_FORMULAS:
@@ -175,6 +232,7 @@ def load_xlsx(path, report):
             book.recalc()
         except Exception as e:
             why = f"{type(e).__name__}: {c.short(str(e))}"
+    CELLS.extend(book_cells(book, not why))
     if not why:
         vals += [float(v) for k in book.formulas if isinstance(v := book.values.get(k), numbers.Number) and not isinstance(v, bool)]
         return vals, f"{n:,} formulas recalculated"
@@ -207,6 +265,11 @@ def csv_numbers(p):
         s = cell.strip()
         return float(re.sub(r"[^\d.-]", "", s)) if PLAIN.fullmatch(s) and re.search(r"\d", s) else None
 
+    CELLS.extend(grid_cells({(r, col): v for r, row in enumerate(grid, 1) for col, v in enumerate(row, 1)}, p.name))
+    for r, row in enumerate(grid, 1):  # each row's total carries the row's label
+        nums = [amount(v) for v in row]
+        if sum(x is not None for x in nums) >= 2 and (words := label_words(" ".join(v for v in row if is_label(v)))):
+            CELLS.append(Cell(sum(x for x in nums if x is not None), words, next(v for v in row if is_label(v)), f"{p.name} row {r}"))
     amounts = [[amount(cell) for cell in row] for row in grid]
     totals = [sum(x for x in row if x is not None) for row in amounts if sum(x is not None for x in row) >= 2]
     width = max((len(row) for row in amounts), default=0)
@@ -228,15 +291,19 @@ def load_data(path, report):
         if ext == ".json":
             vals = []
 
-            def walk(node):
+            def walk(node, keys=()):
                 if isinstance(node, dict):
-                    for v in node.values():
-                        walk(v)
+                    names = [v for v in node.values() if is_label(v)]  # {"product": "Rye Kit", "units": 95}: the row's name
+                    for k, v in node.items():
+                        walk(v, keys + (str(k), *names))
                 elif isinstance(node, list):
                     for v in node:
-                        walk(v)
+                        walk(v, keys)
                 else:
-                    vals.extend(cell_numbers(node))
+                    found = cell_numbers(node) if not is_label(node) else []
+                    vals.extend(found)
+                    words = label_words(" ".join(keys))
+                    CELLS.extend(Cell(x, words, " ".join(keys[-2:]), p.name) for x in found if words)
 
             walk(json.loads(p.read_text(encoding="utf-8-sig")))
             return vals, ""
@@ -293,6 +360,28 @@ def check_found(figs, index, tol, report):
     return missing
 
 
+def check_named(figs, missing, tol, report):
+    """A figure whose label names cells in the data must be one of them: 81 in another product's row isn't the kit's."""
+    flagged = []
+    for f in figs:
+        spec = label_words(f.shown) if f.label and not f.aside else frozenset()
+        if len(spec) < 2 or f.num.raw in missing:
+            continue  # one word ("discounts") names too many cells to hold a figure to
+        named = [cell for cell in CELLS if spec <= cell.words]  # every specific word of the label is in the data's label
+        if not named:
+            continue
+        if in_data(f.num, sorted(abs(cell.value) for cell in named), tol):
+            continue
+        flagged.append((f, named))
+    for f, named in flagged[:MAX_LINES]:
+        shown = ", ".join(f"{cell.value:,.2f}".rstrip("0").rstrip(".") if abs(cell.value) >= 1 else f"{cell.value:.4g}" for cell in named[:4])
+        report.check(f"{f.num.raw} after “{f.shown}” is in the data, but not in the cells that label names ({named[0].where} “{named[0].name}”: "
+                     f"{shown}{', …' if len(named) > 4 else ''}). Check it's the right figure ({f.place}: {c.short(f.sentence, 90)})")
+    if len(flagged) > MAX_LINES:
+        report.more(len(flagged) - MAX_LINES, f"…and {len(flagged) - MAX_LINES} more figures found only outside the cells their label names.")
+    return len(flagged)
+
+
 def check_labels(figs, report):
     groups = {}
     for f in figs:
@@ -312,6 +401,9 @@ def check_labels(figs, report):
             shown = first.shown[0].upper() + first.shown[1:]
             report.problem(f"“{shown}” is {first.num.raw} ({first.place}) but {' and '.join(listed)}. Use one figure everywhere, or say what each one covers.")
     return clashes, sum(len(fs) for fs in groups.values() if len(fs) > 1)
+
+
+CELLS = []  # filled as the data is read
 
 
 def main():
@@ -337,11 +429,12 @@ def main():
         report.finish()
     clashes, labelled = check_labels(figs, report)
     missing = check_found(figs, index, tol, report)
+    elsewhere = check_named(figs, missing, tol, report)
     if missing:
         n = sum(len(v) for v in missing.values())
         report.info(f"{n} of {len(figs)} figures aren't in the data. Correct each one, or add the working to the data so it can be traced. "
                     "Figures are matched at the precision written (£11.5k = 11,450 to 11,550; 12% = 0.12)" + (f", or within {args.tolerance}" if tol else "") + ".")
-    else:
+    elif not elsewhere:
         report.ok(f"{len(figs)} figure{'' if len(figs) == 1 else 's'} checked; all are in the data.")
     if labelled and not clashes:
         report.ok(f"{labelled} figures share a label with another, and they agree.")

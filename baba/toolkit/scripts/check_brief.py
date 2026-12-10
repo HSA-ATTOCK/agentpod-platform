@@ -281,6 +281,25 @@ def variants(kind, value):
     return [v]
 
 
+NUMBER_WORDS = {"one": 1, "single": 1, "two": 2, "three": 3, "four": 4, "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9, "ten": 10}
+LENGTH = re.compile(r"\b(?:(\d+)\s*(?:–|-|to)\s*(\d+)|(\d+|one|single|two|three|four|five|six|seven|eight|nine|ten))[\s-]+(pages?|slides?)\b", re.I)
+SITE_BEFORE = re.compile(r"\b(?:web\s*site|site|app|landing)\b[^.\n]{0,60}$", re.I)
+
+
+def lengths(text):
+    """"a 1–2 page summary", "about 8–10 pages", "a one-page flyer": lengths for check_doc --pages, not words to find.
+    "new website (4 pages: Home, About…)" counts a site's pages, which isn't a length."""
+    out = []
+    for m in LENGTH.finditer(text):
+        if SITE_BEFORE.search(text[:m.start()]):
+            continue
+        lo = int(m.group(1)) if m.group(1) else NUMBER_WORDS.get(m.group(3).lower()) or int(m.group(3))
+        hi = int(m.group(2)) if m.group(2) else lo
+        if 1 <= lo <= hi <= 200 and (lo, hi) not in [(a, b) for a, b, _, _ in out]:
+            out.append((lo, hi, m.group(0).strip(), "slide" if m.group(4).lower().startswith("slide") else "page"))
+    return out
+
+
 def draft(brief_path, out_path):
     text = Path(c.need_file(brief_path)).read_text(encoding="utf-8-sig", errors="replace")
     asked, unwanted, facts, seen = [], [], [], set()
@@ -305,6 +324,9 @@ def draft(brief_path, out_path):
                 continue
             seen.add(key)
             facts.append(f"- {kind} {value} :: " + " | ".join(variants(kind, value)))
+    sizes = lengths(text)
+    pages_flag = lambda lo, hi: f"--pages {lo}" if lo == hi else f"--pages {lo}-{hi}"
+    length_lines = [f'# Length: "{said}": check the finished PDF or deck with check_doc.py FILE {pages_flag(lo, hi)}' for lo, hi, said, _ in sizes]
     out = Path(out_path) if out_path else Path(brief_path).with_name("CHECKLIST.draft.md")
     lines = [
         f"# Checklist for {Path(brief_path).name}",
@@ -316,6 +338,7 @@ def draft(brief_path, out_path):
         "",
         "## Hard facts",
         *(facts or ["# (no phone numbers, emails, addresses, prices, times, dates, quoted names or file names found)"]),
+        *length_lines,
         "",
         *(["## Not wanted (this tool only finds what's there: check these by eye)", *(f"# - {u}" for u in unwanted), ""] if unwanted else []),
     ]
@@ -323,6 +346,8 @@ def draft(brief_path, out_path):
     report = c.Report()
     n = len(asked) + len(facts)
     report.ok(f"wrote {n} items to {out} ({len(asked)} asked for, {len(facts)} hard facts).")
+    for lo, hi, said, _ in sizes:
+        report.info(f'The brief sets a length ("{said}"): check the finished file with check_doc.py FILE {pages_flag(lo, hi)}.')
     report.info("Edit it now: remove what doesn't apply, fix the words after ::, and save it as CHECKLIST.md. Run --checklist before you report.")
     report.finish()
 

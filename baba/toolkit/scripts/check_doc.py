@@ -2,7 +2,7 @@
 """check_doc.py: checks a Word (DOCX), PDF or PowerPoint (PPTX) file before you deliver it.
 
 Usage:
-  python3 check_doc.py FILE [--paper a4|letter] [--png DIR]
+  python3 check_doc.py FILE [--paper a4|letter] [--pages 1-2] [--png DIR]
 
 Checks:
   DOCX  page size (A4 unless --paper letter), page numbers, an empty contents page, Markdown left in
@@ -11,6 +11,8 @@ Checks:
   PDF   page size and count, characters the font can't draw (shown as black boxes), the same text
         checks, and every page saved as a PNG picture for you to look at with the read tool.
   PPTX  empty placeholders, Markdown, small text, pictures without alt text, placeholders.
+  --pages 1-2 (or 8–10, or 1)  the length the brief asks for: a PDF or deck outside it is a PROBLEM;
+        a Word file's page count is only a rough estimate here, so for Word it's a CHECK.
 
 Example:
   python3 check_doc.py /mnt/session/outputs/business-plan.docx
@@ -28,6 +30,30 @@ import _common as c  # noqa: E402
 W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
 SIZES = {"A4": (210.0, 297.0), "US Letter": (215.9, 279.4)}
+
+
+def parse_pages(s):
+    m = re.fullmatch(r"\s*(\d+)\s*(?:(?:-|–|—|to)\s*(\d+)\s*)?", s or "")
+    lo, hi = (int(m.group(1)), int(m.group(2) or m.group(1))) if m else (0, 0)
+    if not m or lo < 1 or hi < lo:
+        c.usage_error(f'--pages must be a page count or range such as 2 or 1-2 (got "{s}").')
+    return lo, hi
+
+
+def check_length(report, n, limit, what="page", sure=True):
+    if not limit:
+        return
+    lo, hi = limit
+    want = f"{lo}" if lo == hi else f"{lo}–{hi}"
+    got = f"{n} {what}{'s' if n != 1 else ''}"
+    if lo <= n <= hi:
+        report.ok(f"{got}, within the {want} asked for")
+    elif not sure:
+        report.check(f"about {got} by a rough count, and {want} {what}s were asked for: check the real count in a PDF copy "
+                     "(check_doc.py on the PDF) or in Word.")
+    else:
+        fix = "shorten it (details can go in an appendix or the workbook)" if n > hi else "check nothing asked for is missing"
+        report.problem(f"{got}, but {want} {what}{'' if want == '1' else 's'} {'was' if want == '1' else 'were'} asked for: {fix}.")
 
 
 def paper_name(w_mm, h_mm):
@@ -142,7 +168,9 @@ def check_docx(path, args, report):
             pages = max(pages, int(m.group(1)))
     except (KeyError, zipfile.BadZipFile):
         pass
-    report.info(f"Word document: about {pages} page{'s' if pages != 1 else ''}, {words} words.")
+    report.info(f"Word document: about {pages} page{'s' if pages != 1 else ''} (a rough count from words and page breaks: "
+                f"tables and pictures aren't counted), {words} words.")
+    check_length(report, pages, args.pages, sure=False)
 
     # Page numbers: a PAGE field in any header or footer
     has_page = False
@@ -238,6 +266,7 @@ def check_pdf(path, args, report):
         sizes.append((f"page {i}", paper_name(float(box.width) * 25.4 / 72, float(box.height) * 25.4 / 72)))
     report.info(f"PDF: {len(pages)} page{'s' if len(pages) != 1 else ''}.")
     check_paper(report, sizes, args.paper)
+    check_length(report, len(pages), args.pages)
 
     pairs = c.extract_text(path)
     if not pairs:
@@ -310,6 +339,7 @@ def check_pptx(path, args, report):
     w, h = prs.slide_width or Emu(0), prs.slide_height or Emu(0)
     ratio = "16:9" if h and abs(w / h - 16 / 9) < 0.02 else "4:3" if h and abs(w / h - 4 / 3) < 0.02 else f"{w.inches:.1f} × {h.inches:.1f} in"
     report.info(f"Slides: {len(prs.slides)}, {ratio}.")
+    check_length(report, len(prs.slides), args.pages, "slide")
     empty, small, no_alt, pics = [], [], [], 0
     for i, slide in enumerate(prs.slides, 1):
         for shape in slide.placeholders:
@@ -341,7 +371,9 @@ def main():
     ap.add_argument("file")
     ap.add_argument("--paper", choices=["a4", "letter"], default="a4", help="expected paper size (default a4)")
     ap.add_argument("--png", help="folder for the PDF page pictures (default /tmp/baba-work/checks/<name>-pages)")
+    ap.add_argument("--pages", help="the length asked for: a page (or slide) count or range, e.g. 1-2")
     args = ap.parse_args()
+    args.pages = parse_pages(args.pages) if args.pages is not None else None
     args.paper = "A4" if args.paper == "a4" else "US Letter"
     path = c.need_file(args.file)
     ext = os.path.splitext(path)[1].lower()
