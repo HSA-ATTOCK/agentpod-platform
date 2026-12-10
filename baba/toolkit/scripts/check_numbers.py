@@ -5,7 +5,8 @@ Usage:
   python3 check_numbers.py REPORT [REPORT ...] --data FILE [FILE ...] [--tolerance 0.5%]
 
 REPORT: Word, PDF, PowerPoint, Markdown, text, HTML or a site folder. DATA: Excel (every number,
-with formulas recalculated the way Excel would), CSV or JSON; text, Word and PDF files work too.
+with formulas recalculated the way Excel would), CSV (every number, plus each row's and column's
+total) or JSON; text, Word and PDF files work too.
 
 It reads every figure in the report (amounts, percentages, and other numbers of 10 or more; not
 years, dates, times, phone numbers, page, table or list numbers) and looks for each one in the
@@ -185,6 +186,37 @@ def load_xlsx(path, report):
     return vals, "formulas not recalculated"
 
 
+def csv_numbers(p):
+    """Every number in a CSV, whatever its header (accounts exports start with a title line), plus
+    each row's and each column's total: the figures a report most often quotes."""
+    import csv
+    import io
+    raw = p.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252")
+    try:
+        dialect = csv.Sniffer().sniff(text[:4096], delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    grid = list(csv.reader(io.StringIO(text, newline=""), dialect=dialect))
+    vals = [x for row in grid for cell in row for x in cell_numbers(cell)]
+
+    def amount(cell):
+        s = cell.strip()
+        return float(re.sub(r"[^\d.-]", "", s)) if PLAIN.fullmatch(s) and re.search(r"\d", s) else None
+
+    amounts = [[amount(cell) for cell in row] for row in grid]
+    totals = [sum(x for x in row if x is not None) for row in amounts if sum(x is not None for x in row) >= 2]
+    width = max((len(row) for row in amounts), default=0)
+    for col in range(width):
+        column = [row[col] for row in amounts if col < len(row) and row[col] is not None]
+        if len(column) >= 2:
+            totals.append(sum(column))
+    return vals + totals, "with row and column totals" if totals else ""
+
+
 def load_data(path, report):
     p = Path(c.need_file(path))
     ext = p.suffix.lower()
@@ -192,8 +224,7 @@ def load_data(path, report):
         if ext in (".xlsx", ".xlsm"):
             return load_xlsx(str(p), report)
         if ext in (".csv", ".tsv"):
-            _, rows = c.read_csv_rows(p)
-            return [x for r in rows for v in r.values() for x in cell_numbers(v)], ""
+            return csv_numbers(p)
         if ext == ".json":
             vals = []
 

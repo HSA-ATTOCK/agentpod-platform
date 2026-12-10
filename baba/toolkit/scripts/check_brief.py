@@ -33,7 +33,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import _common as c  # noqa: E402
 
 SKIP_DIRS = {"node_modules", ".git", ".next", "_next", "cache", "__pycache__"}
-READABLE = {".html", ".htm", ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".docx", ".pdf", ".pptx"}
+READABLE = {".html", ".htm", ".md", ".markdown", ".txt", ".csv", ".tsv", ".json", ".docx", ".pdf", ".pptx", ".xlsx", ".xlsm"}
 SOURCE = {".tsx", ".jsx", ".ts", ".js", ".mdx", ".astro", ".vue", ".svelte", ".xml", ".svg"}
 STOP = set("""a an the and or of to in on at for with by from our your their its is are be this that these those as it we you they
 all any each every some can will should must may please also just very more most into about over under up out not no do does
@@ -259,9 +259,9 @@ def parse_checklist(path):
 
 def texts_in(target):
     p = Path(c.need_file(target))
-    files = [p] if p.is_file() else [f for f in sorted(p.rglob("*")) if f.is_file()
-                                       and not any(part in SKIP_DIRS for part in f.relative_to(p).parts[:-1])
-                                       and f.suffix.lower() in READABLE | SOURCE]
+    files = [f for f in ([p] if p.is_file() else sorted(p.rglob("*"))) if f.is_file()
+             and not any(part in SKIP_DIRS for part in f.relative_to(p.parent if p.is_file() else p).parts[:-1])
+             and f.suffix.lower() in READABLE | SOURCE]  # pictures and the like are matched by file name only
     out = []
     for f in files:
         name = f.name if p.is_file() else str(f.relative_to(p))

@@ -460,6 +460,33 @@ def case_contrast_palette_grid():
 
 
 @case("check_contrast")
+def case_contrast_from_app_code():
+    """December's Mobile app: tomato text on cream (3.97:1) was only visible by reading the code."""
+    app = _site("contrast-app", {
+        "constants/theme.ts": "export const colors = {\n  cream: '#F6EFE4',\n  tomato: '#D2452B',\n  crust: '#7A4A2A',\n  white: '#FFFFFF',\n};\n",
+        "components/Screen.tsx": "const styles = StyleSheet.create({\n  screen: { flex: 1, backgroundColor: colors.cream },\n  page: { backgroundColor: colors.cream },\n"
+                                 "  heading: { fontSize: 18, fontWeight: '700', color: colors.tomato },\n  hero: { fontSize: 32, fontWeight: '700', color: colors.tomato },\n"
+                                 "  button: { backgroundColor: colors.crust },\n  label: { color: colors.white },\n"
+                                 "  badge: { backgroundColor: '#D2452B', color: '#F6EFE4', fontSize: 12 },\n});\n",
+        "node_modules/lib/x.css": ".x { color: #eee; background: #fff }",
+    })
+    code, out = run("check_contrast", "--code", app)
+    assert code == 0, out
+    expect(out, "PROBLEM:", "#F6EFE4 on #D2452B", "3.97:1", "Screen.tsx",  # same style block: a sure pair
+           "CHECK:", "tomato", "#D2452B", "on the main background #F6EFE4")  # text with no background of its own
+    assert "#FFFFFF" not in out.replace("#FFFFFF on", ""), out  # white labels sit on buttons, not on cream (1.14:1 can't be meant)
+    assert "#EEEEEE" not in out.upper() and "node_modules" not in out, out
+    assert result_line(out) == "RESULT: 1 problem, 1 check", out  # the 32px bold hero passes 3:1
+    site = _site("contrast-css", {"styles.css": ":root { --ink: #777; --paper: #fff }\nbody { background: var(--paper); color: var(--ink) }\n"
+                                                ".muted { color: #999 }\n.ok { color: #333 }\n"})
+    code, out = run("check_contrast", "--code", site)
+    expect(out, "PROBLEM:", "4.47:1", "CHECK:", "#999999")  # 4.478, never rounded up
+    assert result_line(out) == "RESULT: 1 problem, 1 check", out
+    code, out = run("check_contrast", "--code", path("no-such-app"))
+    assert code == 2 and "ERROR:" in out, out
+
+
+@case("check_contrast")
 def case_contrast_odd_inputs():
     for args in (["#zzz on #fff"], ["#000000"], []):
         code, out = run("check_contrast", *args)
@@ -614,6 +641,11 @@ def case_csv_buffer():
     expect_none(out)
     code, out = run("check_csv", _csv("buffer-x.csv", "text,image url\nhi,\n"), "--for", "buffer", "--channel", "x")
     expect(out, "PROBLEM:", "Text", "Image URL")  # Buffer's column names are case-sensitive
+    long_post = head + ("Fresh bread " * 140) + ",,,2099-01-05 09:00\n"  # 1,680 characters: over Google's 1,500
+    for name, extra in (("buffer-google.csv", []), ("buffer-posts.csv", ["--channel", "google"])):
+        code, out = run("check_csv", _csv(name, long_post), "--for", "buffer", *extra)
+        assert code == 0, (name, out)
+        expect(out, "PROBLEM:", "1,500")
 
 
 @case("check_csv")
@@ -676,6 +708,35 @@ def case_dates_holidays_past_and_season():
     code, out = run("check_dates", f, "--today", "2026-12-10")
     expect(out, "CHECK:", "Christmas Day", "in the past", "3 March 2026", "22 December 2026")
     expect_none(out)
+
+
+@case("check_dates")
+def case_dates_weekend_holiday_has_a_substitute_day():
+    """December's support triage called Sat 26 Dec 2026 the bank holiday; the day off is Mon 28 Dec."""
+    f = _txt("triage.md", "Open on Sat 26 Dec 2026? (bank holiday)\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    expect(out, "Boxing Day falls on Saturday 26 December 2026", "substitute", "Monday 28 December 2026")
+    assert "26 December 2026 is Boxing Day, a bank holiday" not in out, out
+    code, out = run("check_dates", "--add-days", "16", "--from", "2026-12-10")
+    expect(out, "Monday 28 December 2026")
+
+
+@case("check_dates")
+def case_dates_in_a_spreadsheet():
+    """A content calendar is often an xlsx: date cells and dates written as text are both read."""
+    import datetime
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Calendar"
+    ws.append(["Post date", "Caption"])
+    ws.append([datetime.datetime(2026, 12, 25), "Open as usual"])
+    ws.append(["Friday 2 January 2027", "New year, new loaf"])
+    f = path("calendar.xlsx")
+    wb.save(f)
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    assert code == 0, out
+    expect(out, "Christmas Day", "Calendar row 2", "PROBLEM:", "is a Saturday, not a Friday", "Calendar row 3")
 
 
 @case("check_dates")
@@ -790,6 +851,21 @@ def case_numbers_against_data():
     assert result_line(out) == "RESULT: 0 problems, 1 check", out  # £11.5k = 11,492.30; 12% = 0.12; years, dates, phones, list and page numbers skipped
     code, out = run("check_numbers", report, "--data", data, "--tolerance", "0.5%")
     assert result_line(out) == "RESULT: 0 problems, 1 check", out
+
+
+@case("check_numbers")
+def case_numbers_accounts_export_with_a_title_line():
+    """Xero and QuickBooks exports start with a title line; each row's and column's total counts as in the data."""
+    data = _csv("xero-pl.csv", "Hearth & Crumb Ltd - Profit and Loss, exported from Xero 02/12/2026\n"
+                "Account,Jan-26,Feb-26,Mar-26\n"
+                "Sales - Café,18240,17110,19870\n"
+                "Sales - Online,3120,2840,3410\n")
+    report = _txt("pl-summary.md", "Café sales were £18,240 in January and £19,870 in March, £55,220 for the quarter.\n"
+                  "January sales were £21,360 in all. Online sales reached £9,370.\nWe also sold 7,777 loaves.\n")
+    code, out = run("check_numbers", report, "--data", data)
+    assert code == 0, out
+    expect(out, "CHECK: 7,777 isn't in the data")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out  # 55,220 and 9,370 are row totals; 21,360 is January's column total
 
 
 @case("check_numbers")
@@ -1040,6 +1116,31 @@ def case_brief_draft_and_check():
     for args in (["--checklist", path("none.md"), site], ["--draft"], [site]):
         code, out = run("check_brief", *args)
         assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
+@case("check_brief")
+def case_brief_pictures_and_spreadsheets():
+    """A picture is matched by its name only (no "couldn't read" warning); a spreadsheet's cells are read, alone or in a folder."""
+    from PIL import Image
+    from openpyxl import Workbook
+    folder = path("brief-mixed")
+    os.makedirs(folder, exist_ok=True)
+    picture = os.path.join(folder, "cover.png")
+    Image.new("RGB", (8, 8), "white").save(picture)
+    wb = Workbook()
+    wb.active.append(["Week 1", "Veganuary bake-along"])
+    plan = os.path.join(folder, "plan.xlsx")
+    wb.save(plan)
+    checklist = path("brief-mixed-checklist.md")
+    with open(checklist, "w", encoding="utf-8") as fh:
+        fh.write("- Cover picture :: cover.png\n- January post :: Veganuary\n")
+    code, out = run("check_brief", "--checklist", checklist, picture, plan)
+    assert code == 0, out
+    expect(out, "OK: FOUND Cover picture", "OK: FOUND January post in plan.xlsx")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    code, out = run("check_brief", "--checklist", checklist, folder)
+    expect(out, "OK: FOUND January post in plan.xlsx")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
 
 
 BRIEF_PROSE = ("Build Brightline Physio's website. Pages: Home, Services & prices, About us, Book an appointment "

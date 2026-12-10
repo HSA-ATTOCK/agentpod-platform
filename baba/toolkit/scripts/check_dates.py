@@ -167,7 +167,7 @@ def check_file(report, path, today, us, region):
         if when < today:
             past.setdefault(when, where)
     for when, where in sorted(holiday.items()):
-        report.check(f"{long(when)} is {hol.get(when)}, a bank holiday in {region.replace('-', ' ').title()} ({where}): fine for a post, not for a delivery, deadline or opening time unless the business says so.")
+        report.check(f"{holiday_note(hol, when, region)} ({where}). A bank holiday is fine for a post, not for a delivery, deadline or opening time unless the business says so.")
     if weekend:
         report.check(f"{len(weekend)} date{'s fall' if len(weekend) > 1 else ' falls'} on a weekend: " + ", ".join(f"{long(d)} ({w})" for d, w in sorted(weekend.items())[:8]) + ". Fine for posts; check it for deliveries, deadlines and openings.")
     if season:
@@ -180,6 +180,18 @@ def check_file(report, path, today, us, region):
         match = "the 1 weekday given matches." if given == 1 else f"all {given} weekdays given match."
         report.ok(f"{n} date{'s' if n != 1 else ''} found; " + (match if given else "none comes with a weekday to check."))
     report.info(f"Read as day-month{' (US month-day)' if us else ''}; {source}.")
+
+
+def holiday_note(hol, d, region):
+    """What to say about a bank holiday. One on a weekend names its weekday substitute: that is the day off."""
+    name, area = hol.get(d), region.replace("-", " ").title()
+    if d.weekday() >= 5:
+        for i in range(1, 4):
+            s = d + timedelta(days=i)
+            if s in hol and "observed" in hol.get(s).lower() and name.split(";")[0].strip() in hol.get(s):
+                return (f"{name} falls on {long(d)}, so the bank holiday (the day off) in {area} is the substitute day, {long(s)}. "
+                        f"If the text treats {long(d, year=False)} as the bank holiday, correct it")
+    return f"{long(d)} is {name}, a bank holiday in {area}"
 
 
 def working_days(report, start, n, region):
@@ -203,7 +215,7 @@ def add_days(report, start, n, region):
     d = start + timedelta(days=n)
     report.info(f"{n} calendar day{'s' if abs(n) != 1 else ''} {'after' if n >= 0 else 'before'} {long(start)} is {long(d)} ({d.isoformat()}).")
     if d in hol:
-        report.check(f"{long(d)} is {hol.get(d)}, a bank holiday in {region.replace('-', ' ').title()}.")
+        report.check(f"{holiday_note(hol, d, region)}.")
     elif d.weekday() >= 5:
         report.check(f"{long(d)} is a {DAYS[d.weekday()]}.")
     report.info(f"({source}.)")

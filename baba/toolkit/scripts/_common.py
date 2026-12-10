@@ -229,6 +229,31 @@ def extract_text(path):
 
         walk(json.loads(p.read_text(encoding="utf-8-sig")), "")
         return out
+    if ext in (".xlsx", ".xlsm"):
+        openpyxl = ensure("openpyxl")
+        import datetime as _dt
+        wb = openpyxl.load_workbook(str(p), data_only=True, read_only=True)
+        out = []
+
+        def show(v):
+            if isinstance(v, _dt.datetime):
+                day = f"{v.day} {v:%B %Y}"
+                return day if (v.hour, v.minute) == (0, 0) else f"{day} {v:%H:%M}"
+            if isinstance(v, _dt.date):
+                return f"{v.day} {v:%B %Y}"
+            if isinstance(v, float) and v.is_integer():
+                return str(int(v))
+            return str(v).strip()
+
+        try:
+            for ws in wb.worksheets:
+                for r, row in enumerate(ws.iter_rows(values_only=True), 1):
+                    cells = [show(v) for v in row if v is not None and str(v).strip()]
+                    if cells:
+                        out.append((f"{ws.title} row {r}", " | ".join(cells)))
+        finally:
+            wb.close()
+        return out
     raise ValueError(f"can't read {p.suffix or 'this kind of'} files")
 
 

@@ -43,7 +43,7 @@ MUST_FILL = {"leads": ["company_name", "source"], "gmail-drafts": ["subject", "b
 CHANNELS = {
     "instagram": "instagram-caption", "facebook": "facebook-post", "linkedin": "linkedin-post", "x": "x-post",
     "twitter": "x-post", "tiktok": "tiktok-caption", "gbp": "gbp-post", "google-business": "gbp-post",
-    "googlebusiness": "gbp-post", "pinterest": None, "threads": None, "bluesky": None, "mastodon": None, "youtube": None,
+    "googlebusiness": "gbp-post", "google": "gbp-post", "pinterest": None, "threads": None, "bluesky": None, "mastodon": None, "youtube": None,
 }
 EMAIL = re.compile(r"^(?:[^<>@]*<)?[^@\s<>,;]+@[^@\s<>,;]+\.[A-Za-z]{2,}>?$")
 URL = re.compile(r"^https?://[\w-]+(\.[\w-]+)+(:\d+)?([/?#]\S*)?$", re.I)
