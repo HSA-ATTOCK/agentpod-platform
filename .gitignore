@@ -62,5 +62,6 @@ terraform.tfvars
 /blob-report/
 
 # Local files
+/runs in command after eveyr update.txt
 /updatefromrepo.md
 *.terraform.lock.hcl
