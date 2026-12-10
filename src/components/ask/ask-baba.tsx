@@ -1493,7 +1493,7 @@ export function AskBaba({
           continuingFresh={Boolean(active && freshFor === active.id)}
           onShare={active && !active.isSample && canWrite && (canManage || active.createdBy === userId) && active.items.some((i) => i.type === "user") ? () => setSharing(true) : undefined}
         />
-        {active && !active.isSample && <ShareReplayDialog key={active.id} conversationId={active.id} open={sharing} onClose={() => setSharing(false)} />}
+        {active && !active.isSample && <ShareReplayDialog key={`share-${active.id}`} conversationId={active.id} open={sharing} onClose={() => setSharing(false)} />}
 
         {active ? (
           <>
