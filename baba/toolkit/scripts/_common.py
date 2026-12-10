@@ -1,0 +1,339 @@
+"""Shared helpers for the Baba toolkit scripts: report lines, packages, text extraction, colours, numbers.
+
+Each tool imports this after putting its own folder first on sys.path, so it works under python3 -I too.
+"""
+import csv
+import html.parser
+import importlib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+from collections import namedtuple
+from pathlib import Path
+
+
+# ---------------------------------------------------------------------------------------------
+# Report lines. A tool exits 0 whenever its check ran (the findings are in the output); only a
+# tool that couldn't run exits 2. The app shows any failing command as a failed step, so a
+# finding must never look like a crash.
+# ---------------------------------------------------------------------------------------------
+class Report:
+    def __init__(self):
+        self.problems = 0
+        self.checks = 0
+
+    def problem(self, msg):
+        self.problems += 1
+        print(f"PROBLEM: {msg}", flush=True)
+
+    def check(self, msg):
+        self.checks += 1
+        print(f"CHECK: {msg}", flush=True)
+
+    def ok(self, msg):
+        print(f"OK: {msg}", flush=True)
+
+    def info(self, msg):
+        print(msg, flush=True)
+
+    def finish(self):
+        p = f"{self.problems} problem{'' if self.problems == 1 else 's'}"
+        c = f"{self.checks} check{'' if self.checks == 1 else 's'}"
+        print(f"RESULT: {p}, {c}", flush=True)
+        sys.exit(0)
+
+
+def usage_error(msg):
+    print(f"ERROR: {msg}", file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
+def ensure(module, pip_name=None):
+    """Imports a module, installing its pip package first if it's missing."""
+    try:
+        return importlib.import_module(module)
+    except ImportError:
+        pass
+    pkg = pip_name or module
+    print(f"Installing {pkg} (first use)…", flush=True)
+    base = [sys.executable, "-m", "pip", "install", "-q", "--disable-pip-version-check", pkg]
+    for extra in ([], ["--user"], ["--break-system-packages"]):
+        if subprocess.run(base + extra, capture_output=True).returncode == 0:
+            break
+    importlib.invalidate_caches()
+    try:
+        return importlib.import_module(module)
+    except ImportError:
+        usage_error(f"couldn't install {pkg}. Run: pip install {pkg}  and try again.")
+
+
+def checks_dir(*parts):
+    """A folder for working files (page pictures, recalculated copies), never next to the checked file."""
+    p = Path(os.environ.get("BABA_CHECKS_DIR", "/tmp/baba-work/checks"), *parts)
+    p.mkdir(parents=True, exist_ok=True)
+    return p
+
+
+def need_file(path):
+    if not os.path.exists(path):
+        usage_error(f"{path} doesn't exist.")
+    return path
+
+
+# ---------------------------------------------------------------------------------------------
+# Text extraction: (where, text) pairs, so a tool can say where it found something.
+# ---------------------------------------------------------------------------------------------
+_BLOCK_TAGS = {"p", "div", "section", "article", "header", "footer", "main", "nav", "aside", "li", "ul", "ol", "h1", "h2", "h3", "h4", "h5", "h6", "td", "th", "tr", "table", "br", "blockquote", "figcaption", "label", "button", "dt", "dd", "title", "option"}
+_SKIP_TAGS = {"script", "style", "noscript", "template", "svg"}
+
+
+class _HTMLText(html.parser.HTMLParser):
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.chunks, self.buf, self.skip = [], [], 0
+
+    def flush(self):
+        text = re.sub(r"\s+", " ", "".join(self.buf)).strip()
+        if text:
+            self.chunks.append(text)
+        self.buf = []
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag in _SKIP_TAGS:
+            self.skip += 1
+        if tag in _BLOCK_TAGS:
+            self.flush()
+        if tag == "img" and a.get("alt"):
+            self.chunks.append(a["alt"].strip())
+        if tag == "meta" and (a.get("name") or a.get("property") or "").lower() in ("description", "og:description", "og:title", "twitter:description"):
+            if a.get("content"):
+                self.chunks.append(a["content"].strip())
+
+    def handle_endtag(self, tag):
+        if tag in _SKIP_TAGS and self.skip:
+            self.skip -= 1
+        if tag in _BLOCK_TAGS:
+            self.flush()
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.buf.append(data)
+
+
+def html_text(source):
+    p = _HTMLText()
+    p.feed(source)
+    p.flush()
+    return p.chunks
+
+
+def read_csv_rows(path):
+    """Rows as dicts, reading UTF-8 with or without a BOM, commas or semicolons, any line endings."""
+    raw = Path(path).read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        text = raw.decode("cp1252")
+    sample = text[:4096]
+    try:
+        dialect = csv.Sniffer().sniff(sample, delimiters=",;\t")
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.DictReader(io.StringIO(text, newline=""), dialect=dialect)
+    rows = [{(k or "").strip(): (v or "").strip() if isinstance(v, str) else v for k, v in r.items()} for r in reader]
+    return [(h or "").strip() for h in (reader.fieldnames or [])], rows
+
+
+def extract_text(path):
+    """(where, text) pairs from a file or a site folder. Raises ValueError for types it can't read."""
+    p = Path(path)
+    if p.is_dir():
+        out = []
+        for f in sorted(p.rglob("*.htm*")):
+            if "_next" in f.parts or "node_modules" in f.parts:
+                continue
+            out += [(str(f.relative_to(p)), t) for t in html_text(f.read_text(encoding="utf-8", errors="replace"))]
+        return out
+    ext = p.suffix.lower()
+    if ext in (".txt", ".md", ".markdown"):
+        lines = p.read_text(encoding="utf-8-sig", errors="replace").splitlines()
+        return [(f"line {i}", l) for i, l in enumerate(lines, 1) if l.strip()]
+    if ext in (".html", ".htm"):
+        return [(p.name, t) for t in html_text(p.read_text(encoding="utf-8", errors="replace"))]
+    if ext == ".docx":
+        docx = ensure("docx", "python-docx")
+        d = docx.Document(str(p))
+        out = [(f"paragraph {i}", para.text) for i, para in enumerate(d.paragraphs, 1) if para.text.strip()]
+        for t, table in enumerate(d.tables, 1):
+            for r, row in enumerate(table.rows, 1):
+                seen = set()
+                for cell in row.cells:
+                    if id(cell._tc) in seen or not cell.text.strip():
+                        continue
+                    seen.add(id(cell._tc))
+                    out.append((f"table {t}, row {r}", cell.text))
+        for s, section in enumerate(d.sections, 1):
+            for kind, part in (("header", section.header), ("footer", section.footer)):
+                for para in part.paragraphs:
+                    if para.text.strip():
+                        out.append((f"{kind} (section {s})", para.text))
+        return out
+    if ext == ".pdf":
+        pypdf = ensure("pypdf")
+        reader = pypdf.PdfReader(str(p))
+        out = []
+        for i, page in enumerate(reader.pages, 1):
+            try:
+                text = page.extract_text() or ""
+            except Exception:
+                text = ""
+            out += [(f"page {i}", l) for l in text.splitlines() if l.strip()]
+        return out
+    if ext == ".pptx":
+        pptx = ensure("pptx", "python-pptx")
+        prs = pptx.Presentation(str(p))
+        out = []
+        for i, slide in enumerate(prs.slides, 1):
+            for shape in slide.shapes:
+                if shape.has_text_frame and shape.text_frame.text.strip():
+                    out.append((f"slide {i}", shape.text_frame.text))
+        return out
+    if ext in (".csv", ".tsv"):
+        headers, rows = read_csv_rows(p)
+        return [(f"row {i}, column {k}", v) for i, r in enumerate(rows, 2) for k, v in r.items() if isinstance(v, str) and v.strip()]
+    if ext == ".json":
+        out = []
+
+        def walk(node, where):
+            if isinstance(node, str):
+                if node.strip():
+                    out.append((where or "value", node))
+            elif isinstance(node, dict):
+                for k, v in node.items():
+                    walk(v, f"{where}.{k}" if where else str(k))
+            elif isinstance(node, list):
+                for i, v in enumerate(node):
+                    walk(v, f"{where}[{i}]")
+
+        walk(json.loads(p.read_text(encoding="utf-8-sig")), "")
+        return out
+    raise ValueError(f"can't read {p.suffix or 'this kind of'} files")
+
+
+def text_or_exit(path):
+    try:
+        return extract_text(need_file(path))
+    except ValueError as e:
+        usage_error(f"{path}: {e}")
+
+
+# ---------------------------------------------------------------------------------------------
+# Colours (WCAG 2.x contrast)
+# ---------------------------------------------------------------------------------------------
+_NAMED = {"white": "#ffffff", "black": "#000000"}
+
+
+def parse_colour(s):
+    """(r, g, b, alpha) from #rgb, #rrggbb, #rrggbbaa, rgb() or rgba(); r, g, b in 0–255, alpha 0–1."""
+    t = _NAMED.get(s.strip().lower(), s.strip())
+    m = re.fullmatch(r"#([0-9a-fA-F]{3,8})", t)
+    if m:
+        h = m.group(1)
+        if len(h) in (3, 4):
+            h = "".join(c * 2 for c in h)
+        if len(h) not in (6, 8):
+            raise ValueError(f"not a colour: {s}")
+        r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+        a = int(h[6:8], 16) / 255 if len(h) == 8 else 1.0
+        return float(r), float(g), float(b), a
+    m = re.fullmatch(r"rgba?\(\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*[, ]\s*([\d.]+)\s*(?:[,/]\s*([\d.]+%?)\s*)?\)", t)
+    if m:
+        a = m.group(4)
+        alpha = 1.0 if a is None else (float(a[:-1]) / 100 if a.endswith("%") else float(a))
+        return float(m.group(1)), float(m.group(2)), float(m.group(3)), alpha
+    raise ValueError(f"not a colour: {s}")
+
+
+def blend(fg, bg):
+    r, g, b, a = fg
+    br, bgg, bb, _ = bg
+    return (r * a + br * (1 - a), g * a + bgg * (1 - a), b * a + bb * (1 - a), 1.0)
+
+
+def luminance(rgb):
+    def ch(c):
+        c = c / 255
+        return c / 12.92 if c <= 0.03928 else ((c + 0.055) / 1.055) ** 2.4
+    r, g, b = rgb[:3]
+    return 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b)
+
+
+def contrast_ratio(fg, bg):
+    """WCAG contrast of text colour fg on background bg (strings or parsed tuples); fg's alpha is blended over bg."""
+    b = parse_colour(bg) if isinstance(bg, str) else bg
+    if b[3] < 1:
+        b = blend(b, (255.0, 255.0, 255.0, 1.0))
+    f = parse_colour(fg) if isinstance(fg, str) else fg
+    f = blend(f, b)
+    l1, l2 = sorted((luminance(f), luminance(b)), reverse=True)
+    return (l1 + 0.05) / (l2 + 0.05)
+
+
+# ---------------------------------------------------------------------------------------------
+# Numbers in prose (UK style): £11.5k, 12%, 1,234.50. Years, dates, times and phone numbers are skipped.
+# ---------------------------------------------------------------------------------------------
+Num = namedtuple("Num", "value raw unit start decimals scale")
+
+_MONTHS = r"(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)"
+_MASKS = [
+    re.compile(r"\b\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?)?\b"),  # ISO dates
+    re.compile(r"\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b"),  # 15/12/2026
+    re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+" + _MONTHS + r"\b(?:\s+\d{4})?", re.I),  # 15 December 2026
+    re.compile(_MONTHS + r"\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4})?", re.I),  # December 15, 2026
+    re.compile(r"\b\d{1,2}[:.]\d{2}\s*(?:am|pm)?\b|\b\d{1,2}\s*(?:am|pm)\b", re.I),  # times
+    re.compile(r"(?:\+44\s?\(?0?\)?\s?|\b0)\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b"),  # UK phone numbers
+    re.compile(r"\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b"),  # other phone numbers
+]
+_NUM = re.compile(
+    r"(?<![\w.,/#-])(?P<cur>[£$€])?\s?(?P<num>\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+    r"(?:\s?(?P<scale>k|m|bn|thousand|million|billion)\b)?(?P<pct>\s?%)?(?![\w%])",
+    re.I,
+)
+_SCALES = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "bn": 1e9, "billion": 1e9}
+
+
+def find_numbers(text):
+    masked = text
+    for rx in _MASKS:
+        masked = rx.sub(lambda m: " " * len(m.group(0)), masked)
+    out = []
+    for m in _NUM.finditer(masked):
+        raw_num = m.group("num")
+        cur, pct, scale = m.group("cur") or "", m.group("pct"), (m.group("scale") or "").lower()
+        n = float(raw_num.replace(",", ""))
+        unit = "%" if pct else cur
+        if not unit and not scale and "," not in raw_num and "." not in raw_num and 1900 <= n <= 2100:
+            continue  # a year
+        decimals = len(raw_num.split(".")[1]) if "." in raw_num else 0
+        short = {"thousand": "k", "million": "m", "billion": "bn"}.get(scale, scale)
+        out.append(Num(n * _SCALES.get(scale, 1), m.group(0).strip(), unit, m.start(), decimals, short))
+    return out
+
+
+# ---------------------------------------------------------------------------------------------
+# Placeholders: template tokens and Baba's publish-time placeholders are not facts or errors.
+# ---------------------------------------------------------------------------------------------
+PLACEHOLDER = re.compile(r"\{\{\s*[\w .-]+\s*\}\}|\{[\w .-]{1,40}\}|\[[A-Z][A-Za-z0-9 _/'-]{0,40}\]")
+BABA_PLACEHOLDERS = re.compile(r"https://__baba_site__|/__baba_base__|__baba_site__|__baba_base__")
+
+
+def strip_placeholders(text):
+    return BABA_PLACEHOLDERS.sub(" ", PLACEHOLDER.sub(" ", text))
+
+
+# Platform text limits: kind -> (min, max, source). Filled by check_text (Task 6).
+TEXT_LIMITS = {}

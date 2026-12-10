@@ -1,0 +1,26 @@
+---
+name: baba-toolkit
+description: Checking tools for finished work. Use before you deliver a document (DOCX, PDF, PPTX), a spreadsheet, figures in a report, a colour palette or graphic, marketing or website text, an import file (leads, Gmail drafts, Buffer), a schedule or deadline, or any copy that states facts about a business. Each tool prints PROBLEM lines (fix before delivering), CHECK lines (look and decide) and one RESULT line.
+---
+
+# Baba toolkit
+
+Small command-line checkers for the mistakes that slip through by eye. Run the ones that fit what you made, before you report.
+
+Run a tool with `python3 <this skill's folder>/scripts/<tool>.py`. Every tool explains itself with `--help`. Missing Python packages install themselves on first use (one line says so).
+
+## Reading the results
+
+- `PROBLEM:` must be fixed before you deliver. If one doesn't apply (the tool can't know the context), say why in your report.
+- `CHECK:` look at it and decide. Fix it if it's wrong; leave it if it's right.
+- `OK:` passed.
+- The last line is always `RESULT: <n> problems, <m> checks`. The findings are in that line, not in the exit code: a tool that ran always exits 0. Exit code 2 means the tool couldn't run (wrong option, unreadable file); the `ERROR:` line says why.
+- Never delete a correct, sourced fact just to quiet a CHECK: give its source in your report or mark it [TO CONFIRM].
+- In your report, say which checks you ran and what you fixed.
+
+Working files the tools make (page pictures, recalculated copies) go in `/tmp/baba-work/checks/`, never next to your deliverable.
+
+## The tools
+
+| Tool | Use it for | Example |
+|---|---|---|

@@ -65,3 +65,7 @@ terraform.tfvars
 /runs in command after eveyr update.txt
 /updatefromrepo.md
 *.terraform.lock.hcl
+
+# Python cache files (the Baba toolkit scripts)
+__pycache__/
+*.pyc
