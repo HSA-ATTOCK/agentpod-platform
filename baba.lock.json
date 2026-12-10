@@ -2,7 +2,7 @@
   "agents": {
     "research_analyst": {
       "id": "agent_011c6KRybmpxRmuNF4tNVNDq",
-      "version": 3,
+      "version": 4,
       "name": "Research Analyst"
     },
     "writer": {
@@ -27,7 +27,7 @@
     },
     "mobile_app_builder": {
       "id": "agent_015iJ2bJUamjJLjPG5eDCQZL",
-      "version": 4,
+      "version": 5,
       "name": "Mobile App Builder"
     },
     "designer": {
@@ -37,7 +37,7 @@
     },
     "marketing_seo": {
       "id": "agent_017g2tYJcv9pwPiTaU34pEA3",
-      "version": 4,
+      "version": 5,
       "name": "Marketing & SEO"
     },
     "finance_analyst": {
@@ -47,7 +47,7 @@
     },
     "baba": {
       "id": "agent_019oDYadKY7LjS8jASKfkP8G",
-      "version": 16,
+      "version": 17,
       "name": "Baba"
     }
   },
