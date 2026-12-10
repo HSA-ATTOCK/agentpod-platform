@@ -1,5 +1,8 @@
 # Changelog
 
+## 2026-12-31
+- **New: AWS setup works with DNS kept on Cloudflare.** `bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere` (or `--cloudflare`) needs no Route 53 hosted zone. It prints the certificate records to add at your DNS provider, waits until AWS issues the certificates, then prints the `app` and `*.sites` records. Not yet run against a real AWS account.
+
 ## 2026-12-30
 Tighter access: each workspace only reaches its own data, and Baba can't be used to copy or re-host Baba itself.
 

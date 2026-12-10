@@ -2,11 +2,21 @@
 # One-command AWS setup for Baba (docs/DEPLOYMENT_GUIDE.md, part C).
 #   bash infrastructure/aws-setup.sh                 (no domain yet: Baba gets a https://<id>.cloudfront.net address)
 #   bash infrastructure/aws-setup.sh yourdomain.com  (with a domain bought in Route 53; run again to add one later)
+#   bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere
+#                                                    (the domain's DNS stays where it is, e.g. Cloudflare: it
+#                                                     shows the records to add there and waits for them)
 # Needs: an AWS login in this terminal (`aws configure`).
 # Safe to run again: it reuses what already exists.
 set -euo pipefail
 
-DOMAIN="${1:-}"
+DOMAIN=""; DNS_ELSEWHERE=false
+for arg in "$@"; do
+  case "$arg" in
+    --dns-elsewhere|--cloudflare) DNS_ELSEWHERE=true ;;
+    -*) printf 'Unknown option %s\n' "$arg" >&2; exit 1 ;;
+    *) DOMAIN="$arg" ;;
+  esac
+done
 REGION="us-east-1"
 TF_VERSION="1.9.8"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -35,10 +45,16 @@ ACCOUNT="$(aws sts get-caller-identity --query Account --output text 2>/dev/null
 echo "AWS account $ACCOUNT"
 
 say "3/6 Domain"
-if [ -z "$DOMAIN" ]; then
+if [ -z "$DOMAIN" ] && [ "$DNS_ELSEWHERE" = true ]; then
+  fail "--dns-elsewhere needs the domain too, e.g. bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere"
+elif [ -z "$DOMAIN" ]; then
   ZONE_ID=""; APP_DOMAIN=""; SITES_DOMAIN=""
   echo "No domain: Baba gets a free https://<id>.cloudfront.net address. Live customer websites stay off"
   echo "until you add a domain (run this again with it). Website previews still work."
+elif [ "$DNS_ELSEWHERE" = true ]; then
+  ZONE_ID=""; APP_DOMAIN="app.$DOMAIN"; SITES_DOMAIN="sites.$DOMAIN"
+  echo "DNS stays with your current provider (e.g. Cloudflare) → Baba at $APP_DOMAIN, websites at <name>.$SITES_DOMAIN"
+  echo "You'll add a few records there; this script shows them and waits."
 else
   ZONE_ID="$(aws route53 list-hosted-zones-by-name --dns-name "$DOMAIN." --max-items 1 \
     --query "HostedZones[?Name=='$DOMAIN.'] | [0].Id" --output text | sed 's#/hostedzone/##')"
@@ -123,6 +139,49 @@ echo "Wrote terraform.tfvars"
 say "6/6 Creating everything on AWS (10-20 minutes; type yes when asked)"
 terraform init -input=false -reconfigure \
   -backend-config="bucket=$BUCKET" -backend-config="key=baba/production.tfstate" -backend-config="region=$REGION"
+
+# Shows a record as it's typed into Cloudflare (or any DNS provider): the name without the domain
+record_line() { # type name value
+  local name="${2%.}" value="${3%.}"
+  name="${name%".$DOMAIN"}"; [ "$name" = "$DOMAIN" ] && name="@"
+  printf '     Type: %-6s Name: %-45s Target: %s\n' "$1" "$name" "$value"
+}
+
+if [ "$DNS_ELSEWHERE" = true ]; then
+  # AWS only attaches a certificate once it's issued, and it's issued once these records exist
+  say "6a Making the HTTPS certificates first (type yes when asked)"
+  terraform apply -target=aws_acm_certificate.app -target=aws_acm_certificate.sites
+  CERTS="$(terraform show -json | python3 -c '
+import json, sys
+state = json.load(sys.stdin).get("values", {}).get("root_module", {})
+for r in state.get("resources", []):
+    if r["type"] != "aws_acm_certificate":
+        continue
+    v = r["values"]
+    for o in v.get("domain_validation_options") or []:
+        print(v["arn"], o["resource_record_type"], o["resource_record_name"], o["resource_record_value"])
+')"
+  [ -n "$CERTS" ] || fail "couldn't read the certificates' records. Run this again in a minute."
+  echo
+  echo "====================================================================="
+  echo " Add these records in Cloudflare: your domain → DNS → Records → Add record."
+  echo " For each one, set Proxy status to \"DNS only\" (grey cloud) and TTL to Auto."
+  echo "$CERTS" | while read -r _ type name value; do record_line "$type" "$name" "$value"; done | sort -u
+  echo " (They only prove to AWS that you own the domain; they don't change your website or email.)"
+  echo "====================================================================="
+  say "Waiting for AWS to see them and issue the certificates (usually 5-30 minutes; leave this running)"
+  for arn in $(echo "$CERTS" | awk '{print $1}' | sort -u); do
+    for i in $(seq 1 240); do
+      status="$(aws acm describe-certificate --certificate-arn "$arn" --region "$REGION" --query Certificate.Status --output text)"
+      if [ "$status" = "ISSUED" ]; then echo "Issued: $arn"; break; fi
+      [ "$status" = "PENDING_VALIDATION" ] || fail "certificate $arn is $status. Check the records above, then run this again."
+      [ "$i" = 240 ] && fail "still waiting after 2 hours. Check the records above (DNS only, no typos), then run this again."
+      [ $((i % 5)) = 1 ] && echo "  still waiting… ($(date +%H:%M))"
+      sleep 30
+    done
+  done
+  say "6b Creating the rest on AWS (type yes when asked)"
+fi
 terraform apply
 
 ROLE_ARN="$(terraform output -raw github_deploy_role_arn)"
@@ -168,6 +227,16 @@ else
   echo
   echo "  'Variables' tab → New repository variable (one at a time):"
   echo "$GH_VARS" | while read -r k v; do printf '     Name: %-38s Value: %s\n' "$k" "$v"; done
+fi
+
+if [ "$DNS_ELSEWHERE" = true ]; then
+  echo
+  echo "====================================================================="
+  echo " Last DNS step: add these two records in Cloudflare too (Proxy status: DNS only, grey cloud):"
+  record_line CNAME "$APP_DOMAIN" "$(terraform output -raw load_balancer_dns)"
+  record_line CNAME "*.$SITES_DOMAIN" "$(terraform output -raw sites_cloudfront_domain)"
+  echo " Keep the certificate records from before: AWS uses them to renew the certificates every year."
+  echo "====================================================================="
 fi
 
 cat <<EOF
