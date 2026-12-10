@@ -80,7 +80,8 @@ export function isAllowedAppRequest(
   if (!host || !(allowed.has(host) || LOCAL.has(host))) return false;
   if (req.forwardedHost) {
     const forwarded = hostnameOf(req.forwardedHost);
-    if (!forwarded || !allowed.has(forwarded)) return false;
+    // Next.js itself copies the Host header here, so the machine's own addresses are fine too
+    if (!forwarded || !(allowed.has(forwarded) || LOCAL.has(forwarded))) return false;
   }
   return true;
 }

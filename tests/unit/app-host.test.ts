@@ -31,6 +31,9 @@ test("the app only answers on its own address in production", () => {
   // A proxy in front that says the visitor asked for another domain
   assert.equal(isAllowedAppRequest(req("localhost:3000", "/ask", "sub.customer.com"), prod), false);
   assert.equal(isAllowedAppRequest(req("localhost:3000", "/ask", "app.smartbaba.com"), prod), true);
+  // Next.js copies the Host into X-Forwarded-Host: a request to the machine's own IP is fine
+  assert.equal(isAllowedAppRequest(req("127.0.0.1:3000", "/ask", "127.0.0.1:3000"), prod), true);
+  assert.equal(isAllowedAppRequest(req("baba.customer-domain.com", "/ask", "baba.customer-domain.com"), prod), false);
   // The load balancer's health check comes by IP
   assert.equal(isAllowedAppRequest(req("10.0.1.5:3000", "/api/health"), prod), true);
   assert.equal(isAllowedAppRequest(req("10.0.1.5:3000", "/api/health/x"), prod), false);

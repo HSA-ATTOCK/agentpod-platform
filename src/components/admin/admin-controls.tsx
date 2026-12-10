@@ -705,7 +705,7 @@ export function AgentModelPicker({ agentKey, name, model, effort }: { agentKey: 
         </select>
       )}
       {changed && (
-        <Button size="sm" loading={busy === "model"} onClick={() => run("model", { action: "agent.model", key: agentKey, model: m, effort: m ? e : "" }, m ? `${name} now uses ${m}.` : `${name} goes back to its default model on the next npm run baba:setup.`)}>
+        <Button size="sm" loading={busy === "model"} onClick={() => run("model", { action: "agent.model", key: agentKey, model: m, effort: m ? e : "" }, m ? `${name} now uses ${MODEL_LABELS[m]?.split(" — ")[0] ?? m} (${e} effort) in new chats.` : `${name} is back on its default model for new chats.`)}>
           Apply
         </Button>
       )}

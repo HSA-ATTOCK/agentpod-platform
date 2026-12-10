@@ -54,7 +54,7 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Feature | Status |
 |---|---|
 | Baba plus 9 specialists: Research Analyst, Writer, Data Analyst, QA Reviewer, Website Builder, Mobile App Builder, UI/UX Designer, Marketing & SEO, Finance Analyst | IMPLEMENTED |
-| Agent registry; on/off and model per agent from Admin | IMPLEMENTED |
+| Agent registry; on/off and model per agent from Admin | PARTIAL: changing a specialist's model now also re-saves Baba's team (it pointed at the old version before, so the old model kept being used), and Default goes back to the `team.mjs` model at once. Tried through the admin API against a stand-in for Claude; not yet on the real Claude account. Default needs `npm run baba:setup` to have run once since this change |
 | Per-workspace allowed agents (a disallowed specialist stops the task) | IMPLEMENTED |
 | Custom agent builder (instructions, model, web, read-only connected tools, cost limit, 8 templates) | IMPLEMENTED (screens, templates and validation VERIFIED) |
 | Custom agents on OpenAI / Gemini through the gateway, with fallback models | IMPLEMENTED (gateway unit-tested against a fake provider) |

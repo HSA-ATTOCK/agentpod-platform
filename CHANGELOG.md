@@ -18,9 +18,14 @@ Tighter access: each workspace only reaches its own data, and Baba can't be used
   - The approval card for connecting a domain to a live website now says which domain.
 - **Fixed:** connected-service requests, Cloudflare address checks and page reading only go to public internet addresses. The address is checked again on every connection.
 - **Fixed:** opening other chats no longer leaves the previous chat's title bar on the screen (title bars piled up).
+- **Fixed: the model chosen for a specialist in Admin → Agents is now really used.**
+  - Before, Baba's team kept pointing at the specialist's older version. So, for example, Website Builder set to Haiku 5.5 still ran on Sonnet 5.5.
+  - Changing a model now saves Baba's team again, so new chats use it.
+  - **Default (from team.mjs)** now really puts the agent back on its default model, straight away. Before, this waited for the next `npm run baba:setup`.
+  - Baba's own model can still be changed per chat under the message box. Specialists use the model set by the admin.
 - **Run once:**
   1. `supabase/migrations/20261230090000_access_hardening.sql` in the Supabase SQL editor.
-  2. `npm run baba:setup` (adds the new rules to Baba's instructions).
+  2. `npm run baba:setup`. It adds the new rules to Baba's instructions, and remembers each agent's default model so **Default** can go back to it.
   3. Check that `NEXT_PUBLIC_SITE_URL` is your real app address. If the app has more than one address, list the others in `APP_HOSTNAMES`.
 - 9 new unit tests (391 in all).
 

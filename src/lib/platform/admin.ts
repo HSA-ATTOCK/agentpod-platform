@@ -334,7 +334,7 @@ export async function applyAgentRoster(ctx: AdminContext) {
     .eq("category", "specialist")
     .order("sort");
   const enabled = (rows ?? []).filter((r) => r.enabled && r.claude_agent_id);
-  await getClaude().beta.agents.update(agentId, {
+  const updated = await getClaude().beta.agents.update(agentId, {
     multiagent: {
       type: "multiagent_20261001",
       subagents: {
@@ -345,6 +345,7 @@ export async function applyAgentRoster(ctx: AdminContext) {
       workflows: { type: "disabled" },
     },
   } as Parameters<ReturnType<typeof getClaude>["beta"]["agents"]["update"]>[1]);
+  await ctx.db.from("agent_registry").update({ claude_agent_version: updated.version }).eq("category", "orchestrator");
   return enabled.map((r) => r.key);
 }
 
@@ -358,17 +359,34 @@ export const ADMIN_EFFORTS = ["low", "medium", "high"] as const;
 export async function setAgentModel(ctx: AdminContext, key: string, model: string | null, effort: string | null) {
   if (model !== null && !(ADMIN_MODELS as readonly string[]).includes(model)) throw new AdminError("Unknown model.");
   if (effort !== null && !(ADMIN_EFFORTS as readonly string[]).includes(effort)) throw new AdminError("Unknown effort level.");
-  const { data: agent } = await ctx.db.from("agent_registry").select("key, name, claude_agent_id").eq("key", key).maybeSingle();
+  const { data: agent } = await ctx.db.from("agent_registry").select("key, name, category, claude_agent_id").eq("key", key).maybeSingle();
   if (!agent?.claude_agent_id) throw new AdminError("Agent not found (run npm run baba:setup first).");
+  const claude = getClaude();
+  type Update = Parameters<ReturnType<typeof getClaude>["beta"]["agents"]["update"]>[1];
+  let target: { id: string; effort: string };
   if (model) {
-    await getClaude().beta.agents.update(agent.claude_agent_id, {
-      model: { id: model, effort: (effort ?? "medium") as "medium" },
-    } as Parameters<ReturnType<typeof getClaude>["beta"]["agents"]["update"]>[1]);
+    target = { id: model, effort: effort ?? "medium" };
+  } else {
+    // "Default": back to the model in baba/team.mjs, which npm run baba:setup keeps on the agent itself
+    const current = await claude.beta.agents.retrieve(agent.claude_agent_id);
+    const defaultModel = current.metadata?.baba_default_model;
+    if (!defaultModel) throw new AdminError("Run npm run baba:setup once so the default model is known, then choose Default again.");
+    target = { id: defaultModel, effort: current.metadata?.baba_default_effort || "medium" };
   }
+  const updated = await claude.beta.agents.update(agent.claude_agent_id, { model: { id: target.id, effort: target.effort } } as Update);
   const { error } = await ctx.db
     .from("agent_registry")
-    .update({ model, effort: model ? (effort ?? "medium") : null, updated_by: ctx.user.id, updated_at: new Date().toISOString() })
+    .update({
+      model,
+      effort: model ? target.effort : null,
+      claude_agent_version: updated.version,
+      updated_by: ctx.user.id,
+      updated_at: new Date().toISOString(),
+    })
     .eq("key", key);
   if (error) throw new AdminError(error.message);
+  // Baba's team points at a fixed version of each specialist (the one current when the team was
+  // last saved). Save it again so new chats use the specialist's new version, with this model.
+  if (agent.category === "specialist") await applyAgentRoster(ctx);
   await audit({ ...actor(ctx), action: "agent.model_changed", targetType: "agent", targetId: key, details: { model, effort } });
 }

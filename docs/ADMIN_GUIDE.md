@@ -54,3 +54,9 @@ Automatic once the AWS setup is in place (Terraform passes `SITES_OAC_ID` and th
 ## Agent changes
 
 Instructions, tools and default models are in `baba/team.mjs` (versioned in git). After changing it run `npm run baba:setup`: it publishes new versions, keeps your on/off and model choices, and registers the agents here.
+
+**Which model an agent uses** (Admin → Agents):
+- Each specialist (Website Builder, Researcher…) uses the model you pick on its row. **Default (from team.mjs)** puts it back on the model in `baba/team.mjs`.
+- The change applies to chats started after you press **Apply**. Chats already running keep the model they started with.
+- Baba itself also uses the model on its row, unless the person picks another model under the message box. That choice is only for Baba itself, in that chat. Specialists always use the model set here, because Claude can't change a specialist's model for one chat.
+- Behind the scenes, Baba's team points at a fixed version of each specialist. Changing a specialist's model saves the team again, so Baba uses the new version. If a chat ever still shows a specialist's old model, press **Re-apply team to Claude**.

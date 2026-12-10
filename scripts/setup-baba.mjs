@@ -108,7 +108,13 @@ async function main() {
   // 2. Specialists first (Baba's roster refers to their IDs)
   const disabled = await disabledAgentKeys();
   const models = await modelOverrides();
-  const withModel = (key, config) => (models.has(key) ? { ...config, model: models.get(key) } : config);
+  // The admin's choice wins; baba/team.mjs's model is kept on the agent so the admin page's
+  // "Default" can go back to it
+  const withModel = (key, config) => ({
+    ...config,
+    model: models.get(key) ?? config.model,
+    metadata: { baba_default_model: config.model.id, baba_default_effort: config.model.effort ?? "medium" },
+  });
   const specialistIds = [];
   for (const [index, { key, ...config }] of specialists.entries()) {
     const agent = await syncAgent(key, withModel(key, config));
