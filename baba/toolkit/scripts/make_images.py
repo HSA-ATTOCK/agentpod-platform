@@ -3,7 +3,7 @@
 
 Usage:
   python3 make_images.py check PICTURE... [--size NAME]
-  python3 make_images.py resize PICTURE|FOLDER... --out FOLDER [--max 1600] [--webp]
+  python3 make_images.py resize PICTURE|FOLDER... --out FOLDER [--max 1600] [--webp|--jpeg]
   python3 make_images.py strip PICTURE...
   python3 make_images.py icons (--text "H" | --logo FILE) --bg COLOUR --fg COLOUR --set expo|pwa|favicon --out FOLDER [--font FILE.ttf]
   python3 make_images.py card --title "..." [--subtitle "..."] --bg COLOUR --fg COLOUR --size NAME --out FILE [--logo FILE] [--font FILE.ttf]
@@ -12,10 +12,11 @@ check   format, size in pixels and file size; GPS location stored in the photo (
         where the photo was taken); a sideways-stored photo; with --size, the platform's file limit.
 resize  turns photos upright, shrinks them to --max pixels on the longest side (never enlarges),
         and saves new copies with all metadata removed (GPS location, camera, date). JPEG stays
-        JPEG, PNG stays PNG, HEIC becomes JPEG; --webp saves WebP. The originals are not changed.
+        JPEG, PNG stays PNG, HEIC becomes JPEG; --webp saves WebP, --jpeg saves JPEG (Instagram). The originals are not changed.
 strip   removes metadata in place (and turns the photo upright), without shrinking it.
 icons   app and site icons from a letter or a logo:
-          expo     icon.png 1024, adaptive-icon.png 1024, splash-icon.png 1024, favicon.png 48
+          expo     icon.png 1024 (no see-through layer), android-icon-foreground/background/monochrome.png 1024,
+                   splash-icon.png 1024, favicon.png 48: the names Expo's templates use (SDK 54 and later)
           pwa      icon-192.png, icon-512.png, maskable-512.png, apple-touch-icon.png 180
           favicon  favicon.ico (16, 32 and 48 inside)
 card    a social picture with the title (and subtitle) wrapped to fit, in your colours.
@@ -52,11 +53,12 @@ JPEG_ONLY = {"instagram-square", "instagram-portrait", "story"}
 PICTURES = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".gif", ".tif", ".tiff", ".bmp"}
 GPS, ORIENTATION = 0x8825, 0x0112
 ICON_SETS = {  # name, size, kind (how much room the letter or logo gets)
-    "expo": [("icon.png", 1024, "full"), ("adaptive-icon.png", 1024, "adaptive"), ("splash-icon.png", 1024, "splash"), ("favicon.png", 48, "full")],
+    "expo": [("icon.png", 1024, "full"), ("android-icon-foreground.png", 1024, "adaptive"), ("android-icon-background.png", 1024, "fill"),
+             ("android-icon-monochrome.png", 1024, "mono"), ("splash-icon.png", 1024, "splash"), ("favicon.png", 48, "full")],
     "pwa": [("icon-192.png", 192, "full"), ("icon-512.png", 512, "full"), ("maskable-512.png", 512, "maskable"), ("apple-touch-icon.png", 180, "full")],
     "favicon": [("favicon.ico", 48, "ico")],
 }
-GLYPH_BOX = {"full": 0.62, "ico": 0.8, "maskable": 0.5, "adaptive": 0.42, "splash": 0.5}
+GLYPH_BOX = {"full": 0.62, "ico": 0.8, "maskable": 0.5, "adaptive": 0.42, "mono": 0.42, "splash": 0.5, "fill": 0}
 BOLD_FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
               "/Library/Fonts/Arial Bold.ttf", "C:/Windows/Fonts/arialbd.ttf"]
 REGULAR_FONTS = ["/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/dejavu/DejaVuSans.ttf",
@@ -160,7 +162,7 @@ def cmd_check(args):
             if limit and size > limit:
                 report.problem(f"{f.name} is {human(size)}; {args.size} takes up to {human(limit)}. Run resize to make it smaller.")
             if args.size in JPEG_ONLY and im.format != "JPEG":
-                report.check(f"{f.name} is {im.format}; Instagram's publishing API takes JPEG only. resize without --webp saves a JPEG copy.")
+                report.check(f"{f.name} is {im.format}; Instagram's publishing API takes JPEG only. resize --jpeg saves a JPEG copy.")
         elif size > 1_000_000 and im.format in ("JPEG", "PNG", "WEBP"):
             report.check(f"{f.name} is {human(size)}, heavy for a web page. resize brings a photo to a few hundred KB.")
     report.finish()
@@ -173,7 +175,7 @@ def cmd_resize(args):
     plans, seen = [], set()
     for f in files:
         im = open_image(f)
-        fmt = "WEBP" if args.webp else ("PNG" if im.format == "PNG" else "JPEG")
+        fmt = "WEBP" if args.webp else ("PNG" if im.format == "PNG" and not args.jpeg else "JPEG")
         dest = out_dir / (f.stem + {"WEBP": ".webp", "PNG": ".png", "JPEG": ".jpg"}[fmt])
         if dest.resolve() == f.resolve():
             c.usage_error(f"{dest} would overwrite the original. Give a different --out folder.")
@@ -263,16 +265,22 @@ def paste_logo(canvas, logo, box, report, name):
 
 
 def draw_icon(size, kind, args, bg, fg, logo, report, name):
-    transparent = kind in ("adaptive", "splash")
+    transparent = kind in ("adaptive", "splash", "mono")
     canvas = Image.new("RGBA", (size, size), (0, 0, 0, 0) if transparent else bg)
+    if kind == "fill":
+        return canvas  # Android's adaptive background layer: the brand colour only
     box = round(size * GLYPH_BOX[kind])
     if logo is not None:
+        if kind == "mono":  # Android tints this one itself: only the logo's shape counts
+            if logo.getchannel("A").getextrema()[0] == 255:
+                report.check(f"the logo has no see-through background, so {name} is a plain square. Use a logo with a see-through background.")
+            logo = Image.merge("RGBA", (*Image.new("L", logo.size, 255).split() * 3, logo.getchannel("A")))
         paste_logo(canvas, logo, box, report, name)
         return canvas
     draw = ImageDraw.Draw(canvas)
     font = fit_glyph(draw, args.text, box, args.font)
     l, t, r, b = draw.textbbox((0, 0), args.text, font=font)
-    draw.text((size / 2 - (l + r) / 2, size / 2 - (t + b) / 2), args.text, font=font, fill=fg)
+    draw.text((size / 2 - (l + r) / 2, size / 2 - (t + b) / 2), args.text, font=font, fill=(255, 255, 255, 255) if kind == "mono" else fg)
     return canvas
 
 
@@ -280,9 +288,10 @@ def contrast_problem(report, fg_s, bg_s, what, target, problem=True):
     ratio = c.contrast_ratio(fg_s, bg_s)
     if ratio >= target:
         return
-    better = cc.suggest(c.parse_colour(fg_s), c.parse_colour(bg_s), target)
+    part, better = cc.suggest(c.parse_colour(fg_s), c.parse_colour(bg_s), target)
+    flag = "--fg" if part == "text" else "--bg"  # no shade of the text's colour passes: change the background
     msg = (f"contrast {cc.ratio_text(ratio)} between {fg_s} and {bg_s} is under {target:g}:1, so {what} will be hard to see. "
-           f"Try --fg \"{better}\" (or check_contrast.py --palette to pick another pair).")
+           f"Try {flag} \"{better}\" (or check_contrast.py --palette to pick another pair).")
     (report.problem if problem else report.check)(msg)
 
 
@@ -308,12 +317,14 @@ def cmd_icons(args):
         if kind == "ico":
             im.save(dest, "ICO", sizes=[(16, 16), (32, 32), (48, 48)])
         else:
-            im.save(dest, "PNG", optimize=True)
+            (im.convert("RGB") if kind == "full" else im).save(dest, "PNG", optimize=True)  # stores refuse app icons with a see-through layer
         report.ok(f"wrote {dest} ({'16, 32 and 48' if kind == 'ico' else f'{size}×{size}'})")
     if args.set == "expo":
         bg_hex = cc.to_hex(bg)
-        report.info(f'In app.json set "android": {{"adaptiveIcon": {{"foregroundImage": "./assets/adaptive-icon.png", "backgroundColor": "{bg_hex}"}}}} '
-                    f'and the splash backgroundColor to "{bg_hex}": both pictures have a see-through background.')
+        report.info(f'In app.json set "android": {{"adaptiveIcon": {{"foregroundImage": "./assets/android-icon-foreground.png", '
+                    f'"backgroundImage": "./assets/android-icon-background.png", "monochromeImage": "./assets/android-icon-monochrome.png", '
+                    f'"backgroundColor": "{bg_hex}"}}}} and the splash backgroundColor to "{bg_hex}": the foreground and splash pictures have a '
+                    "see-through background. Keep the folder app.json already uses (assets/ or assets/images/).")
     if args.set == "pwa":
         report.info('In the web manifest, give maskable-512.png "purpose": "maskable"; link apple-touch-icon.png from the page head.')
     report.finish()
@@ -404,7 +415,9 @@ def main():
     p.add_argument("pictures", nargs="+")
     p.add_argument("--out", required=True)
     p.add_argument("--max", type=int, default=1600)
-    p.add_argument("--webp", action="store_true")
+    kind = p.add_mutually_exclusive_group()
+    kind.add_argument("--webp", action="store_true")
+    kind.add_argument("--jpeg", action="store_true", help="save JPEG copies, PNGs too (Instagram takes JPEG only)")
     p = sub.add_parser("strip")
     p.add_argument("pictures", nargs="+")
     p = sub.add_parser("icons")

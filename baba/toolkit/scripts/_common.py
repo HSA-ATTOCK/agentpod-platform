@@ -173,6 +173,9 @@ def extract_text(path):
             if "_next" in f.parts or "node_modules" in f.parts:
                 continue
             out += [(str(f.relative_to(p)), t) for t in html_text(f.read_text(encoding="utf-8", errors="replace"))]
+        if not any(p.rglob("*.htm*")):
+            raise ValueError(f"no web pages (.html) in the folder {p.name}, and a folder is read as a site. Give the files themselves "
+                             "(.md, .txt, .docx, .pdf), or for an app, save the text it shows to a .md file and check that.")
         return out
     ext = p.suffix.lower()
     if ext in (".txt", ".md", ".markdown"):

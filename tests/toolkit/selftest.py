@@ -463,6 +463,21 @@ def case_contrast_dark_background_suggests_lighter():
 
 
 @case("check_contrast")
+def case_contrast_light_text_on_mid_background_changes_the_background():
+    """Light text on a mid background goes lighter (not near-black); if no shade of it can pass, darken the background."""
+    c = common()
+    code, out = run("check_contrast", "#F6EFE4 on #D2452B")
+    expect(out, "PROBLEM:")
+    s = _suggestion(out)
+    assert c.contrast_ratio(s, "#D2452B") >= 4.5 and c.luminance(c.parse_colour(s)) > c.luminance(c.parse_colour("#F6EFE4")), (s, out)
+    code, out = run("check_contrast", "#F6EFE4 on #E8704F")  # even white is only 3.06:1 here
+    expect(out, "PROBLEM:", "darken the background")
+    s = _suggestion(out)
+    lum = c.luminance(c.parse_colour(s))
+    assert c.contrast_ratio("#F6EFE4", s) >= 4.5, (s, out)
+    assert 0.1 < lum < c.luminance(c.parse_colour("#E8704F")), (s, "a darker orange, not near-black", out)
+
+@case("check_contrast")
 def case_contrast_large_and_rgba():
     code, out = run("check_contrast", "#D2452B on #FFF8EE", "--large")
     expect(out, "OK:", "4.30:1", "large")
@@ -513,6 +528,8 @@ def case_contrast_from_app_code():
     assert "#FFFFFF" not in out.replace("#FFFFFF on", ""), out  # white labels sit on buttons, not on cream (1.14:1 can't be meant)
     assert "#EEEEEE" not in out.upper() and "node_modules" not in out, out
     assert result_line(out) == "RESULT: 1 problem, 1 check", out  # the 32px bold hero passes 3:1
+    import re
+    assert re.search(r"[Tt]ry #[0-9A-F]{6} for the text|use #[0-9A-F]{6}", out) and "('" not in out, out
     site = _site("contrast-css", {"styles.css": ":root { --ink: #777; --paper: #fff }\nbody { background: var(--paper); color: var(--ink) }\n"
                                                 ".muted { color: #999 }\n.ok { color: #333 }\n"})
     code, out = run("check_contrast", "--code", site)
@@ -521,6 +538,69 @@ def case_contrast_from_app_code():
     code, out = run("check_contrast", "--code", path("no-such-app"))
     assert code == 2 and "ERROR:" in out, out
 
+
+THEME_TS = """export const brand = { flourCream: '#F6EFE4', crustBrown: '#7A4A2A', ryeCharcoal: '#2E2A26', accentTomato: '#D2452B' } as const;
+export type Palette = { background: string; surface: string; text: string; onPrimary: string; accentText: string };
+export const colors: Record<ColorScheme, Palette> = {
+  light: {
+    background: brand.flourCream,
+    surface: '#FFFFFF',
+    text: brand.ryeCharcoal,
+    textMuted: '#5C534B',
+    border: '#E3D6C3',
+    primary: brand.crustBrown,
+    onPrimary: brand.flourCream,
+    accent: brand.accentTomato,
+    onAccent: '#FFFFFF',
+    accentText: ACCENT_TEXT,
+    tabInactive: '#6B6159',
+    tabIconDefault: '#8A7F75',
+  },
+  dark: {
+    background: '#1E1B18',
+    surface: brand.ryeCharcoal,
+    text: brand.flourCream,
+    textMuted: '#CBBFB0',
+    primary: '#E0B48C',
+    onPrimary: brand.ryeCharcoal,
+    accent: brand.accentTomato,
+    onAccent: '#FFFFFF',
+    accentText: '#FF8A73',
+    tabInactive: '#CBBFB0',
+  },
+};
+"""
+SCREEN_TSX = "export default function Home() {\n  const c = useColors();\n  return <Text style={{ color: c.accentText }}>Open now</Text>;\n}\n"
+
+
+@case("check_contrast")
+def case_contrast_follows_an_apps_theme():
+    """Re-run: the Mobile app kept its colours in a light/dark theme object, and --code paired none of them."""
+    bad = _site("contrast-theme-bad", {"src/constants/theme.ts": THEME_TS.replace("ACCENT_TEXT", "'#D2452B'"),
+                                         "src/app/index.tsx": SCREEN_TSX})
+    code, out = run("check_contrast", "--code", bad)
+    assert code == 0, out
+    expect(out, "PROBLEM:", "#D2452B on #F6EFE4", "3.97:1", "accentText", "light", "main background #F6EFE4")
+    problems = [l for l in out.splitlines() if l.startswith("PROBLEM:")]
+    assert len(problems) == 1, out  # tomato is fine as a fill (accent): only the text token fails
+    assert not any("#2E2A26 on #7A4A2A" in l or "on #D2452B" in l and "#FFFFFF" not in l for l in out.splitlines()), out  # text isn't paired with button fills
+    good = _site("contrast-theme-good", {"src/constants/theme.ts": THEME_TS.replace("ACCENT_TEXT", "'#B33A23'"),
+                                           "src/app/index.tsx": SCREEN_TSX})
+    code, out = run("check_contrast", "--code", good)
+    assert code == 0, out
+    assert "PROBLEM:" not in out, out
+    expect(out, "theme", "main background #F6EFE4")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out  # white on tomato 4.54:1, icons 3:1 on cream pass
+    import re
+    assert int(re.search(r"(\d+) theme pairs? checked", out).group(1)) >= 15, out
+
+
+@case("check_contrast")
+def case_contrast_says_when_it_could_pair_little():
+    app = _site("contrast-little", {"app/index.tsx": "const s = StyleSheet.create({ t: { color: '#222222' } });\n<Text style={[s.t, { color: theme.ink }]} />\n"})
+    code, out = run("check_contrast", "--code", app)
+    assert code == 0, out
+    expect(out, "CHECK:", "only 1 text colour", '"#text on #background"')
 
 @case("check_contrast")
 def case_contrast_odd_inputs():
@@ -744,6 +824,23 @@ def _txt(name, text):
 
 
 @case("check_dates")
+def case_dates_lists_and_christmas_weekends():
+    """Every day in "Tuesday 15, Friday 17 and Thursday 24 December" is read; a weekend in the Christmas period is still in it."""
+    f = _txt("rota.md", "Interviews on Tuesday 15, Friday 17, Tuesday 22 and Thursday 24 December 2026. Reopening Sat 2 Jan 2027.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    assert code == 0, out
+    expect(out, "PROBLEM: 17 December 2026 is a Thursday, not a Friday")
+    season = next((l for l in out.splitlines() if "20 December and 2 January" in l), "")
+    assert "2 January 2027" in season and "22 December 2026" in season, out
+    assert result_line(out).startswith("RESULT: 1 problem,"), out
+    f = _txt("steps.md", "Email step 1: day 0, Tuesday 12 January 2027. Step 2: day 3, Friday 15 January 2027. "
+                         "Deliveries on 15, 17 and 22 December 2026.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    assert "0 January" not in out and "3 January" not in out, out  # "day 0, Tuesday 12 January": a step number, not a date
+    expect(out, "OK: 5 dates found")
+
+
+@case("check_dates")
 def case_dates_range_takes_its_year():
     """"1 Jan–30 Nov 2026" is one range: its start is 1 January 2026, not the coming 1 January 2027."""
     f = _txt("range.md", "Sales from 1 Jan–30 Nov 2026 rose 8%. Orders from 1 December to 31 January 2027 doubled. Report on 3 March.\n")
@@ -902,6 +999,16 @@ def case_claims_clean_docx():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+
+@case("check_claims")
+def case_claims_folder_without_pages_is_an_error():
+    """An app's source folder has no web pages: "0 claims found, all in the facts" was a silent pass."""
+    app = _site("claims-app", {"app/index.tsx": "export default () => <Text>Award-winning sourdough since 1998</Text>;\n"})
+    code, out = run("check_claims", app, "--facts", _txt("BRIEF6.md", BRIEF))
+    assert code == 2 and "ERROR:" in out and "no web pages" in out, (code, out)
+    assert "OK:" not in out, out
+    code, out = run("check_plain", app, "--for", "public")
+    assert code == 2 and "no web pages" in out, (code, out)
 
 @case("check_claims")
 def case_claims_ordinary_words_and_long_lists():
@@ -1438,6 +1545,14 @@ def case_images_resize_and_check():
     assert not dict(r.getexif().get_ifd(0x8825)) and not r.getexif().get(0x0112), dict(r.getexif())
     code, out = run("make_images", "check", os.path.join(out_dir, "shopfront.jpg"), "--size", "instagram-portrait")
     assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    png = path("post.png")
+    Image.new("RGBA", (1080, 1350), (210, 69, 43, 255)).save(png)
+    code, out = run("make_images", "check", png, "--size", "instagram-portrait")
+    expect(out, "CHECK:", "JPEG only", "resize --jpeg")
+    code, out = run("make_images", "resize", png, "--out", path("as-jpeg"), "--jpeg")
+    assert code == 0, out
+    j = Image.open(os.path.join(path("as-jpeg"), "post.jpg"))
+    assert j.format == "JPEG" and j.mode == "RGB", (j.format, j.mode)  # a PNG for Instagram becomes a JPEG copy
     copy = path("shopfront-copy.jpg")
     shutil.copy(photo, copy)
     code, out = run("make_images", "strip", copy)
@@ -1458,12 +1573,23 @@ def case_images_icons_cards_and_odd_inputs():
     out_dir = path("expo-icons")
     code, out = run("make_images", "icons", "--text", "H", "--bg", "#7A2E1F", "--fg", "#FFF8EE", "--set", "expo", "--out", out_dir)
     assert code == 0, out
-    for name, size in (("icon.png", 1024), ("adaptive-icon.png", 1024), ("favicon.png", 48)):
+    # Expo SDK 54+ templates name the Android pictures android-icon-*.png (re-run: the tool still wrote adaptive-icon.png)
+    for name, size in (("icon.png", 1024), ("android-icon-foreground.png", 1024), ("android-icon-background.png", 1024),
+                       ("android-icon-monochrome.png", 1024), ("splash-icon.png", 1024), ("favicon.png", 48)):
         assert Image.open(os.path.join(out_dir, name)).size == (size, size), name
-    assert os.path.exists(os.path.join(out_dir, "splash-icon.png")), os.listdir(out_dir)
+    assert not os.path.exists(os.path.join(out_dir, "adaptive-icon.png")), os.listdir(out_dir)
+    assert Image.open(os.path.join(out_dir, "icon.png")).mode == "RGB"  # the App Store refuses an icon with a see-through layer
+    fore = Image.open(os.path.join(out_dir, "android-icon-foreground.png")).convert("RGBA")
+    back = Image.open(os.path.join(out_dir, "android-icon-background.png")).convert("RGBA")
+    mono = Image.open(os.path.join(out_dir, "android-icon-monochrome.png")).convert("RGBA")
+    assert fore.getpixel((0, 0))[3] == 0 and back.getpixel((0, 0)) == (0x7A, 0x2E, 0x1F, 255), (fore.getpixel((0, 0)), back.getpixel((0, 0)))
+    assert mono.getpixel((0, 0))[3] == 0 and mono.getchannel("A").getextrema()[1] == 255, "the monochrome icon is the letter's shape"
+    expect(out, '"backgroundImage": "./assets/android-icon-background.png"', '"monochromeImage": "./assets/android-icon-monochrome.png"')
     assert result_line(out) == "RESULT: 0 problems, 0 checks", out
     code, out = run("make_images", "icons", "--text", "H", "--bg", "#888", "--fg", "#777", "--set", "favicon", "--out", path("grey-icons"))
     expect(out, "PROBLEM: contrast")
+    import re
+    assert re.search(r'Try --(?:fg|bg) "#[0-9A-F]{6}"', out), out
     assert Image.open(os.path.join(path("grey-icons"), "favicon.ico")).format == "ICO"
     card = path("card.png")
     code, out = run("make_images", "card", "--title", "Fresh sourdough every morning at Hearth & Crumb in Manchester", "--subtitle", "41 Tib Street",

@@ -73,6 +73,26 @@ _WD_ANY = WD.replace("(?P<wd>", "(?:")
 RANGE_END = re.compile(rf"\s*(?:–|—|-|to|until|till|through)\s*{_WD_ANY}(?:\d{{1,2}}(?:st|nd|rd|th)?(?:\s+of)?\s+{MON.replace('(?P<mon>', '(?P<m1>')}\.?"
                        rf"|{MON.replace('(?P<mon>', '(?P<m2>')}\.?\s+\d{{1,2}}(?:st|nd|rd|th)?),?\s+(?P<ry>\d{{4}})\b", re.I)
 
+# "Tuesday 15, Thursday 17 and Thursday 24 December": the days before the last one share its month and year.
+LIST_BEFORE = re.compile(rf"(?:{_WD_ANY}\d{{1,2}}(?:st|nd|rd|th)?(?:\s*,\s*(?:and\s+)?|\s+and\s+|\s*&\s*))+$", re.I)
+LIST_ITEM = re.compile(rf"{WD}(?P<d>\d{{1,2}})(?:st|nd|rd|th)?", re.I)
+COUNTING = re.compile(r"\b(?:days?|steps?|weeks?|months?|no\.?|numbers?|items?|pages?|tables?|rows?|lines?|versions?|chapters?|"
+                      r"sections?|clauses?|parts?|phases?|stages?|rounds?|points?|levels?)\s*$", re.I)
+
+
+def list_before(text, start, anchor_wd):
+    """(match of each day, its offset) in a list of days that ends at a dated day starting at `start`.
+    The days must look like the dated one (all with a weekday or all without) and not follow a counting
+    word: in "day 0, Tuesday 12 January" the 0 is a step number."""
+    lo = max(0, start - 200)
+    m = LIST_BEFORE.search(text[lo:start])
+    if not m or COUNTING.search(text[lo:lo + m.start()]):
+        return []
+    items = [(it, lo + m.start() + it.start()) for it in LIST_ITEM.finditer(m.group(0))]
+    if any(bool(it.group("wd")) != bool(anchor_wd) for it, _ in items):
+        return []
+    return items
+
 
 def range_year(text, end, mo):
     """The year of a yearless date that starts a range ending in a dated day, or None."""
@@ -81,6 +101,10 @@ def range_year(text, end, mo):
         return None
     end_mo = MONTHS[(m.group("m1") or m.group("m2")).lower()[:3]]
     return int(m.group("ry")) - (1 if mo > end_mo else 0)
+
+
+def weekday_name(wd):
+    return DAYS[[x[:3] for x in DAYS].index(wd[:3].title())] if wd else None
 
 
 def find_dates(text, today, us):
@@ -124,8 +148,18 @@ def find_dates(text, today, us):
                 taken.append(m.span())
                 continue
             wd = g.get("wd")
-            found.append((when, DAYS[[x[:3] for x in DAYS].index(wd[:3].title())] if wd else None, m.group(0).strip(), m.start()))
+            found.append((when, weekday_name(wd), m.group(0).strip(), m.start()))
             taken.append(m.span())
+            if kind == "dm":
+                for it, at in list_before(text, m.start(), wd):
+                    if any(at < e and s < at + len(it.group(0)) for s, e in taken):
+                        continue
+                    try:
+                        found.append((date(when.year, when.month, int(it.group("d"))), weekday_name(it.group("wd")),
+                                      f"{it.group(0).strip()} {calendar.month_name[when.month]}", at))
+                    except ValueError:
+                        found.append((None, None, f"{it.group(0).strip()} {calendar.month_name[when.month]}", at))
+                    taken.append((at, at + len(it.group(0))))
     return found
 
 
@@ -175,10 +209,11 @@ def check_file(report, path, today, us, region):
             wrong += 1
         if when in hol:
             holiday.setdefault(when, where)
-        elif when.weekday() >= 5:
-            weekend.setdefault(when, where)
-        elif (when.month == 12 and when.day >= 20) or (when.month == 1 and when.day <= 2):
-            season.setdefault(when, where)
+        else:
+            if when.weekday() >= 5:
+                weekend.setdefault(when, where)
+            if (when.month == 12 and when.day >= 20) or (when.month == 1 and when.day <= 2):
+                season.setdefault(when, where)  # a Saturday in the Christmas period is still in it
         if when < today:
             past.setdefault(when, where)
     for when, where in sorted(holiday.items()):
