@@ -112,6 +112,213 @@ def case_common_report_format():
     assert result_line(code.stdout) == "RESULT: 1 problem, 1 check", code.stdout
 
 
+# ---------------------------------------------------------------------------------------------
+# check_doc
+# ---------------------------------------------------------------------------------------------
+WORDS = ("The bakery opened its second shop in the spring and sales grew steadily through the "
+         "summer months while costs stayed close to plan. ") * 12
+
+
+def _field(paragraph, instr, result=""):
+    """Adds a complex field (begin, instruction, separate, result, end) to a python-docx paragraph."""
+    from docx.oxml import OxmlElement
+    from docx.oxml.ns import qn
+
+    def run_with(el):
+        r = OxmlElement("w:r")
+        r.append(el)
+        paragraph._p.append(r)
+
+    def fld(kind):
+        f = OxmlElement("w:fldChar")
+        f.set(qn("w:fldCharType"), kind)
+        return f
+
+    run_with(fld("begin"))
+    t = OxmlElement("w:instrText")
+    t.set(qn("xml:space"), "preserve")
+    t.text = instr
+    run_with(t)
+    run_with(fld("separate"))
+    if result:
+        r = OxmlElement("w:r")
+        tt = OxmlElement("w:t")
+        tt.text = result
+        r.append(tt)
+        paragraph._p.append(r)
+    run_with(fld("end"))
+
+
+def _docx(name, *, a4=True, pages=1, page_field=False, toc=None, heading=True, extra=(), small=False, picture=False):
+    import docx
+    from docx.shared import Cm, Pt
+    d = docx.Document()
+    s = d.sections[0]
+    if a4:
+        s.page_width, s.page_height = Cm(21), Cm(29.7)
+    if page_field:
+        _field(s.footer.paragraphs[0], "PAGE", "1")
+    if toc is not None:
+        d.add_paragraph("Contents")
+        _field(d.add_paragraph(), 'TOC \\o "1-3" \\h \\z \\u', toc)
+    if heading:
+        d.add_heading("Introduction", level=1)
+    for _ in range(pages):
+        d.add_paragraph(WORDS)
+        d.add_paragraph(WORDS)
+        d.add_paragraph(WORDS)
+        d.add_page_break()
+    for line in extra:
+        d.add_paragraph(line)
+    if small:
+        d.add_paragraph().add_run("Tiny print nobody can read.").font.size = Pt(8)
+    if picture:
+        from PIL import Image
+        png = path("dot.png")
+        Image.new("RGB", (20, 20), "red").save(png)
+        d.add_picture(png)
+        for pr in d.element.body.iter("{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}docPr"):
+            pr.set("descr", "")
+            pr.set("title", "") if pr.get("title") is not None else None
+    f = path(name)
+    d.save(f)
+    return f
+
+
+@case("check_doc")
+def case_doc_letter():
+    code, out = run("check_doc", _docx("letter.docx", a4=False, page_field=True))
+    assert code == 0, out
+    expect(out, "PROBLEM: page size is US Letter")
+    result_line(out)
+
+
+@case("check_doc")
+def case_doc_no_page_numbers():
+    code, out = run("check_doc", _docx("long.docx", pages=3))
+    expect(out, "PROBLEM: no page numbers")
+
+
+@case("check_doc")
+def case_doc_short_letter_needs_no_page_numbers():
+    code, out = run("check_doc", _docx("short.docx", pages=0, extra=["Dear Sam,", "Thanks for your order."]))
+    assert "page numbers" not in out, out
+
+
+@case("check_doc")
+def case_doc_empty_toc():
+    code, out = run("check_doc", _docx("toc.docx", toc="", page_field=True))
+    expect(out, "PROBLEM: contents page is empty")
+    code, out = run("check_doc", _docx("toc2.docx", toc="Right-click to update field.", page_field=True))
+    expect(out, "PROBLEM: contents page is empty")
+
+
+@case("check_doc")
+def case_doc_markdown_small_picture_placeholders():
+    f = _docx("mess.docx", page_field=True, small=True, picture=True,
+              extra=["This is **bold** text.", "## Next steps", "See [our site](https://example.org).",
+                     "Opening date [TO CONFIRM].", "Rent per month [TO CONFIRM].", "Lorem ipsum dolor sit amet."])
+    code, out = run("check_doc", f)
+    expect(out, "PROBLEM: Markdown", "alt text", "too small", "CHECK: 2 [TO CONFIRM]", "Lorem")
+    assert code == 0
+
+
+@case("check_doc")
+def case_doc_dense_table_at_8pt_is_a_check():
+    import docx
+    from docx.shared import Cm, Pt
+    d = docx.Document()
+    d.sections[0].page_width, d.sections[0].page_height = Cm(21), Cm(29.7)
+    t = d.add_table(rows=2, cols=2)
+    for cell in t._cells:
+        cell.paragraphs[0].add_run("Score 1–5").font.size = Pt(8)
+    d.add_paragraph("A link to [Acas](https://www.acas.org.uk) in the text.")
+    f = path("dense.docx")
+    d.save(f)
+    code, out = run("check_doc", f)
+    expect(out, "CHECK:", "8 pt")
+    assert "under 9 pt" not in " ".join(l for l in out.splitlines() if l.startswith("PROBLEM:")), out
+    assert "[Acas]" not in " ".join(l for l in out.splitlines() if "placeholder" in l), out
+    t._cells[0].paragraphs[0].runs[0].font.size = Pt(7)
+    d.save(f)
+    code, out = run("check_doc", f)
+    expect(out, "PROBLEM:", "7 pt")
+
+
+@case("check_doc")
+def case_doc_clean():
+    f = _docx("clean.docx", pages=3, page_field=True, toc="Introduction\t1")
+    code, out = run("check_doc", f)
+    assert code == 0, out
+    expect_none(out)
+    expect(out, "RESULT: 0 problems")
+
+
+@case("check_doc")
+def case_doc_letter_paper_option():
+    code, out = run("check_doc", "--paper", "letter", _docx("us.docx", a4=False, page_field=True))
+    assert "US Letter" not in out or "PROBLEM: page size" not in out, out
+    code, out = run("check_doc", "--paper", "letter", _docx("a4-for-us.docx", page_field=True))
+    expect(out, "PROBLEM: page size is A4")
+
+
+def _pdf(name, text, font="Helvetica", letter=False):
+    from reportlab.lib.pagesizes import A4, LETTER
+    from reportlab.pdfgen import canvas
+    f = path(name)
+    c = canvas.Canvas(f, pagesize=LETTER if letter else A4)
+    c.setFont(font, 12)
+    for i, line in enumerate(text.split("\n")):
+        c.drawString(72, 760 - 16 * i, line)
+    c.showPage()
+    c.save()
+    return f
+
+
+@case("check_doc")
+def case_pdf_boxes_and_pages():
+    f = _pdf("rupee.pdf", "Price ₹500 in Łódź\n**Total** due")
+    code, out = run("check_doc", f)
+    assert code == 0, out
+    expect(out, "may show as boxes", "PROBLEM: Markdown", "1 page")
+    expect(out, "rupee-pages")
+    assert os.path.isdir(os.path.join(CHECKS, "rupee-pages")), os.listdir(CHECKS)
+    assert os.listdir(os.path.join(CHECKS, "rupee-pages")), "no page pictures"
+
+
+@case("check_doc")
+def case_pdf_clean_and_letter():
+    code, out = run("check_doc", _pdf("ok.pdf", "Total due: 500 pounds."))
+    expect_none(out)
+    code, out = run("check_doc", _pdf("us.pdf", "Total due.", letter=True))
+    expect(out, "PROBLEM: page size is US Letter")
+
+
+@case("check_doc")
+def case_pptx_empty_placeholder():
+    import pptx
+    prs = pptx.Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.placeholders[1].text_frame.text = "Sales grew **fast**"
+    f = path("deck.pptx")
+    prs.save(f)
+    code, out = run("check_doc", f)
+    assert code == 0, out
+    expect(out, "PROBLEM: empty placeholder", "PROBLEM: Markdown", "LibreOffice")
+
+
+@case("check_doc")
+def case_odd_inputs():
+    f = path("notes.xyz")
+    open(f, "w").write("hello")
+    code, out = run("check_doc", f)
+    assert code == 2 and "ERROR:" in out, (code, out)
+    code, out = run("check_doc", path("missing.docx"))
+    assert code == 2 and "ERROR:" in out, (code, out)
+    code, out = run("check_doc", "--help")
+    assert code == 0 and "check_doc" in out, out
+
+
 def main():
     only = sys.argv[1:]
     failed = 0

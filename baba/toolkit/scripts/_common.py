@@ -335,5 +335,63 @@ def strip_placeholders(text):
     return BABA_PLACEHOLDERS.sub(" ", PLACEHOLDER.sub(" ", text))
 
 
+# ---------------------------------------------------------------------------------------------
+# Leftovers in finished text: Markdown syntax, filler, placeholders.
+# ---------------------------------------------------------------------------------------------
+_MARKDOWN = [
+    re.compile(r"\*\*[^*\n]{1,80}\*\*"),  # **bold**
+    re.compile(r"(?<![\w_])__[^_\n]{1,80}__(?![\w_])"),  # __bold__
+    re.compile(r"^\s{0,3}#{1,6}\s+\S"),  # ## heading
+    re.compile(r"\[[^\]\n]{1,80}\]\((?:https?://|mailto:|/|#)[^)\s]{0,200}\)"),  # [text](url)
+    re.compile(r"`[^`\n]{1,60}`"),  # `code`
+]
+FILLER = re.compile(r"\blorem ipsum\b|\bTBD\b|\bXXX+\b", re.I)
+TO_CONFIRM = re.compile(r"\[\s*TO CONFIRM[^\]]*\]", re.I)
+
+
+def markdown_in(text):
+    return [m.group(0) for rx in _MARKDOWN for m in rx.finditer(text)]
+
+
+def filler_in(text):
+    return [m.group(0) for m in FILLER.finditer(text) if m.group(0).lower() != "xxx" or m.group(0).isupper()]
+
+
+def other_placeholders_in(text):
+    """Square-bracket and template placeholders other than [TO CONFIRM]."""
+    plain = _MARKDOWN[3].sub(" ", TO_CONFIRM.sub(" ", text))  # a Markdown link's [text] isn't a placeholder
+    return [m.group(0) for m in PLACEHOLDER.finditer(plain)]
+
+
+def short(text, n=70):
+    t = re.sub(r"\s+", " ", text).strip()
+    return t if len(t) <= n else t[: n - 1] + "…"
+
+
+def text_checks(report, pairs, *, placeholders_are_problems=False):
+    """Markdown leftovers and filler (PROBLEM) and placeholders (CHECK, or PROBLEM for import files)."""
+    md = [(w, s) for w, t in pairs for s in markdown_in(t)]
+    if md:
+        eg = "; ".join(f"{w}: {s}" for w, s in md[:5])
+        report.problem(f"Markdown left in the text ({len(md)} place{'s' if len(md) != 1 else ''}), e.g. {eg}. Use real bold, headings and links instead.")
+    fill = [(w, s) for w, t in pairs for s in filler_in(t)]
+    if fill:
+        eg = "; ".join(f"{w}: {s}" for w, s in fill[:5])
+        report.problem(f"filler text left in ({len(fill)}): {eg}")
+    confirm = [(w, t) for w, t in pairs if TO_CONFIRM.search(t)]
+    n_confirm = sum(len(TO_CONFIRM.findall(t)) for _, t in pairs)
+    others = [(w, s) for w, t in pairs for s in other_placeholders_in(t)]
+    if n_confirm or others:
+        parts = []
+        if n_confirm:
+            parts.append(f"{n_confirm} [TO CONFIRM] mark{'s' if n_confirm != 1 else ''}")
+        if others:
+            kinds = sorted({s for _, s in others})
+            parts.append(f"{len(others)} other placeholder{'s' if len(others) != 1 else ''} ({', '.join(kinds[:6])})")
+        where = "; ".join(f"{w}: {short(t, 60)}" for w, t in (confirm + others)[:10])
+        msg = f"{' and '.join(parts)}. The owner must fill these in before using it; list them in your report. {where}"
+        (report.problem if placeholders_are_problems else report.check)(msg)
+
+
 # Platform text limits: kind -> (min, max, source). Filled by check_text (Task 6).
 TEXT_LIMITS = {}

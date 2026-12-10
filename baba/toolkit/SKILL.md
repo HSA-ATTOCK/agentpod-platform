@@ -24,3 +24,4 @@ Working files the tools make (page pictures, recalculated copies) go in `/tmp/ba
 
 | Tool | Use it for | Example |
 |---|---|---|
+| `scripts/check_doc.py FILE [--paper a4\|letter]` | A Word, PDF or PowerPoint file: page size (A4 for UK/EU), page numbers, an empty contents page, Markdown left in, fake headings, pictures without alt text, small text, filler and [TO CONFIRM] marks. For a PDF it also finds characters that show as black boxes and saves every page as a picture to look at. | `python3 scripts/check_doc.py /mnt/session/outputs/plan.docx` |
