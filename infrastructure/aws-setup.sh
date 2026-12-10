@@ -5,18 +5,30 @@
 #   bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere
 #                                                    (the domain's DNS stays where it is, e.g. Cloudflare: it
 #                                                     shows the records to add there and waits for them)
+#   Add --app-name baba to put Baba at baba.yourdomain.com instead of app.yourdomain.com, and
+#   --sites-name web for customer websites at <name>.web.yourdomain.com instead of <name>.sites.…
 # Needs: an AWS login in this terminal (`aws configure`).
 # Safe to run again: it reuses what already exists.
 set -euo pipefail
 
-DOMAIN=""; DNS_ELSEWHERE=false
-for arg in "$@"; do
-  case "$arg" in
+DOMAIN=""; DNS_ELSEWHERE=false; APP_NAME="app"; SITES_NAME="sites"
+while [ $# -gt 0 ]; do
+  case "$1" in
     --dns-elsewhere|--cloudflare) DNS_ELSEWHERE=true ;;
-    -*) printf 'Unknown option %s\n' "$arg" >&2; exit 1 ;;
-    *) DOMAIN="$arg" ;;
+    --app-name=*) APP_NAME="${1#*=}" ;;
+    --app-name) APP_NAME="${2:-}"; shift ;;
+    --sites-name=*) SITES_NAME="${1#*=}" ;;
+    --sites-name) SITES_NAME="${2:-}"; shift ;;
+    -*) printf 'Unknown option %s\n' "$1" >&2; exit 1 ;;
+    *) DOMAIN="$1" ;;
   esac
+  shift
 done
+for n in "$APP_NAME" "$SITES_NAME"; do
+  [[ "$n" =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?$ ]] \
+    || { printf 'The app/sites name must be one word of letters, numbers or dashes (like baba), not "%s"\n' "$n" >&2; exit 1; }
+done
+[ "$APP_NAME" != "$SITES_NAME" ] || { echo "The app and sites names must differ" >&2; exit 1; }
 REGION="us-east-1"
 TF_VERSION="1.9.8"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,7 +37,7 @@ TF_DIR="$ROOT/infrastructure/terraform"
 say() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31mStopped: %s\033[0m\n' "$*" >&2; exit 1; }
 
-DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%/}"; DOMAIN="${DOMAIN#app.}"
+DOMAIN="${DOMAIN#https://}"; DOMAIN="${DOMAIN#http://}"; DOMAIN="${DOMAIN%/}"; DOMAIN="${DOMAIN#"$APP_NAME".}"
 
 say "1/6 Tools"
 if ! command -v aws >/dev/null; then
@@ -52,7 +64,7 @@ elif [ -z "$DOMAIN" ]; then
   echo "No domain: Baba gets a free https://<id>.cloudfront.net address. Live customer websites stay off"
   echo "until you add a domain (run this again with it). Website previews still work."
 elif [ "$DNS_ELSEWHERE" = true ]; then
-  ZONE_ID=""; APP_DOMAIN="app.$DOMAIN"; SITES_DOMAIN="sites.$DOMAIN"
+  ZONE_ID=""; APP_DOMAIN="$APP_NAME.$DOMAIN"; SITES_DOMAIN="$SITES_NAME.$DOMAIN"
   echo "DNS stays with your current provider (e.g. Cloudflare) → Baba at $APP_DOMAIN, websites at <name>.$SITES_DOMAIN"
   echo "You'll add a few records there; this script shows them and waits."
 else
@@ -60,7 +72,7 @@ else
     --query "HostedZones[?Name=='$DOMAIN.'] | [0].Id" --output text | sed 's#/hostedzone/##')"
   [ -n "$ZONE_ID" ] && [ "$ZONE_ID" != "None" ] \
     || fail "no Route 53 hosted zone for $DOMAIN. If you just bought it, wait until registration finishes (Route 53 → Registered domains) and try again."
-  APP_DOMAIN="app.$DOMAIN"; SITES_DOMAIN="sites.$DOMAIN"
+  APP_DOMAIN="$APP_NAME.$DOMAIN"; SITES_DOMAIN="$SITES_NAME.$DOMAIN"
   echo "Hosted zone $ZONE_ID → Baba at $APP_DOMAIN, websites at <name>.$SITES_DOMAIN"
 fi
 
@@ -233,6 +245,7 @@ if [ "$DNS_ELSEWHERE" = true ]; then
   echo
   echo "====================================================================="
   echo " Last DNS step: add these two records in Cloudflare too (Proxy status: DNS only, grey cloud):"
+  echo " (If a record with the same Name is already there, edit it instead of adding a second one.)"
   record_line CNAME "$APP_DOMAIN" "$(terraform output -raw load_balancer_dns)"
   record_line CNAME "*.$SITES_DOMAIN" "$(terraform output -raw sites_cloudfront_domain)"
   echo " Keep the certificate records from before: AWS uses them to renew the certificates every year."
