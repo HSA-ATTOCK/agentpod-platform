@@ -953,6 +953,50 @@ def case_uk_facts_and_clean():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+PLAIN_TEXT = ("We bake bread every morning. Our shop opens at eight. You can buy a loaf, a cake or a coffee. "
+              "We use flour from a mill near us. Ask us if you want a cake for a party. We are happy to help. "
+              "Our team will call you back the same day. Come and say hello.\n")
+HARD_TEXT = ("Notwithstanding the aforementioned considerations, organisational stakeholders are hereinafter obligated to "
+             "operationalise comprehensive interdepartmental accountability mechanisms, facilitating institutional "
+             "transformation and administrative rationalisation pursuant to contemporaneous regulatory requirements. "
+             "Consequentially, implementation responsibilities necessitate unprecedented collaborative organisational "
+             "participation, notwithstanding considerable infrastructural complications.\n")
+
+
+@case("check_plain")
+def case_plain_hard_text():
+    long_sentence = " ".join(["word"] * 44) + " end."
+    f = _txt("hard.md", HARD_TEXT + long_sentence + "\nCLICK HERE TO READ OUR FULL TERMS AND CONDITIONS NOW.\n")
+    code, out = run("check_plain", f, "--for", "public")
+    assert code == 0, out
+    expect(out, "PROBLEM: reading ease", "target 60", "CHECK: 45 words", "“hereinafter”", "plain alternative", "capitals", "click here")
+    assert len([l for l in out.splitlines() if l.startswith("PROBLEM:")]) == 1, out  # everything else is judgement: CHECK
+
+
+@case("check_plain")
+def case_plain_job_ad_and_clean():
+    f = _txt("job.md", "We want a young and energetic barista to join our team. You will make coffee and serve customers.\n")
+    code, out = run("check_plain", f, "--for", "job-ad")
+    expect(out, "CHECK: “young”", "CHECK: “energetic”", "Equality Act")
+    code, out = run("check_plain", _txt("plain.md", PLAIN_TEXT), "--for", "public")
+    assert code == 0, out
+    expect(out, "OK: reading ease")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    notes = _txt("notes-plain.md", PLAIN_TEXT +
+                 '<script type="application/ld+json"> { "@context": "https://schema.org", "@type": "Bakery", "name": "Hearth and Crumb", "address": { "@type": "PostalAddress", "streetAddress": "41 Tib Street", "addressLocality": "Manchester" }, "telephone": "0161 496 0732", "openingHours": "Tu-Fr 07:30-16:00" } </script>\n'
+                 "Key dates: Fri 1 Jan New Year's Day; Veganuary runs all month; Sat 9 Jan our birthday offer; Mon 18 Jan Blue Monday post; Thu 21 Jan squirrel day; Mon 25 Jan Burns Night; Fri 29 Jan last orders for kits.\n"
+                 "Drafts file: /tmp/baba-work/support/drafts.csv with the replies and notes for the owner to read today.\n")
+    code, out = run("check_plain", notes, "--for", "public")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out  # code, a list split by semicolons and a path aren't long sentences
+    code, out = run("check_plain", _txt("legal-plain.md", HARD_TEXT), "--for", "business")
+    expect(out, "target 40")
+    code, out = run("check_plain", _txt("empty.md", "\n"))
+    assert code == 0 and "RESULT: 0 problems, 0 checks" in out, out
+    for args in ([path("missing.md")], [f, "--for", "children"]):
+        code, out = run("check_plain", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
