@@ -834,6 +834,80 @@ def case_numbers_clean_docx_and_odd_inputs():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+def _fake_key(prefix, n=32, seed=7):
+    """A random key-shaped string, built at run time so no key-like text is committed."""
+    import random
+    rnd = random.Random(seed)
+    return prefix + "".join(rnd.choice("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789") for _ in range(n))
+
+
+def _site(name, files):
+    root = path(name)
+    for rel, text in files.items():
+        f = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        with open(f, "wb" if isinstance(text, bytes) else "w", **({} if isinstance(text, bytes) else {"encoding": "utf-8"})) as fh:
+            fh.write(text)
+    return root
+
+
+PRIVACY_FACTS = "Hearth & Crumb, 12 Mare Street, London E8 4RP. hello@hearthandcrumb.co.uk, 020 7946 0321.\n"
+
+
+@case("check_privacy")
+def case_privacy_never_anywhere():
+    stripe = _fake_key("sk_" + "live_", 28)
+    site = _site("leaky", {
+        "pay.md": "Card on file: 4111 1111 1111 1111, expires 09/28.\nPay to GB82 WEST 1234 5698 7654 32 by Friday.\nNI number AB 12 34 56 C.\n",
+        "src/lib/stripe.ts": f'export const stripe = new Stripe("{stripe}");\nconst publishableKey = "pk_test_123";\n',
+        "chart.png": b"\x89PNG\r\n\x1a\n",
+    })
+    code, out = run("check_privacy", site, "--for", "internal")
+    assert code == 0, out
+    expect(out, "PROBLEM: card number ending 1111", "PROBLEM: IBAN ending", "PROBLEM: National Insurance number", "PROBLEM: secret", "stripe.ts line 1", "1 picture")
+    assert stripe not in out and stripe[:12] not in out, out  # never print a secret
+    assert "4111 1111 1111 1111" not in out, out
+    assert result_line(out) == "RESULT: 4 problems, 0 checks", out
+
+
+@case("check_privacy")
+def case_privacy_public_and_facts():
+    facts = _txt("PRIVACY-BRIEF.md", PRIVACY_FACTS)
+    site = _site("bakery-site", {
+        "index.html": "<html><body><h1>Hearth &amp; Crumb</h1><p>Email <a href='mailto:hello@hearthandcrumb.co.uk'>hello@hearthandcrumb.co.uk</a>"
+                      " or orders@hearthandcrumb.co.uk, call 020 7946 0321.</p><img src='logo@2x.png' alt=''>"
+                      "<svg><path d='M020 7946 0322 L1 2'/></svg><script>var t = 1734567890123;</script></body></html>",
+        "reviews.html": "<p>Lovely cake! Jane Doe, jane.doe@gmail.com, 07400 123456, DOB 03/04/1990</p>",
+    })
+    code, out = run("check_privacy", site, "--for", "public", "--facts", facts)
+    assert code == 0, out
+    expect(out, "PROBLEM: email address j", "reviews.html", "PROBLEM: phone number ending 456", "PROBLEM: date of birth")
+    assert "jane.doe@gmail.com" not in out, out
+    assert result_line(out) == "RESULT: 3 problems, 0 checks", out  # the business's own email, domain and phone are fine
+    clean = _site("clean-site", {"index.html": "<p>hello@hearthandcrumb.co.uk · 020 7946 0321 · <a href='tel:+442079460321'>Call</a></p>"})
+    code, out = run("check_privacy", clean, "--for", "public", "--facts", facts)
+    expect(out, "OK:")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+
+
+@case("check_privacy")
+def case_privacy_drafts_and_odd_inputs():
+    drafts = _csv("privacy-drafts.csv", "message_id,to,subject,body,note_for_owner\n"
+                  "m1,sam@example.co.uk,Re: refund,\"Hi Sam, we've refunded you. Any questions, email bob.smith@outlook.com.\",\n"
+                  "m2,ann@example.co.uk,Re: bank,\"Thanks Ann, we'll pay sort code 20-00-00, account 12345678 today.\",\n")
+    code, out = run("check_privacy", drafts, "--for", "drafts")
+    assert code == 0, out
+    expect(out, "CHECK: email address b", "row 2, column body", "PROBLEM: sort code and account number", "row 3, column body")
+    assert "column to" not in out, out  # the to column is expected
+    assert result_line(out) == "RESULT: 1 problem, 1 check", out
+    code, out = run("check_privacy", _txt("notes.md", "Call Priya on 07400 123457 or priya@gmail.com about the rota.\n"))
+    expect(out, "CHECK: 1 email address and 1 phone number in notes.md")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out
+    for args in ([path("missing-folder")], [drafts, "--for", "everyone"]):
+        code, out = run("check_privacy", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
