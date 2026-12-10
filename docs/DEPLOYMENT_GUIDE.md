@@ -239,7 +239,7 @@ Errors: temporary ones (Claude overloaded or rate-limited, time-outs, dropped co
 Notes:
 - **Where did it go?** (Task details) reads each agent thread's cost from Claude (`sessions.threads.list`) for every session the chat used, and caches it for 30 seconds. Nothing is stored.
 - **Continue in a fresh chat** calls Claude Haiku 5.5 once through the Messages API (low effort, at most 6,000 output tokens). The summary's cost is saved as a task, so it counts towards the daily and monthly limits. The new chat's first message mounts the old chat's files after looking them up again through the person's access to the old chat.
-- **Trusted actions** are written only by the server (Row Level Security lets members read them). Only `vercel_deploy` (per project) and the three Hostinger DNS change tools (per domain, at most a day) can be trusted. A trusted step still runs as the person who started the chat, and only if they're an owner or admin. Audit log actions: `trust.created`, `trust.used`, `trust.removed`.
+- **Trusted actions** are written only by the server (Row Level Security lets members read them). Only `vercel_deploy` and `cloudflare_deploy` (per project or site) and two Hostinger DNS tools, `hostinger_point_to_vercel` and `hostinger_restore_dns` (per domain, at most a day), can be trusted. Free-form DNS edits (`hostinger_dns_update`) always ask. A trusted step still runs as the person who started the chat, and only if they're an owner or admin. Audit log actions: `trust.created`, `trust.used`, `trust.removed`.
 
 ### C13. Websites in one place, waitlist and example projects (2026-12-11)
 
