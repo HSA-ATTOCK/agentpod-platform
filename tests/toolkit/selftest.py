@@ -712,6 +712,68 @@ def case_dates_month_and_odd():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+# ---------------------------------------------------------------------------------------------
+# check_claims
+# ---------------------------------------------------------------------------------------------
+BRIEF = "Hearth & Crumb is an independent bakery in Hackney, family-run since 2001. We bake sourdough, croissants (4.5 each) and seasonal cakes. Rated 4.8 on Google.\n"
+
+
+@case("check_claims")
+def case_claims_not_in_facts():
+    facts = _txt("BRIEF.md", BRIEF)
+    out_f = _txt("page.md", "Our sourdough is baked daily. Croissants are £4.50. Serving Hackney since 1998. An independent bakery.\n")
+    code, out = run("check_claims", out_f, "--facts", facts)
+    assert code == 0, out
+    expect(out, "CHECK:", "baked daily", "since 1998", "remove", "[TO CONFIRM]")
+    checks = [l.lower() for l in out.splitlines() if l.startswith("CHECK:")]
+    assert not any("4.50" in l or "independent" in l for l in checks), out  # both are in the facts
+    assert result_line(out) == "RESULT: 0 problems, 2 checks", out
+    code, out = run("check_claims", out_f, "--facts", facts, "--allow", "baked daily")
+    assert "daily" not in out, out
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out
+
+
+@case("check_claims")
+def case_claims_site_folder_and_placeholders():
+    import os
+    facts = _txt("BRIEF2.md", BRIEF)
+    site = path("site")
+    os.makedirs(site, exist_ok=True)
+    with open(os.path.join(site, "index.html"), "w", encoding="utf-8") as f:
+        f.write('<html><head><meta name="description" content="Award-winning bakery in Hackney."></head><body>'
+                '<img src="a.jpg" alt="Our 5-star sourdough"><p>Call {phone} or see https://__baba_site__/menu. From [PRICE].</p>'
+                '<p>Free delivery on every order [TO CONFIRM].</p></body></html>')
+    code, out = run("check_claims", site, "--facts", facts)
+    expect(out, "CHECK:", "“award-winning bakery”", "5-star", "index.html")
+    assert "free delivery" not in out.lower(), out  # already marked [TO CONFIRM]
+    assert "{phone}" not in out and "PRICE" not in out, out
+    expect_none(out)
+
+
+@case("check_claims")
+def case_claims_clean_docx():
+    import docx
+    facts = _txt("BRIEF3.md", BRIEF)
+    d = docx.Document()
+    d.add_paragraph("A family-run independent bakery in Hackney since 2001, rated 4.8 on Google.")
+    d.add_paragraph("Croissants £4.50. Our best croissant is the almond one, and your first coffee is on us.")
+    f = path("about.docx")
+    d.save(f)
+    code, out = run("check_claims", f, "--facts", facts)
+    assert code == 0, out
+    expect(out, "OK:")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out  # "our best croissant" and "your first coffee" aren't claims
+    code, out = run("check_claims", _txt("london.md", "The best bakery in London, and the only one with a wood oven.\n"), "--facts", facts)
+    expect(out, "the best bakery", "the only one")
+    code, out = run("check_claims", _txt("you.md", "Claim it back if you’re insured with Bupa, or if you are registered with a GP.\n"), "--facts", facts)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out  # about the reader, not a claim by the business
+    code, out = run("check_claims", _txt("alt.md", "Alt text: fresh loaves and fresh bread on the counter.\n"), "--facts", facts)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out  # "fresh" describes a photo; it isn't a checkable claim
+    for args in ([f], [f, "--facts", path("missing.md")], [path("nope.md"), "--facts", facts]):
+        code, out = run("check_claims", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
