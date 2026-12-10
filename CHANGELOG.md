@@ -9,6 +9,11 @@
   - "web_fetch … url_not_allowed": web_fetch is switched off since 2026-12-08, but the agents on Claude only get new instructions and tools from `npm run baba:setup`, which deploying doesn't run. Admin → System health now shows **"Agents' instructions on Claude"** and turns red when they're older than the deployed app (each build and each setup save a fingerprint of `baba/`).
   - The "Re-apply team to Claude" button's message now says what it does: it points Baba at the specialists' latest versions, it doesn't send new instructions.
 - **New: "Baba is back" email after maintenance, only to the people who ran into it.** A signed-in person who opens Baba, or sends it a message, while maintenance mode is on is remembered, and the maintenance screen says "We'll email you at … as soon as Baba is back". When an admin turns maintenance off, only they get one email. Admin → Settings shows how many are waiting. Needs `supabase/migrations/20261231090000_maintenance_visitors.sql`. The database part was tested on a copy of Postgres (runs twice safely, nobody emailed twice, only people who visited again are picked up next time, signed-in users can't read the list); the emails themselves weren't sent from here.
+- **Improved: every agent works to an expert, professional standard.**
+  - Research Analyst, Writer, Data Analyst, Finance Analyst, UI/UX Designer, Marketing & SEO and Mobile App Builder have new, much fuller instructions: each works like a senior expert in its field, with a step-by-step method, the checks a professional makes, and how a finished deliverable should look (e.g. the Finance Analyst reconciles totals and ages receivables; the Data Analyst profiles and cleans data and checks every key figure a second way; the Designer meets WCAG 2.2 AA and hands over design tokens).
+  - A shared standard for all of them: finished, polished, correct work that answers the obvious next question, without padding or costly extras nobody asked for.
+  - Website Builder and QA Reviewer (already very detailed) get a sharper quality bar; Baba's final replies lead with the result, then what was checked, then next steps.
+  - Run `npm run baba:setup` to send the new instructions to Claude. Not yet tried on real tasks.
 
 ## 2026-12-30
 Tighter access: each workspace only reaches its own data, and Baba can't be used to copy or re-host Baba itself.

@@ -16,3 +16,12 @@ test("agents are told to check for files without a failing step, and the QA tool
   assert.match(builder.system, /test -e PATH && echo yes \|\| echo no/);
   assert.match(builder.system, /echo QA-READY \|\| echo QA-MISSING/);
 });
+
+test("every specialist that makes deliverables works to the shared expert standard", async () => {
+  const { specialists } = await import("../../baba/team.mjs");
+  for (const s of specialists as { key: string; system: string }[]) {
+    if (s.key === "qa_reviewer") continue; // reviews, doesn't deliver
+    assert.match(s.system, /Your standard: work a top professional/, s.key);
+    assert.match(s.system, /no extra deliverables or long extras nobody asked for/, s.key);
+  }
+});
