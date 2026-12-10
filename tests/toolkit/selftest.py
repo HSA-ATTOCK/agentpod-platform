@@ -774,6 +774,66 @@ def case_claims_clean_docx():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+@case("check_numbers")
+def case_numbers_against_data():
+    # Net profit is a formula, so it only has a value once the workbook is recalculated.
+    data = _book("pack.xlsx", [["Item", "Value"], ["Sales", 11492.30], ["Margin", 0.12], ["Costs", 3000], ["Net profit", "=B2-B4"]], sheet="P&L")
+    report = _txt("summary.md", "# Summary, page 2\n\nSales were £11.5k in 2026, a margin of 12%. Costs £3,000 and net profit £8,492.30 on 15/12/2026.\n"
+                  "We also gained 9,999 followers. Call 01632 960 123.\n1. Keep prices.\n12. Review in Table 14 on page 18.\nPage 12 of 14\n")
+    code, out = run("check_numbers", report, "--data", data)
+    assert code == 0, out
+    expect(out, "CHECK: 9,999 isn't in the data", "summary.md line 4")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out  # £11.5k = 11,492.30; 12% = 0.12; years, dates, phones, list and page numbers skipped
+    code, out = run("check_numbers", report, "--data", data, "--tolerance", "0.5%")
+    assert result_line(out) == "RESULT: 0 problems, 1 check", out
+
+
+@case("check_numbers")
+def case_numbers_label_conflict():
+    data = _book("pack2.xlsx", [["Item", "A", "B"], ["Net profit", 8510, 8150], ["Monthly", 709, 0], ["Costs", 3000, 3500]])
+    a = _txt("report-a.md", "Net profit £8,510 for the year. Monthly net profit £709.\n")
+    b = _txt("report-b.md", "Summary: net profit was £8,150, up on last year. Net profit £8.5k.\n"
+             "Total costs were £3,000 in January and total costs were £3,500 in February.\n")
+    code, out = run("check_numbers", a, b, "--data", data)
+    assert code == 0, out
+    expect(out, "PROBLEM:")
+    line = [l for l in out.splitlines() if l.startswith("PROBLEM:")][0]
+    assert "net profit" in line.lower() and line.index("8,510") < line.index("8,150"), line
+    assert "report-a.md" in line and "report-b.md" in line, line
+    # £8.5k agrees with £8,510; monthly and per-month figures are different things
+    assert result_line(out) == "RESULT: 1 problem, 0 checks", out
+
+
+@case("check_numbers")
+def case_numbers_clean_docx_and_odd_inputs():
+    import docx
+    data = _book("clean.xlsx", GOOD_ROWS)
+    d = docx.Document()
+    d.add_paragraph("Sales were £220 over two months, with net profit of £90.")
+    t = d.add_table(rows=2, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text = "Costs", "£130"
+    t.cell(1, 0).text, t.cell(1, 1).text = "Net profit", "£90"
+    f = path("numbers.docx")
+    d.save(f)
+    code, out = run("check_numbers", f, "--data", data)
+    assert code == 0, out
+    expect(out, "OK:")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    # CSV (BOM, semicolons) and JSON data
+    csv_data = _csv("data.csv", "﻿Item;Value\r\nSales;£1,234.50\r\nGrowth;12%\r\n")
+    json_data = _txt("data.json", '{"orders": 2000, "rate": "0.25"}')
+    code, out = run("check_numbers", _txt("r.md", "Sales £1,234.50, growth 12%, 2,000 orders, a 25% rate.\n"), "--data", csv_data, json_data)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    # A workbook with a broken formula still gives a report, not a traceback
+    broken = _book("broken.xlsx", [["Item", "Value"], ["Sales", 500], ["Bad", "=B2+"]])
+    code, out = run("check_numbers", _txt("r2.md", "Sales £500.\n"), "--data", broken)
+    assert code == 0 and "Traceback" not in out, out
+    expect(out, "couldn't recalculate")
+    for args in ([f], [f, "--data", path("missing.xlsx")], [path("pic.png"), "--data", data], [f, "--data", data, "--tolerance", "lots"]):
+        code, out = run("check_numbers", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
