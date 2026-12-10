@@ -102,6 +102,8 @@ class Finder:
             return True
 
         for m in COMPANY.finditer(text):
+            if re.search(r"(?i)\b(?:vat|ico|charity|protection|fca)\s*$", text[max(0, m.start() - 20):m.start()]):
+                continue  # "VAT Registration No", "ICO Registration No", "Charity Registration No": read below
             if not free(m):
                 continue
             raw = m.group(1).strip()

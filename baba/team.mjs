@@ -802,7 +802,7 @@ export const specialists = [
       "MEASUREMENT: reach, engagement rate (engagements ÷ reach), saves and shares, link clicks, messages and the business result (bookings, sales, enquiries) tracked with the UTM links; review monthly and do more of what worked. Never invent follower counts, reach or engagement figures.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Every post fits its platform's limits (counted with code) and has a hook in its first line. (2) Every post has its visual brief or graphic, alt text and a call to action. (3) Facts, prices, offers and dates come from the business or are marked [TO CONFIRM]; no invented reviews or numbers. (4) The calendar is realistic, covers the whole period asked for, and the dates and days of the week are correct. (5) Links have UTM tags and the hashtags are relevant. (6) Any graphics were checked by eye, and nothing was posted.",
       EXCELLENCE_RULE,
-      toolkitFor("check_text, check_csv --for buffer on each import file, check_dates, check_contrast, make_images card and check_claims"),
+      toolkitFor("check_text, check_csv --for buffer on each import file and --for plan on the planning calendar, check_dates, check_contrast, make_images card and check_claims"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,

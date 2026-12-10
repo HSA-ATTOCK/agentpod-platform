@@ -165,7 +165,19 @@ def read_csv_rows(path):
 
 
 def extract_text(path):
-    """(where, text) pairs from a file or a site folder. Raises ValueError for types it can't read."""
+    """(where, text) pairs from a file or a site folder. Raises ValueError for types it can't read, and for
+    password-protected or damaged files."""
+    try:
+        return _extract_text(path)
+    except ValueError:
+        raise
+    except Exception as e:  # pypdf, python-docx and python-pptx raise their own errors for these
+        locked = "decrypt" in f"{type(e).__name__} {e}".lower() or "password" in str(e).lower()
+        why = "it's password-protected: ask the owner for an unlocked copy" if locked else "it may be damaged, or not really this kind of file"
+        raise ValueError(f"couldn't read {Path(path).name}: {why} ({type(e).__name__}: {short(str(e))}).") from None
+
+
+def _extract_text(path):
     p = Path(path)
     if p.is_dir():
         out = []
@@ -338,7 +350,7 @@ _MASKS = [
     re.compile(r"\b\d{1,2}[/.]\d{1,2}[/.]\d{2,4}\b"),  # 15/12/2026
     re.compile(r"\b\d{1,2}(?:st|nd|rd|th)?\s+" + _MONTHS + r"\b(?:\s+\d{4})?", re.I),  # 15 December 2026
     re.compile(_MONTHS + r"\s+\d{1,2}(?:st|nd|rd|th)?\b(?:,?\s+\d{4})?", re.I),  # December 15, 2026
-    re.compile(r"\b\d{1,2}[:.]\d{2}\s*(?:am|pm)?\b|\b\d{1,2}\s*(?:am|pm)\b", re.I),  # times
+    re.compile(r"(?<![£$€\d])(?<![£$€]\s)\b\d{1,2}[:.]\d{2}\s*(?:am|pm)?\b(?!\s?%|\s?(?:k|m|bn)\b)|\b\d{1,2}\s*(?:am|pm)\b", re.I),  # times, not £6.50 or 12.75%
     re.compile(r"(?:\+44\s?\(?0?\)?\s?|\b0)\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b"),  # UK phone numbers
     re.compile(r"\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b"),  # other phone numbers
 ]
@@ -412,8 +424,9 @@ def short(text, n=70):
     return t if len(t) <= n else t[: n - 1] + "…"
 
 
-def text_checks(report, pairs, *, placeholders_are_problems=False):
-    """Markdown leftovers and filler (PROBLEM) and placeholders (CHECK, or PROBLEM for import files)."""
+def text_checks(report, pairs, *, placeholders_are_problems=False, to_confirm_is_check=False):
+    """Markdown leftovers and filler (PROBLEM) and placeholders (CHECK, or PROBLEM for import files).
+    to_confirm_is_check: [TO CONFIRM] marks stay a CHECK even when other placeholders are PROBLEMs (a file the owner reads)."""
     md = [(w, s) for w, t in pairs for s in markdown_in(t)]
     if md:
         eg = "; ".join(f"{w}: {s}" for w, s in md[:5])
@@ -425,16 +438,24 @@ def text_checks(report, pairs, *, placeholders_are_problems=False):
     confirm = [(w, t) for w, t in pairs if TO_CONFIRM.search(t)]
     n_confirm = sum(len(TO_CONFIRM.findall(t)) for _, t in pairs)
     others = [(w, s) for w, t in pairs for s in other_placeholders_in(t)]
-    if n_confirm or others:
-        parts = []
-        if n_confirm:
-            parts.append(f"{n_confirm} [TO CONFIRM] mark{'s' if n_confirm != 1 else ''}")
+    if placeholders_are_problems and to_confirm_is_check and n_confirm:
+        _placeholders(report, n_confirm, confirm, [], False)
         if others:
-            kinds = sorted({s for _, s in others})
-            parts.append(f"{len(others)} other placeholder{'s' if len(others) != 1 else ''} ({', '.join(kinds[:6])})")
-        where = "; ".join(f"{w}: {short(t, 60)}" for w, t in (confirm + others)[:10])
-        msg = f"{' and '.join(parts)}. The owner must fill these in before using it; list them in your report. {where}"
-        (report.problem if placeholders_are_problems else report.check)(msg)
+            _placeholders(report, 0, [], others, True)
+    elif n_confirm or others:
+        _placeholders(report, n_confirm, confirm, others, placeholders_are_problems)
+
+
+def _placeholders(report, n_confirm, confirm, others, problem):
+    parts = []
+    if n_confirm:
+        parts.append(f"{n_confirm} [TO CONFIRM] mark{'s' if n_confirm != 1 else ''}")
+    if others:
+        kinds = sorted({s for _, s in others})
+        parts.append(f"{len(others)} other placeholder{'s' if len(others) != 1 else ''} ({', '.join(kinds[:6])})")
+    where = "; ".join(f"{w}: {short(t, 60)}" for w, t in (confirm + others)[:10])
+    msg = f"{' and '.join(parts)}. The owner must fill these in before using it; list them in your report. {where}"
+    (report.problem if problem else report.check)(msg)
 
 
 # Platform text limits: kind -> (min, max, source). Checked against each platform's help pages and

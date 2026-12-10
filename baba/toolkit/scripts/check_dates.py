@@ -163,18 +163,28 @@ def find_dates(text, today, us):
     return found
 
 
+def date_column(headers, rows, day_col, today, us):
+    """The column a Day column describes: one called Date (or Post date, Publish date...), else the first that holds dates."""
+    names = [h for h in headers if h != day_col]
+    named = [h for h in names if re.fullmatch(r"(?:(?:post|posting|publish|send|event|start)\s+)?date", h.strip().lower())]
+    if named:
+        return named[0]
+    return next((h for h in names if any(len(find_dates((r.get(h) or "").strip(), today, us)) == 1 for r in rows[:20])), None)
+
+
 def scan(path, today, us):
     """(where, date, weekday given, raw) for every date in the file."""
     out = []
     if path.lower().endswith((".csv", ".tsv")):
         headers, rows = c.read_csv_rows(path)
         day_col = next((h for h in headers if h.strip().lower() in ("day", "weekday", "day of week")), None)
+        date_col = day_col and date_column(headers, rows, day_col, today, us)  # the Day column goes with one date column, not "Draft due"
         for i, r in enumerate(rows, start=2):
-            day = (r.get(day_col) or "").strip() if day_col else ""
             for h in headers:
                 v = (r.get(h) or "").strip()
                 if not v or h == day_col:
                     continue
+                day = (r.get(day_col) or "").strip() if h == date_col else ""
                 dates = find_dates(v, today, us)
                 if day and len(dates) == 1 and dates[0][1] is None and re.fullmatch(r"[A-Za-z]{3,9}\.?", day):
                     dates = find_dates(f"{day} {v}", today, us)

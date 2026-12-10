@@ -125,7 +125,7 @@ def jobs_for(run, outputs, facts, data, tmp):
                 jobs.append(("check_csv", [f, "--for", "gmail-drafts"], label))
                 jobs.append(("check_privacy", [f, *fact_args, "--for", "drafts"], label))
             else:
-                jobs.append(("check_csv", [f, "--for", "generic"], label))
+                jobs.append(("check_csv", [f, "--for", "plan" if run.name == "social_media" else "generic"], label))  # social's planning calendar
         elif ext in PICTURES:
             jobs.append(("make_images", ["check", f], label))
     return jobs

@@ -2,7 +2,7 @@
 
 ## 2027-01-04
 - **The December deep test, run again with the toolkit.** Ten specialists did December's same tasks, with the same trap data, using the toolkit. Two new graders scored the work. The average score went from 8.4 to 9.3 out of 10. The Mobile App Builder went from 6.8 to 9.8, and Finance, Social media and HR each gained more than a point. Of December's 55 misses, 50 didn't happen again. The other 5 were small, and each now has its own instruction. Legal fell from 9.4 to 9.0: it lost points on finish, not accuracy, and those points are now covered too. Different grader sessions scored the two runs, so small differences can be noise.
-- **Tool fixes from the re-run** (each with a self-test, 86 in all):
+- **Tool fixes from the re-run** (each with a self-test):
   - check_brief reads Baba's prose briefs, and gives a page length to check.
   - check_xlsx no longer treats text such as "M1" as a date, which had made SUMIFS count every row.
   - check_contrast reads an app's theme colours (light and dark), and suggests the right fix for light text on a dark background.
@@ -21,6 +21,15 @@
   - The Writer uses one font family in Word and PDF.
   - The Designer follows the UK rule on "Dr" in health businesses.
   - The Mobile App Builder avoids the web preview's hydration error (#418), leaves template files out of the source zip, adds a 404 page and uses make_images for its icons.
+- **Fixes from a final review of the whole toolkit** (each with a self-test; 94 self-tests in all):
+  - Prices with pence (£6.50) and percentages with two decimals (12.75%) are now read; before, they were mistaken for times and skipped, so a made-up price passed every check.
+  - A password-protected or damaged PDF or Word file now gives a clear ERROR line instead of a crash.
+  - "VAT Registration No", "ICO Registration No" and "Charity Registration No" are no longer read as company numbers.
+  - check_numbers no longer compares "In January, …" with "In February, …", or a figure in brackets with the main one. The same label in sentences about different things ("For the Leeds shop, …") is now a CHECK rather than a PROBLEM.
+  - check_dates checks the Day column only against the Date column, not against a "Draft due" column.
+  - check_xlsx over 5,000 formulas: `--expect` and `--find` read the results saved in the file. With none saved, it's a CHECK, not a false PROBLEM.
+  - check_csv has `--for plan` for a calendar or table the owner only reads, where [TO CONFIRM] is a CHECK. The Social Media agent uses it on its planning calendar. Files that get loaded somewhere still get a PROBLEM.
+  - check_contrast no longer pairs "inverse" text (white text meant for dark panels) with the light page.
 - **Not yet tested:**
   - **The fixes since the re-run.** No third run has checked them.
   - **Real Claude agents.** The re-run used stand-in runners given the same instructions. `npm run test:toolkit-live` still needs an API key.

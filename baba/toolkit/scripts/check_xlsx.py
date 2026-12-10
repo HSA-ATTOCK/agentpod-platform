@@ -156,6 +156,8 @@ class Book:
                     else:
                         self.cells[key] = v
         self.values = {}  # (sheet, row, col) -> recalculated value
+        self.recalculated = False
+        self._saved = None  # the results Excel saved with the file, read only when the formulas weren't recalculated here
 
     def full_calc_on_load(self):
         try:
@@ -181,12 +183,29 @@ class Book:
                 continue
             val = v.value[0][0] if hasattr(v, "value") else v
             self.values[(by_upper[m.group(1)], int(m.group(3)), col_index(m.group(2)))] = val
+        self.recalculated = True
         return formulas.get_functions()
 
     def value(self, key):
         if key in self.formulas:
-            return self.values.get(key)
+            return self.values.get(key) if self.recalculated else self.saved(key)
         return self.cells.get(key)
+
+    def saved(self, key):
+        if self._saved is None:
+            try:
+                self._saved = c.ensure("openpyxl").load_workbook(self.path, data_only=True)
+            except Exception:
+                self._saved = False
+        if not self._saved:
+            return None
+        sheet, row, col = key
+        v = self._saved[sheet].cell(row=row, column=col).value
+        return None if isinstance(v, str) and not v.strip() else v
+
+    def unchecked(self, keys):
+        """Formula cells with no result to read: not recalculated here and none saved in the file."""
+        return [k for k in keys if k in self.formulas and not self.recalculated and self.value(k) is None]
 
 
 def where(key):
@@ -323,7 +342,8 @@ def do_find(book, report, label):
         return
     vals = row_values(book, at)
     shown = " · ".join(f"{where(k).split('!')[1]}{heading(book, k)} {fmt(v) if v is not None else '(blank)'}" for k, v in vals) or "(nothing to the right of the label)"
-    report.info(f"FOUND: {at[0]} row {at[1]}, {book.cells[at]}: {shown}")
+    note = " (formula results as saved in the file: not recalculated here)" if not book.recalculated and any(k in book.formulas for k, _ in vals) else ""
+    report.info(f"FOUND: {at[0]} row {at[1]}, {book.cells[at]}: {shown}{note}")
 
 
 def parse_number(s):
@@ -350,21 +370,28 @@ def do_expect(book, report, spec):
     if not at:
         report.problem(f"couldn't find a row named {label} (looked for that label on every sheet), so its figure wasn't checked.")
         return
+    unread = (f"the {label} row ({at[0]} row {at[1]}) has formulas that weren't recalculated here, and the file has no saved results, "
+              f"so {label} wasn't checked. Check it another way (open it in LibreOffice or Excel and read the row).")
     if column:
         key = (at[0], at[1], column)
         got = book.value(key)
+        if book.unchecked([key]):
+            report.check(unread)
+            return
     else:
-        nums = [(k, v) for k, v in row_values(book, at) if isinstance(v, numbers.Number) and not isinstance(v, bool)]
+        vals = row_values(book, at)
+        nums = [(k, v) for k, v in vals if isinstance(v, numbers.Number) and not isinstance(v, bool)]
         if not nums:
-            report.problem(f"the {label} row ({at[0]} row {at[1]}) has no numbers in it.")
+            (report.check(unread) if book.unchecked([k for k, _ in vals]) else report.problem(f"the {label} row ({at[0]} row {at[1]}) has no numbers in it."))
             return
         key, got = nums[-1]
+    note = " (the result saved in the file: not recalculated here)" if key in book.formulas and not book.recalculated else ""
     if not isinstance(got, numbers.Number) or isinstance(got, bool):
-        report.problem(f"{label} is {fmt(got) if got is not None else 'blank'} ({where(key)}), expected {fmt(want)}.")
+        report.problem(f"{label} is {fmt(got) if got is not None else 'blank'} ({where(key)}){note}, expected {fmt(want)}.")
     elif abs(float(got) - want) <= 0.01:
-        report.ok(f"{label} is {fmt(got)} ({where(key)}), as expected.")
+        report.ok(f"{label} is {fmt(got)} ({where(key)}){note}, as expected.")
     else:
-        report.problem(f"{label} is {fmt(got)}, expected {fmt(want)} ({where(key)}). Find which figure is off before you deliver.")
+        report.problem(f"{label} is {fmt(got)}, expected {fmt(want)} ({where(key)}){note}. Find which figure is off before you deliver.")
 
 
 def main():

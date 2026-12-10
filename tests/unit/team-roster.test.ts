@@ -218,6 +218,8 @@ test("fixes from the toolkit deep-test re-run stay in place", async () => {
   // Designer and website builder: the UK health "Dr" rule and clinic booking forms
   assert.match(find("designer"), /'Dr' only for a registered medical doctor/);
   for (const key of ["designer", "website_builder"]) assert.match(find(key), /rather than a required consent box/, key);
+  // Social: the planning calendar is checked as a file the owner reads ([TO CONFIRM] stays, as a CHECK)
+  assert.match(find("social_media"), /--for plan on the planning calendar/);
   // Mobile: no hydration errors, web-safe confirmations, clean zips, real icons
   const mobile = find("mobile_app_builder");
   assert.match(mobile, /the colour scheme \(useColorScheme\)/);

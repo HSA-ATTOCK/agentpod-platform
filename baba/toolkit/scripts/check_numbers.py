@@ -66,7 +66,7 @@ PERIOD_WORDS = {"monthly": "month", "month": "month", "months": "month", "weekly
                 "ytd": "ytd", "q1": "q1", "q2": "q2", "q3": "q3", "q4": "q4", "h1": "h1", "h2": "h2"}
 YEARISH = re.compile(r"^(?:fy)?\d{2,4}$|^(?:19|20)\d\d$")
 
-Fig = namedtuple("Fig", "num place sentence label shown period aside")
+Fig = namedtuple("Fig", "num place sentence label shown period aside scope side")
 # "(up £1,214", "short by £1,326", "from £x to": a change or an aside, not the value its label names
 ASIDE = re.compile(r"(?:\(|\b(?:up|down|rose|fell|grew|dropped|increased?|decreased?|changed?|more|less|higher|lower|short|over|under|by|from|to|"
                    r"gap|difference|of|about|around|nearly|almost|roughly|approximately)\b)\s*[-+−]?\s*$", re.I)
@@ -108,18 +108,21 @@ def is_period(w):
 
 
 def label_and_period(sentence, start, end, prev_end, next_start):
-    """The 2-4 words before a figure (its label) and any period named around it ("in January", "monthly")."""
-    before = CUT.split(sentence[prev_end:start])[-1]
+    """The 2-4 words before a figure (its label), any period named around it ("in January", "monthly"), and the
+    specific words of a phrase that opens its clause ("For the Leeds shop, ..."): its scope."""
+    parts = CUT.split(sentence[prev_end:start])
+    before, lead = parts[-1], " ".join(parts[:-1])
     if ":" in before:
         head, tail = before.rsplit(":", 1)
         before = tail if words_of(tail) else head
     after = CUT.split(sentence[end:next_start])[0]
     words = words_of(before)
-    period = period_of(words, before) | period_of(words_of(after), after)
+    period = period_of(words, before) | period_of(words_of(after), after) | period_of(words_of(lead), lead)
+    scope = label_words(lead)
     kept = [w for w in words if w.lower() not in FILLER and not is_period(w)][-4:]
     if len(kept) < 2:
-        return None, None, period
-    return " ".join(w.lower() for w in kept), " ".join(kept), period
+        return None, None, period, scope
+    return " ".join(w.lower() for w in kept), " ".join(kept), period, scope
 
 
 def figures_in(where, text):
@@ -140,10 +143,11 @@ def figures_in(where, text):
         for i, n in enumerate(nums):
             prev_end = end_of(nums[i - 1]) if i else 0
             next_start = nums[i + 1].start if i + 1 < len(nums) else len(sent)
-            label, shown, period = label_and_period(sent, n.start, end_of(n), prev_end, next_start)
+            label, shown, period, scope = label_and_period(sent, n.start, end_of(n), prev_end, next_start)
             after = [w for w in words_of(CUT.split(sent[end_of(n):next_start])[0]) if w.lower() not in FILLER][:1]
             aside = bool(ASIDE.search(sent[prev_end:n.start])) or bool(label_words(" ".join(after)))  # "£190 interest": named after, not before
-            out.append(Fig(n, where, sent.strip(), label, shown, frozenset(period), aside))
+            side = bool(ASIDE.search(sent[prev_end:n.start])) or sent[:n.start].count("(") > sent[:n.start].count(")")  # "up 12%", "(fallback 183)"
+            out.append(Fig(n, where, sent.strip(), label, shown, frozenset(period), aside, scope, side))
     return out
 
 
@@ -385,21 +389,30 @@ def check_named(figs, missing, tol, report):
 def check_labels(figs, report):
     groups = {}
     for f in figs:
-        if f.label:
+        if f.label and not f.side:  # "(fallback 183)", "up 12%": a side figure, not the labelled one
             groups.setdefault((f.label, f.num.unit == "%", f.period), []).append(f)
     clashes = 0
-    for (_, _, _), fs in groups.items():
-        first = fs[0]
-        other = [f for f in fs[1:] if not agree(first.num, f.num)]
+
+    def listing(fs):
         seen, listed = set(), []
-        for f in other:
+        for f in fs:
             if f.num.raw not in seen:
                 seen.add(f.num.raw)
                 listed.append(f"{f.num.raw} ({f.place})")
-        if listed:
+        return " and ".join(listed)
+
+    for (_, _, _), fs in groups.items():
+        first = fs[0]
+        other = [f for f in fs[1:] if not agree(first.num, f.num)]
+        same, apart = [f for f in other if f.scope == first.scope], [f for f in other if f.scope != first.scope]
+        shown = first.shown[0].upper() + first.shown[1:]
+        if same:
             clashes += 1
-            shown = first.shown[0].upper() + first.shown[1:]
-            report.problem(f"“{shown}” is {first.num.raw} ({first.place}) but {' and '.join(listed)}. Use one figure everywhere, or say what each one covers.")
+            report.problem(f"“{shown}” is {first.num.raw} ({first.place}) but {listing(same)}. Use one figure everywhere, or say what each one covers.")
+        if apart:  # "For the Manchester shop, ..." / "For the Leeds shop, ...": maybe different things
+            clashes += 1
+            report.check(f"“{shown}” is {first.num.raw} ({first.place}: {c.short(first.sentence, 50)}) but {listing(apart)} "
+                         f"({c.short(apart[0].sentence, 50)}). If they cover different things, that's fine; otherwise use one figure everywhere.")
     return clashes, sum(len(fs) for fs in groups.values() if len(fs) > 1)
 
 

@@ -221,6 +221,7 @@ TEXT_TOKEN = re.compile(r"(?:text|foreground|fg|label|link|placeholder|muted|hea
                         r"|on[A-Z]\w*|\w+On[A-Z]\w*|tab(?:Bar)?(?:Inactive|Active|Selected|Default)\w*")
 ICON_TOKEN = re.compile(r"(?:icon|tint)\w*|\w*(?:Icon|Tint)\w*")
 NOT_A_FILL = re.compile(r"border|shadow|outline|divider|separator|ring|overlay|scrim|backdrop", re.I)
+INVERSE = re.compile(r"inverse|inverted|reverse", re.I)  # textInverse goes on surfaceInverse, never on the page
 
 
 def _camel(k):
@@ -257,8 +258,9 @@ def _theme_pairs(block, resolve):
                 pairs.append((orig, col, line, [(tokens[target][0], tokens[target][1])], NORMAL))
             continue
         need = NORMAL if TEXT_TOKEN.fullmatch(k) else LARGE if ICON_TOKEN.fullmatch(k) else None
-        if need and fills:
-            pairs.append((orig, col, line, [(f[0], f[1]) for f in fills.values()], need))
+        targets = [(f[0], f[1]) for name, f in fills.items() if bool(INVERSE.search(name)) == bool(INVERSE.search(k))]
+        if need and targets:
+            pairs.append((orig, col, line, targets, need))
     scheme = re.search(r"([A-Za-z_$][\w$-]*)\s*[:=]?\s*$", block.header or "")
     return (scheme.group(1) if scheme else ""), pairs, fills
 

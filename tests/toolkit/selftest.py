@@ -1665,6 +1665,140 @@ def case_images_icons_cards_and_odd_inputs():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+
+# --- Final whole-branch review ---------------------------------------------------------------------
+
+@case("common")
+def case_prices_with_pence_are_read():
+    """Review I1: the time mask ate "£6.50" and "12.75%", so made-up prices passed every check."""
+    raws = [n.raw.strip() for n in common().find_numbers("A loaf is £6.50, a cake £12.99; 3.75% off and 12.75% back. Open 8.30 to 5.30pm, or 9:15.")]
+    assert raws == ["£6.50", "£12.99", "3.75%", "12.75%"], raws  # times stay out
+    facts = _txt("BRIEF_PENCE.md", "Croissants 4.5 each. Rated 4.8 on Google.\n")
+    code, out = run("check_claims", _txt("prices.md", "Croissants are £4.50 and our sourdough loaf is £6.50.\n"), "--facts", facts)
+    expect(out, "CHECK:", "6.50")
+    assert not any(l.startswith(("CHECK: “£4.50”", "PROBLEM: “£4.50”")) for l in out.splitlines()), out  # £4.50 = 4.5 in the facts
+    code, out = run("check_numbers", _txt("aov.md", "Average order value was £12.50.\n"), "--data", _csv("aov.csv", "Metric,Value\nAverage order value,13.10\n"))
+    expect(out, "12.50")
+    assert result_line(out) != "RESULT: 0 problems, 0 checks", out
+
+
+@case("common")
+def case_text_tools_on_locked_or_damaged_files():
+    """Review I2: a password-protected or damaged PDF or Word file gave a traceback instead of an ERROR: line."""
+    import pypdf
+    w = pypdf.PdfWriter()
+    w.append(_pdf("to-lock.pdf", "Opening on Tuesday 15 December 2026 at £6.50."))
+    w.encrypt(user_password="secret", owner_password="owner-secret")
+    locked = path("locked.pdf")
+    with open(locked, "wb") as fh:
+        w.write(fh)
+    facts, ok = _txt("facts-ok.md", "A bakery.\n"), _txt("ok.md", "Average order value was £12.50.\n")
+    for bad in (locked, _txt("damaged.pdf", "%PDF-1.4\nthis isn't really a PDF\n"), _txt("damaged.docx", "this isn't really a Word file\n")):
+        for args in (("check_text", "--kind", "linkedin-post", bad), ("check_plain", bad), ("check_dates", bad), ("check_claims", bad, "--facts", facts),
+                     ("check_claims", ok, "--facts", bad), ("check_numbers", ok, "--data", bad), ("check_numbers", bad, "--data", facts)):
+            code, out = run(*args)
+            assert code == 2 and "ERROR:" in out and "Traceback" not in out, (args, code, out)
+            if bad == locked:
+                expect(out, "password")
+
+
+@case("check_uk_details")
+def case_uk_other_registration_numbers_arent_company_numbers():
+    """Review I3: "VAT Registration No", "ICO Registration No" and "Charity Registration No" were read as company numbers."""
+    f = _txt("footer.md", "Hearth & Crumb Ltd, registered in England and Wales, company number 12345678. Registered office: 41 Tib Street, Manchester M4 1LX.\n"
+                          "VAT Registration No: GB 123 4567 82. ICO Registration No: ZA123456. Charity Registration No. 1234567.\n")
+    code, out = run("check_uk_details", f)
+    assert code == 0, out
+    expect_none(out)
+    assert "company number GB" not in out and "company number 1234567" not in out and "company number ZA" not in out, out
+
+
+@case("check_numbers")
+def case_numbers_scope_before_the_comma_and_asides():
+    """Review I4: "In January, ..." / "In February, ..." and figures in brackets were compared as if they were the same figure."""
+    data = _csv("scope.csv", "Item,Value\nJan sales,25560\nFeb sales,24100\nManchester profit,3100\nLeeds profit,2400\nA,341\nB,183\nC,236\nD,215\n")
+    rep = _txt("periods.md", "In January, total sales were £25,560. In February, total sales were £24,100.\n"
+                             "## Message 1\nLength: 341 characters at most (fallback 183)\n## Message 2\nLength: 236 characters at most (fallback 215)\n")
+    code, out = run("check_numbers", rep, "--data", data)
+    assert code == 0, out
+    expect_none(out)
+    code, out = run("check_numbers", _txt("places.md", "For the Manchester shop, net profit was £3,100. For the Leeds shop, net profit was £2,400.\n"), "--data", data)
+    expect_none(out)
+    expect(out, "CHECK:", "net profit", "Leeds")  # may cover different things: asked, not flagged as wrong
+
+
+@case("check_dates")
+def case_dates_day_column_goes_with_the_date_column():
+    """Review I5: the Day column was checked against every date column, so a "Draft due" date got a wrong-weekday PROBLEM."""
+    f = _csv("cal-due.csv", "Date,Day,Post,Draft due\n15/12/2026,Tue,Winter loaf,11/12/2026\n17/12/2026,Thu,Mince pies,14/12/2026\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    assert code == 0, out
+    expect_none(out)
+    code, out = run("check_dates", _csv("cal-due2.csv", "Draft due,Date,Day,Post\n11/12/2026,16/12/2026,Tue,Winter loaf\n"), "--today", "2026-12-10")
+    expect(out, "PROBLEM: 16 December 2026 is a Wednesday, not a Tuesday")
+
+
+def _saved_value(book, cell, value):
+    """Writes the result Excel would have saved for one formula cell (openpyxl saves formulas without results)."""
+    import re as _re
+    import shutil
+    import zipfile
+    tmp = book + ".tmp"
+    with zipfile.ZipFile(book) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for item in zin.infolist():
+            data = zin.read(item.filename)
+            if item.filename == "xl/worksheets/sheet1.xml":
+                xml = data.decode("utf-8")
+                xml, n = _re.subn(r'(<c r="' + cell + r'"[^>]*>\s*<f>[^<]*</f>)\s*(?:<v\s*/>|<v>\s*</v>)?', r"\g<1><v>" + str(value) + "</v>", xml)
+                assert n == 1, xml[:500]
+                data = xml.encode("utf-8")
+            zout.writestr(item, data)
+    shutil.move(tmp, book)
+    return book
+
+
+@case("check_xlsx")
+def case_xlsx_expect_when_formulas_arent_recalculated():
+    """Review I6: over 5,000 formulas, --expect said the row "has no numbers in it" (a false PROBLEM)."""
+    rows = [["Item", "Value"], ["Sales", 500], ["Costs", 400], ["Net profit", "=B2-B3"]] + [[f"Row {i}", f"=B2*{i}"] for i in range(5100)]
+    big = _book("big-expect.xlsx", rows)
+    code, out = run("check_xlsx", big, "--expect", "Net profit=100")
+    assert code == 0, out
+    expect(out, "too many to recalculate")
+    expect_none(out)
+    expect(out, "CHECK:", "Net profit")
+    _saved_value(big, "B4", 100)
+    code, out = run("check_xlsx", big, "--expect", "Net profit=100", "--find", "Net profit")
+    expect(out, "OK:", "Net profit is 100", "saved")
+    expect_none(out)
+    code, out = run("check_xlsx", big, "--expect", "Net profit=90")
+    expect(out, "PROBLEM:", "Net profit is 100, expected 90")
+
+
+@case("check_csv")
+def case_csv_planning_file_to_confirm_is_a_check():
+    """Review I7: [TO CONFIRM] in a planning CSV the owner reads was a PROBLEM, which pushes an agent to delete honest marks.
+    --for plan is that file; generic stays strict, because a generic CSV may be loaded somewhere (an email sequence)."""
+    f = _csv("plan.csv", "Date,Post\n05/01/2027,Two vegan pastries this month: [TO CONFIRM: pastry names]\n12/01/2027,See [WEBSITE] for opening hours\n")
+    code, out = run("check_csv", f, "--for", "plan")
+    assert code == 0, out
+    expect(out, "CHECK:", "1 [TO CONFIRM] mark")
+    expect(out, "PROBLEM:", "[WEBSITE]")
+    assert not any("[TO CONFIRM]" in l for l in out.splitlines() if l.startswith("PROBLEM:")), out
+    code, out = run("check_csv", f, "--for", "generic")
+    expect(out, "PROBLEM:", "1 [TO CONFIRM] mark")
+
+
+@case("check_contrast")
+def case_contrast_inverse_text_isnt_paired_with_light_fills():
+    """Review M3 (re-graded): white "textInverse" belongs on dark fills; pairing it with the page told agents to make it grey."""
+    theme = ("export const colors = {\n  light: {\n    background: '#F6EFE4',\n    surface: '#FFFFFF',\n    text: '#2E2A26',\n"
+             "    textInverse: '#FFFFFF',\n    primary: '#7A4A2A',\n  },\n};\n")
+    code, out = run("check_contrast", "--code", _site("contrast-inverse", {"src/theme.ts": theme}))
+    assert code == 0, out
+    expect_none(out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0

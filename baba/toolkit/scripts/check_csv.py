@@ -2,7 +2,7 @@
 """check_csv.py: checks a CSV file before Baba or a tool imports it.
 
 Usage:
-  python3 check_csv.py FILE --for leads|buffer|gmail-drafts|generic [--channel NAME]
+  python3 check_csv.py FILE --for leads|buffer|gmail-drafts|generic|plan [--channel NAME]
 
 Formats:
   leads         a lead list for HeyReach or a CRM: the Sales columns, a contact route on each row
@@ -13,6 +13,7 @@ Formats:
   gmail-drafts  drafts.csv for Baba to turn into Gmail drafts: message_id, to, subject, body,
                 note_for_owner (priority and owner_needed are optional); no owner notes in a body
   generic       any other import file: encoding, blank rows, identical rows, emails and links
+  plan          a calendar or table the owner reads (loaded nowhere): the same checks, but a [TO CONFIRM] mark is a CHECK
 
 Every format also checks UTF-8, blank rows, emails and links, and [TO CONFIRM], placeholders
 and Markdown left in a cell (an import file sends them as written).
@@ -38,6 +39,7 @@ REQUIRED = {
     "buffer": ["Text", "Image URL"],
     "gmail-drafts": ["message_id", "to", "subject", "body", "note_for_owner"],
     "generic": [],
+    "plan": [],
 }
 MUST_FILL = {"leads": ["company_name", "source"], "gmail-drafts": ["subject", "body"]}
 CHANNELS = {
@@ -176,8 +178,8 @@ def check_leftovers(t, report):
     for i, r in t.rows:
         for h, v in r.items():
             if v and v.strip():
-                pairs.append((f"row {i}, {h}", ct.MERGE.sub(" ", v) if t.fmt == "generic" else v))
-    c.text_checks(report, pairs, placeholders_are_problems=True)
+                pairs.append((f"row {i}, {h}", ct.MERGE.sub(" ", v) if t.fmt in ("generic", "plan") else v))
+    c.text_checks(report, pairs, placeholders_are_problems=True, to_confirm_is_check=t.fmt == "plan")  # a file the owner reads: honest marks stay
 
 
 def norm_profile(u):
@@ -340,7 +342,7 @@ def check_drafts(t, report):
 def main():
     ap = argparse.ArgumentParser(prog="check_csv.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file")
-    ap.add_argument("--for", dest="fmt", help="leads, buffer, gmail-drafts or generic")
+    ap.add_argument("--for", dest="fmt", help="leads, buffer, gmail-drafts, generic (any other import file) or plan (a file the owner reads)")
     ap.add_argument("--channel", help="for --for buffer: instagram, facebook, linkedin, x, tiktok, gbp, pinterest, …")
     args = ap.parse_args()
     if args.fmt not in REQUIRED:
