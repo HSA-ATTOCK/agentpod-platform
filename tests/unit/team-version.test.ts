@@ -33,3 +33,13 @@ test("each delivering specialist ends with its own done checklist", async () => 
     assert.match(s.system, /DONE CHECKLIST \(tick every item before you report/, s.key);
   }
 });
+
+test("every agent has the detailed playbook for its field", async () => {
+  const { specialists, baba } = await import("../../baba/team.mjs");
+  const find = (key: string) => (specialists as { key: string; system: string }[]).find((s) => s.key === key)!.system;
+  for (const key of ["research_analyst", "writer", "data_analyst", "finance_analyst", "designer", "marketing_seo"]) assert.match(find(key), /PLAYBOOKS/, key);
+  assert.match(find("mobile_app_builder"), /ARCHITECTURE:/);
+  assert.match(find("website_builder"), /CRAFT \(what makes a site look studio-made/);
+  assert.match(find("qa_reviewer"), /Severity: blocker = wrong, broken, unsafe or misleading/);
+  assert.match((baba as { system: string }).system, /BRIEFING A SPECIALIST/);
+});
