@@ -908,6 +908,51 @@ def case_privacy_drafts_and_odd_inputs():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+@case("check_uk_details")
+def case_uk_bad_details():
+    site = _site("uk-site", {
+        "index.html": "<footer>Hearth &amp; Crumb Ltd. Company No. 1234567. VAT GB 123 4567 89. Tel 0161 496 0732. 41 Tib Street, Manchester SW1A1AA.</footer>",
+        "about.html": "<p>Registered in England and Wales, company number 12345678.</p>",
+        "contact.html": "<p>Company number 12345687. ICO registration Z123456. Sort code 20-00-0.</p>",
+        "logo.png": b"\x89PNG\r\n\x1a\n",
+    })
+    code, out = run("check_uk_details", site)
+    assert code == 0, out
+    expect(out, "PROBLEM: VAT number GB 123 4567 89 on index.html fails its check", "PROBLEM: company number 1234567", "written two ways",
+           "CHECK: postcode SW1A1AA", "space", "format only", "PROBLEM: ICO", "PROBLEM: sort code", "drama")
+    two = [l for l in out.splitlines() if "written two ways" in l][0]
+    assert "12345678" in two and "12345687" in two and "about.html" in two and "contact.html" in two, two
+    assert result_line(out) == "RESULT: 5 problems, 2 checks", out
+
+
+@case("check_uk_details")
+def case_uk_facts_and_clean():
+    facts = _txt("UK-BRIEF.md", "Hearth & Crumb Ltd, company number 14829301, VAT GB 999 9999 73. Phone 0161 496 0732. 41 Tib Street, Manchester M4 1LA.\n")
+    clean = _txt("footer.md", "Hearth & Crumb Ltd · Company no. 14829301 · VAT reg. GB999999973 · 0161 496 0732 · 41 Tib Street, Manchester M4 1LA\n"
+                 "Wholesale enquiries: 0121 234 5678. Scottish partner SC123456, charity no. SC012345, FCA FRN 123456.\n")
+    code, out = run("check_uk_details", clean, "--facts", facts)
+    assert code == 0, out
+    expect(out, "OK:", "format only")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    wrong = _txt("footer2.md", "Company no. 14829310 · VAT GB999999973 · 41 Tib Street, Manchester M4 1AL\n")
+    code, out = run("check_uk_details", wrong, "--facts", facts)
+    expect(out, "PROBLEM: company number 14829310", "brief (14829301)", "PROBLEM: postcode M4 1AL", "brief (M4 1LA)")
+    assert result_line(out) == "RESULT: 2 problems, 0 checks", out
+    import docx
+    d = docx.Document()
+    t = d.add_table(rows=1, cols=2)
+    t.cell(0, 0).text, t.cell(0, 1).text = "Company number", "14829310"  # label and value in separate cells
+    f = path("uk-table.docx")
+    d.save(f)
+    code, out = run("check_uk_details", f, "--facts", facts)
+    expect(out, "PROBLEM: company number 14829310", "table 1, row 1")
+    code, out = run("check_uk_details", _txt("none.md", "Lovely bread, baked every morning.\n"))
+    assert code == 0 and result_line(out) == "RESULT: 0 problems, 0 checks", out
+    for args in ([path("missing-site")], [clean, "--facts", path("missing.md")]):
+        code, out = run("check_uk_details", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
