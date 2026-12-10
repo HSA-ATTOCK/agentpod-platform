@@ -114,3 +114,93 @@ test("withToolkit adds the skill once and keeps any other skills", async () => {
   assert.deepEqual(twice.skills, [other, { type: "custom", skill_id: "skill_1", version: "skillver_3" }]);
   assert.deepEqual(withToolkit({ name: "Writer" }, toolkit).skills, [{ type: "custom", skill_id: "skill_1", version: "skillver_2" }]);
 });
+
+test("check-toolkit passes only on the known ratio", async () => {
+  const { judge } = (await import("../../scripts/check-toolkit.mjs")) as unknown as { judge: (text: string) => boolean };
+  // #767676 on white is 4.54:1, the lightest grey that passes WCAG AA for normal text
+  assert.equal(judge("RESULT: 0 problems, 0 checks. Ratio 4.54:1"), true);
+  assert.equal(judge("The ratio is 4.54:1."), true);
+  assert.equal(judge("I couldn't find the baba-toolkit skill."), false);
+  assert.equal(judge("RESULT: 0 problems, 0 checks. Ratio 4.5:1"), false);
+  assert.equal(judge("ratio 14.54:1"), false);
+  assert.equal(judge(""), false);
+});
+
+type Event = Record<string, unknown> & { type: string };
+
+/** A pretend Claude client for one session: replays events, records what was sent, and stops on its timer. */
+function fakeSessions(events: Event[], { cost = "7", hang = false } = {}) {
+  const calls: { what: string; args: unknown[] }[] = [];
+  const client = {
+    beta: {
+      sessions: {
+        create: async (params: unknown) => {
+          calls.push({ what: "create", args: [params] });
+          return { id: "sesn_1" };
+        },
+        retrieve: async (id: string) => {
+          calls.push({ what: "retrieve", args: [id] });
+          return { id, usage: { list_cost: { amount: cost, currency: "USD" } } };
+        },
+        archive: async (id: string) => {
+          calls.push({ what: "archive", args: [id] });
+          return { id };
+        },
+        events: {
+          send: async (id: string, body: unknown) => {
+            calls.push({ what: "send", args: [id, body] });
+          },
+          stream: async (_id: string, _params: unknown, opts: { signal?: AbortSignal }) =>
+            (async function* () {
+              for (const event of events) yield event;
+              if (hang) {
+                await new Promise((_, reject) => opts.signal?.addEventListener("abort", () => reject(new Error("aborted"))));
+              }
+            })(),
+        },
+      },
+    },
+  };
+  return { client, calls };
+}
+
+test("runSession follows one turn: commands, reads, text, approvals, cost, archived", async () => {
+  const { runSession } = (await import("../../scripts/lib/run-session.mjs")) as unknown as {
+    runSession: (client: unknown, opts: Record<string, unknown>) => Promise<{ text: string; commands: string[]; reads: string[]; costUsd: number | null; sessionId: string }>;
+  };
+  const { client, calls } = fakeSessions([
+    { type: "agent.tool_use", id: "tu_1", name: "read", input: { file_path: "/skills/baba-toolkit/SKILL.md" } },
+    { type: "agent.tool_use", id: "tu_2", name: "bash", input: { command: "python3 scripts/check_contrast.py '#767676 on #ffffff'" }, evaluated_permission: "ask" },
+    { type: "session.status_idle", stop_reason: { type: "requires_action", event_ids: ["tu_2"] } },
+    { type: "agent.message", content: [{ type: "text", text: "RESULT: 0 problems, 0 checks." }, { type: "text", text: "Ratio 4.54:1" }] },
+    { type: "session.status_idle", stop_reason: { type: "end_turn" } },
+    { type: "agent.message", content: [{ type: "text", text: "never read: the turn had ended" }] },
+  ]);
+  const out = await runSession(client, { agent: "agent_w", environmentId: "env_1", message: "check it", budgetUsd: 0.2, timeoutMs: 5000 });
+  assert.deepEqual(out.commands, ["python3 scripts/check_contrast.py '#767676 on #ffffff'"]);
+  assert.deepEqual(out.reads, ["/skills/baba-toolkit/SKILL.md"]);
+  assert.equal(out.text, "RESULT: 0 problems, 0 checks.\nRatio 4.54:1");
+  assert.equal(out.costUsd, 0.07); // list_cost is in cents
+  assert.equal(out.sessionId, "sesn_1");
+  const create = calls.find((c) => c.what === "create")!.args[0] as Record<string, unknown>;
+  assert.deepEqual(create.budget, { type: "limit", max_list_cost: { amount: "20", currency: "USD" } }); // $0.20 in cents
+  assert.equal(create.agent, "agent_w");
+  assert.equal(create.environment_id, "env_1");
+  const sent = calls.filter((c) => c.what === "send").map((c) => c.args[1]);
+  assert.deepEqual(sent[0], { events: [{ type: "user.message", content: [{ type: "text", text: "check it" }] }] });
+  assert.deepEqual(sent[1], { events: [{ type: "user.tool_confirmation", tool_use_id: "tu_2", result: "allow" }] });
+  assert.equal(calls.at(-1)!.what, "archive");
+});
+
+test("runSession stops at its time limit and still archives the session", async () => {
+  const { runSession } = (await import("../../scripts/lib/run-session.mjs")) as unknown as {
+    runSession: (client: unknown, opts: Record<string, unknown>) => Promise<{ text: string; costUsd: number | null }>;
+  };
+  const { client, calls } = fakeSessions([{ type: "agent.message", content: [{ type: "text", text: "working on it" }] }], { hang: true });
+  const started = Date.now();
+  const out = await runSession(client, { agent: "agent_w", environmentId: "env_1", message: "check it", budgetUsd: 0.2, timeoutMs: 200 });
+  assert.ok(Date.now() - started < 3000, "didn't stop at the time limit");
+  assert.equal(out.text, "working on it");
+  assert.equal(out.costUsd, 0.07);
+  assert.ok(calls.some((c) => c.what === "archive"), "the session wasn't archived");
+});
