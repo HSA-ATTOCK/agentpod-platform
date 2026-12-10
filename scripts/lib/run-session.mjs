@@ -11,10 +11,18 @@ function messageText(event) {
     .map((block) => block.text);
 }
 
+/** Text a tool printed (its text blocks, joined). */
+function resultText(event) {
+  return (Array.isArray(event.content) ? event.content : [])
+    .filter((block) => block?.type === "text" && typeof block.text === "string")
+    .map((block) => block.text)
+    .join("\n");
+}
+
 /**
  * @param {any} client an Anthropic client (new Anthropic())
  * @param {{ agent: string, environmentId: string, message: string, budgetUsd: number, timeoutMs: number, title?: string }} opts
- * @returns {Promise<{ text: string, commands: string[], reads: string[], costUsd: number | null, sessionId: string, stopReason: string }>}
+ * @returns {Promise<{ text: string, commands: string[], reads: string[], runs: { command: string, output: string }[], costUsd: number | null, sessionId: string, stopReason: string }>}
  */
 export async function runSession(client, { agent, environmentId, message, budgetUsd, timeoutMs, title = "Baba toolkit check" }) {
   // Money is in minor units: "20" is $0.20
@@ -29,6 +37,8 @@ export async function runSession(client, { agent, environmentId, message, budget
   const texts = [];
   const commands = [];
   const reads = [];
+  const runs = [];
+  const bashById = new Map();
   let stopReason = "timeout";
   let costUsd = null;
   const abort = new AbortController();
@@ -47,8 +57,13 @@ export async function runSession(client, { agent, environmentId, message, budget
         } else if (event.type === "agent.tool_use") {
           builtIn.add(event.id);
           const input = event.input && typeof event.input === "object" ? event.input : {};
-          if (event.name === "bash" && typeof input.command === "string") commands.push(input.command);
+          if (event.name === "bash" && typeof input.command === "string") {
+            commands.push(input.command);
+            bashById.set(event.id, input.command);
+          }
           if (event.name === "read" && typeof input.file_path === "string") reads.push(input.file_path);
+        } else if (event.type === "agent.tool_result" && bashById.has(event.tool_use_id)) {
+          runs.push({ command: bashById.get(event.tool_use_id), output: resultText(event) });
         } else if (event.type === "session.status_idle") {
           const reason = event.stop_reason?.type ?? "unknown";
           if (reason !== "requires_action") {
@@ -90,5 +105,5 @@ export async function runSession(client, { agent, environmentId, message, budget
     clearTimeout(timer);
     await Promise.resolve(client.beta.sessions.archive(sessionId)).catch(() => {});
   }
-  return { text: texts.join("\n"), commands, reads, costUsd, sessionId, stopReason };
+  return { text: texts.join("\n"), commands, reads, runs, costUsd, sessionId, stopReason };
 }

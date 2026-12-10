@@ -12,6 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "baba:setup": "node --env-file=.env.local scripts/setup-baba.mjs",
     "baba:check-toolkit": "node --env-file-if-exists=.env.local scripts/check-toolkit.mjs",
+    "test:toolkit-live": "node --env-file-if-exists=.env.local tests/live/toolkit-live.mjs",
     "email:test": "node --env-file=.env.local scripts/test-email.mjs",
     "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "test": "tsx --conditions=react-server --test tests/unit/*.test.ts",

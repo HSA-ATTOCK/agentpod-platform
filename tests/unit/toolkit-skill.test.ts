@@ -166,12 +166,14 @@ function fakeSessions(events: Event[], { cost = "7", hang = false } = {}) {
 
 test("runSession follows one turn: commands, reads, text, approvals, cost, archived", async () => {
   const { runSession } = (await import("../../scripts/lib/run-session.mjs")) as unknown as {
-    runSession: (client: unknown, opts: Record<string, unknown>) => Promise<{ text: string; commands: string[]; reads: string[]; costUsd: number | null; sessionId: string }>;
+    runSession: (client: unknown, opts: Record<string, unknown>) => Promise<{ text: string; commands: string[]; reads: string[]; runs: { command: string; output: string }[]; costUsd: number | null; sessionId: string }>;
   };
   const { client, calls } = fakeSessions([
     { type: "agent.tool_use", id: "tu_1", name: "read", input: { file_path: "/skills/baba-toolkit/SKILL.md" } },
     { type: "agent.tool_use", id: "tu_2", name: "bash", input: { command: "python3 scripts/check_contrast.py '#767676 on #ffffff'" }, evaluated_permission: "ask" },
     { type: "session.status_idle", stop_reason: { type: "requires_action", event_ids: ["tu_2"] } },
+    { type: "agent.tool_result", tool_use_id: "tu_2", content: [{ type: "text", text: "OK: #767676 on #ffffff is 4.54:1\nRESULT: 0 problems, 0 checks" }] },
+    { type: "agent.tool_result", tool_use_id: "tu_1", content: [{ type: "text", text: "---\nname: baba-toolkit" }] },
     { type: "agent.message", content: [{ type: "text", text: "RESULT: 0 problems, 0 checks." }, { type: "text", text: "Ratio 4.54:1" }] },
     { type: "session.status_idle", stop_reason: { type: "end_turn" } },
     { type: "agent.message", content: [{ type: "text", text: "never read: the turn had ended" }] },
@@ -179,6 +181,8 @@ test("runSession follows one turn: commands, reads, text, approvals, cost, archi
   const out = await runSession(client, { agent: "agent_w", environmentId: "env_1", message: "check it", budgetUsd: 0.2, timeoutMs: 5000 });
   assert.deepEqual(out.commands, ["python3 scripts/check_contrast.py '#767676 on #ffffff'"]);
   assert.deepEqual(out.reads, ["/skills/baba-toolkit/SKILL.md"]);
+  // Each bash command with what it printed (where the toolkit's RESULT lines are)
+  assert.deepEqual(out.runs, [{ command: "python3 scripts/check_contrast.py '#767676 on #ffffff'", output: "OK: #767676 on #ffffff is 4.54:1\nRESULT: 0 problems, 0 checks" }]);
   assert.equal(out.text, "RESULT: 0 problems, 0 checks.\nRatio 4.54:1");
   assert.equal(out.costUsd, 0.07); // list_cost is in cents
   assert.equal(out.sessionId, "sesn_1");
