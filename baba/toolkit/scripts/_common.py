@@ -393,5 +393,23 @@ def text_checks(report, pairs, *, placeholders_are_problems=False):
         (report.problem if placeholders_are_problems else report.check)(msg)
 
 
-# Platform text limits: kind -> (min, max, source). Filled by check_text (Task 6).
-TEXT_LIMITS = {}
+# Platform text limits: kind -> (min, max, source). Checked against each platform's help pages and
+# current reports on 2026-12-10; re-check when a platform changes its rules.
+TEXT_LIMITS = {
+    "meta-title": (None, 60, "Baba's rule: Google shows about 50–60 characters (it cuts by width and publishes no number)"),
+    "meta-description": (140, 160, "Baba's rule: Google shows about 155–160 characters and publishes no number"),
+    "google-headline": (None, 30, "Google Ads help, 'About responsive search ads': headlines 30 (CJK characters count 2)"),
+    "google-description": (None, 90, "Google Ads help, 'About responsive search ads': descriptions 90 (CJK characters count 2)"),
+    "linkedin-note": (None, 200, "LinkedIn: invitation notes 200 for free accounts; some Premium accounts allow 300, 200 fits everyone"),
+    "linkedin-post": (None, 3000, "LinkedIn post composer: 3,000"),
+    "linkedin-inmail-subject": (None, 200, "LinkedIn Sales Solutions: InMail subject 200"),
+    "linkedin-inmail-body": (None, 1900, "LinkedIn Sales Solutions: InMail body 1,900 (one LinkedIn page says 2,000)"),
+    "x-post": (None, 280, "X: 280 without Premium; emoji and CJK count 2, a link counts 23"),
+    "instagram-caption": (None, 2200, "Instagram: captions 2,200; at most 5 hashtags per post or Reel since December 2025"),
+    "facebook-post": (None, 63206, "Facebook: posts 63,206"),
+    "tiktok-caption": (None, 2200, "TikTok: 2,200 through the API and schedulers such as Buffer (the app itself allows 4,000)"),
+    "gbp-post": (None, 1500, "Google Business Profile: posts 1,500"),
+    "email-subject": (None, 60, "Baba's rule: most inboxes show about 40–60 characters; there is no hard limit"),
+    "sms": (None, 160, "SMS: 160 basic characters per text (153 when split), 70 with any other character (67 when split)"),
+}
+SOFT_LIMITS = {"meta-title", "email-subject", "sms"}  # no hard platform limit: going over is a CHECK

@@ -462,6 +462,93 @@ def case_contrast_odd_inputs():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+# ---------------------------------------------------------------------------------------------
+# check_text
+# ---------------------------------------------------------------------------------------------
+def _words(n):
+    """Plain text of exactly n characters."""
+    base = "Fresh sourdough and pastries baked every morning in Hackney, with seasonal cakes to order. "
+    return (base * (n // len(base) + 1))[:n].rstrip() + "x" * (n - len((base * (n // len(base) + 1))[:n].rstrip()))
+
+
+@case("check_text")
+def case_text_meta_description():
+    code, out = run("check_text", "--text", _words(170), "--kind", "meta-description")
+    assert code == 0, out
+    expect(out, "PROBLEM: 170 characters (140–160)")
+    result_line(out)
+    code, out = run("check_text", "--text", _words(150), "--kind", "meta-description")
+    expect(out, "OK:", "150 characters")
+    expect_none(out)
+    code, out = run("check_text", "--text", _words(120), "--kind", "meta-description")
+    expect(out, "CHECK:", "120 characters")  # short is a CHECK, not a PROBLEM
+    expect_none(out)
+
+
+@case("check_text")
+def case_text_worst_case_with_data():
+    note = "Hi {first_name}, I saw {company} is opening a second bakery in Hackney. I run a small packaging firm nearby and would love to connect and swap notes on suppliers."
+    data = path("leads.csv")
+    with open(data, "w", encoding="utf-8") as f:
+        f.write("first_name,company\nAl,Bo Ltd\nBartholomew-Alexander,The Very Long Name Artisan Sourdough Bakery Company Limited\n")
+    code, out = run("check_text", "--text", note, "--kind", "linkedin-note", "--data", data)
+    assert code == 0, out
+    expect(out, "PROBLEM:", "worst case", "limit 200", "first_name")
+    code, out = run("check_text", "--text", note, "--kind", "linkedin-note")
+    expect_none(out)  # 15 characters per placeholder fits
+    expect(out, "OK:", "worst case")
+
+
+@case("check_text")
+def case_text_hashtags():
+    tags = " ".join(f"#tag{i}" for i in range(31))
+    code, out = run("check_text", "--text", "New bakes this week. " + tags, "--kind", "instagram-caption")
+    expect(out, "PROBLEM:", "31 hashtags")
+    code, out = run("check_text", "--text", "New bakes. #a #b #c #d #e #f", "--kind", "instagram-caption")
+    expect(out, "PROBLEM:", "6 hashtags")
+    code, out = run("check_text", "--text", "New bakes. #a #b #c #d #e", "--kind", "instagram-caption")
+    expect_none(out)
+
+
+@case("check_text")
+def case_text_uk_spelling_and_leftovers():
+    code, out = run("check_text", "--text", "Pick a color and we'll organize the center piece.", "--kind", "facebook-post", "--uk")
+    expect(out, "CHECK:", "color → colour", "organize → organise", "center → centre")
+    expect_none(out)
+    code, out = run("check_text", "--text", "Opening on [TO CONFIRM] at the new shop.", "--kind", "gbp-post", "--for", "import")
+    expect(out, "PROBLEM:", "[TO CONFIRM]")
+    code, out = run("check_text", "--text", "Opening on [TO CONFIRM] at the new shop.", "--kind", "gbp-post")
+    expect(out, "CHECK:", "[TO CONFIRM]")
+    expect_none(out)
+    code, out = run("check_text", "--text", "Hi {first_name}, thanks for connecting.", "--kind", "linkedin-note", "--for", "import")
+    expect_none(out)  # a merge field is expected in an import file
+    code, out = run("check_text", "--text", "Welcome to {company}!", "--kind", "meta-title", "--for", "website")
+    expect(out, "PROBLEM:", "{company}")
+
+
+@case("check_text")
+def case_text_csv_column_x_and_sms():
+    f = path("posts.csv")
+    with open(f, "w", encoding="utf-8") as fh:
+        fh.write("date,text\n2027-01-05,Short post\n2027-01-06," + "a" * 279 + "😀\n")
+    code, out = run("check_text", f, "--column", "text", "--kind", "x-post")
+    expect(out, "PROBLEM:", "row 3", "281 characters")  # an emoji counts as 2 on X
+    assert "row 2" not in "".join(l for l in out.splitlines() if l.startswith("PROBLEM")), out
+    code, out = run("check_text", "--text", "a" * 170, "--kind", "sms")
+    expect(out, "CHECK:", "2 texts")
+    code, out = run("check_text", "--text", "It’s ready " + "a" * 70, "--kind", "sms")
+    expect(out, "CHECK:", "70")
+
+
+@case("check_text")
+def case_text_odd_inputs():
+    f = path("posts2.csv")
+    open(f, "w").write("text\nhello\n")
+    for args in (["--text", "hi", "--kind", "myspace-post"], ["--kind", "x-post"], [f, "--kind", "x-post"], [f, "--kind", "x-post", "--column", "nope"]):
+        code, out = run("check_text", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
