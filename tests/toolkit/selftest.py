@@ -646,6 +646,72 @@ def case_csv_generic_encoding_and_odd():
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 
+# ---------------------------------------------------------------------------------------------
+# check_dates
+# ---------------------------------------------------------------------------------------------
+def _txt(name, text):
+    f = path(name)
+    with open(f, "w", encoding="utf-8") as fh:
+        fh.write(text)
+    return f
+
+
+@case("check_dates")
+def case_dates_wrong_weekday():
+    f = _txt("plan.md", "We reopen on Monday 15 December 2026.\nTastings: Fri, 18 Dec 2026 and Sat 19/12/2026.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-01")
+    assert code == 0, out
+    expect(out, "PROBLEM: 15 December 2026 is a Tuesday", "line 1")
+    assert out.count("PROBLEM:") == 1, out  # Fri 18 Dec and Sat 19/12 are right
+    result_line(out)
+
+
+@case("check_dates")
+def case_dates_holidays_past_and_season():
+    f = _txt("notes.txt", "Deliveries on 25/12/2026. The offer ended on 3 March 2026. Pop-up on 22 December 2026.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    expect(out, "CHECK:", "Christmas Day", "in the past", "3 March 2026", "22 December 2026")
+    expect_none(out)
+
+
+@case("check_dates")
+def case_dates_working_days():
+    code, out = run("check_dates", "--working-days", "3", "--from", "2026-12-23", "--region", "england")
+    assert code == 0, out
+    expect(out, "2026-12-30", "Christmas Day", "Boxing Day (observed)", "weekend", "holidays 0.")
+    code, out = run("check_dates", "--working-days", "1", "--from", "2026-12-31", "--region", "scotland")
+    expect(out, "2027-01-05")
+    code, out = run("check_dates", "--working-days", "1", "--from", "2026-12-31")
+    expect(out, "2027-01-04")  # England: no 2 January holiday
+    code, out = run("check_dates", "--add-days", "2", "--from", "2026-12-23")
+    expect(out, "2026-12-25", "CHECK:", "Christmas Day")
+
+
+@case("check_dates")
+def case_dates_clean_yearless_csv_and_us():
+    f = _txt("ok.md", "Open Tuesday 15 December 2026, and again Tuesday 5 January.\n")
+    code, out = run("check_dates", f, "--today", "2026-12-10")
+    expect_none(out)  # 5 January with no year is the coming one, 2027, a Tuesday
+    expect(out, "OK:")
+    csv_f = _txt("cal.csv", "Date,Day,Post\n2027-01-05,Monday,New year bakes\n2027-01-06,Wednesday,Veganuary\n")
+    code, out = run("check_dates", csv_f, "--today", "2026-12-10")
+    expect(out, "PROBLEM: 5 January 2027 is a Tuesday", "row 2")
+    assert out.count("PROBLEM:") == 1, out
+    us = _txt("us.txt", "Launch: Tuesday 12/15/2026.\n")
+    code, out = run("check_dates", us, "--us", "--today", "2026-12-01")
+    expect_none(out)
+    expect(out, "OK:")
+
+
+@case("check_dates")
+def case_dates_month_and_odd():
+    code, out = run("check_dates", "--month", "2026-12")
+    expect(out, "December 2026", "Christmas Day", "Boxing Day")
+    for args in (["--working-days", "3"], ["--working-days", "3", "--from", "2026-13-01"], ["--month", "2026-12", "--region", "texas"], []):
+        code, out = run("check_dates", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
