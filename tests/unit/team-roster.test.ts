@@ -177,4 +177,15 @@ test("fixes from the deep tests stay in place", async () => {
   assert.match(tool("check_flows.mjs"), /step\.status === 404/);
   assert.match(tool("check_speed.mjs"), /is-crawlable/);
   assert.match(find("qa_reviewer"), /https:\/\/__baba_site__ \(the site's own address\) and \/__baba_base__ are Baba's placeholders/);
+  // Second grader: A4 Word files, checked formulas everywhere, usable lead lists, legal and safety duties
+  for (const key of ["sales_outreach", "marketing_seo", "social_media", "hr_recruiting"]) {
+    assert.match(find(key), /section\.page_height = Cm\(29\.7\)/, key);
+    assert.match(find(key), /find each row by its name in code, never by assumed order/, key);
+  }
+  assert.match(find("sales_outreach"), /an address the business itself publishes for enquiries/);
+  assert.match(find("social_media"), /creates an Instagram post only when its row has an image link/);
+  assert.doesNotMatch(find("social_media"), /leave the image link empty/);
+  assert.match(find("customer_support"), /tell the local authority's food safety team/);
+  assert.match(find("website_builder"), /registered name, number, place of registration/);
+  assert.match(find("hr_recruiting"), /right to work is checked the same way/);
 });
