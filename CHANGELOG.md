@@ -3,6 +3,9 @@
 ## 2026-12-31
 - **New: AWS setup works with DNS kept on Cloudflare.** `bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere` (or `--cloudflare`) needs no Route 53 hosted zone. It prints the certificate records to add at your DNS provider, waits until AWS issues the certificates, then prints the `app` and `*.sites` records. Not yet run against a real AWS account.
 - **New: choose Baba's subdomain.** `--app-name baba` puts Baba at `baba.yourdomain.com` instead of `app.yourdomain.com`; `--sites-name` does the same for customer websites. Also not yet run against real AWS.
+- **Fixed: fewer false alarms on Admin → Errors.**
+  - "The Server Reference ID did not match the expected format" is no longer recorded. It comes from bots that scan websites with made-up server action IDs; Next.js refuses them before anything runs.
+  - A Baba task's `bash` step that only looks around (`ls`, `test`, `grep`…) and finds nothing isn't recorded as a failed tool any more; real commands that fail still are. The Website Builder and QA Reviewer now check for their QA tools with a command that never fails (run `npm run baba:setup` or Admin → "Re-apply team to Claude" to send them the new instructions).
 
 ## 2026-12-30
 Tighter access: each workspace only reaches its own data, and Baba can't be used to copy or re-host Baba itself.

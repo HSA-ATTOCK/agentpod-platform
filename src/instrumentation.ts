@@ -31,11 +31,13 @@ export async function onRequestError(
 ) {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
   const { describeError, reportError } = await import("./lib/monitoring/report-error");
-  const { markReported } = await import("./lib/monitoring/server-errors");
+  const { isIgnoredLog, markReported } = await import("./lib/monitoring/server-errors");
   const { whoFromCookies } = await import("./lib/monitoring/who");
   markReported(err);
 
   const details = describeError(err);
+  // Bots sending made-up server action IDs: Next.js refused them, nothing to fix
+  if (isIgnoredLog(details.message)) return;
   console.error(
     JSON.stringify({ level: "error", at: new Date().toISOString(), route: context.routePath, type: context.routeType, method: request.method, message: details.message.slice(0, 500), digest: details.digest }),
   );

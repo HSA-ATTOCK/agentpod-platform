@@ -24,6 +24,16 @@ export function markReported(error: unknown) {
 // the error recorder's own warnings (reporting those would loop).
 const SKIP = [/^\[email\]/, /^\{"level":"error"/, /^\[browser\]/, /^\[errors\]/];
 
+// Messages that aren't problems with Baba: Next.js refusing a made-up "server action" ID. Bots
+// that scan the internet for old Next.js weaknesses send these ("y", "x"…); Next.js refuses them
+// before running anything. (A real but outdated ID, after a deploy, is still recorded.)
+const IGNORE = [/The Server Reference ID did not match the expected format/];
+
+/** True for a logged message that is noise from outside, not a problem to record. */
+export function isIgnoredLog(text: string) {
+  return IGNORE.some((re) => re.test(text));
+}
+
 export function watchLoggedErrors() {
   if (store.__babaConsoleWatched || !errorAlertsOn()) return;
   store.__babaConsoleWatched = true;
@@ -43,6 +53,7 @@ function watched(original: (...args: unknown[]) => void, kind: string) {
         if (error && reported.has(error)) return;
         if (error) reported.add(error);
         const text = format(...args.map((a) => (a instanceof Error ? a.message : a)));
+        if (isIgnoredLog(text)) return;
         const area = /^\[([^\]]{1,40})\]/.exec(first)?.[1];
         const details = error ? describeError(error) : { message: text };
         void reportError({

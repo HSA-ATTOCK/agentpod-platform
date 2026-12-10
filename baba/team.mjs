@@ -118,7 +118,7 @@ const BASE = "/__baba_base__";
 /** Check scripts in baba/qa-tools/, given to the Website Builder and QA Reviewer to write into the sandbox. */
 const qaTool = (file) => readFileSync(new URL(`./qa-tools/${file}`, import.meta.url), "utf8").trimEnd();
 const QA_TOOLS = [
-  `QA TOOLS: set them up once per conversation (skip this only if both ${WORK}qa-tools/check_flows.mjs and ${WORK}qa-tools/node_modules/puppeteer-core already exist; if the files are there but puppeteer-core isn't, an earlier install failed: run it again). Write these five files exactly as given, then run: cd ${WORK}qa-tools && npm init -y > /dev/null && npm install @sparticuz/chromium puppeteer-core lighthouse (a headless browser that installs from npm, the sandbox can't download browsers any other way, plus Google's Lighthouse).`,
+  `QA TOOLS: set them up once per conversation. First check with exactly: test -f ${WORK}qa-tools/check_flows.mjs && test -d ${WORK}qa-tools/node_modules/puppeteer-core && echo QA-READY || echo QA-MISSING  (it never fails; don't use ls for this). QA-READY: skip the setup. QA-MISSING: set them up (if the files are there but puppeteer-core isn't, an earlier install failed: run it again). Write these five files exactly as given, then run: cd ${WORK}qa-tools && npm init -y > /dev/null && npm install @sparticuz/chromium puppeteer-core lighthouse (a headless browser that installs from npm, the sandbox can't download browsers any other way, plus Google's Lighthouse).`,
   `----- ${WORK}qa-tools/serve_out.py -----`,
   qaTool("serve_out.py"),
   `----- ${WORK}qa-tools/check_css.py -----`,
