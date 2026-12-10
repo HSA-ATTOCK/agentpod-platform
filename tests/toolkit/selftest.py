@@ -319,6 +319,78 @@ def case_odd_inputs():
     assert code == 0 and "check_doc" in out, out
 
 
+# ---------------------------------------------------------------------------------------------
+# check_xlsx
+# ---------------------------------------------------------------------------------------------
+def _book(name, rows, *, full_calc=True, sheet="Summary"):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = sheet
+    for r in rows:
+        ws.append(r)
+    wb.calculation.fullCalcOnLoad = full_calc  # openpyxl switches it on unless told otherwise
+    f = path(name)
+    wb.save(f)
+    return f
+
+
+GOOD_ROWS = [
+    ["Item", "Jan", "Feb", "Total"],
+    ["Sales", 100, 120, "=SUM(B2:C2)"],
+    ["Costs", 60, 70, "=SUM(B3:C3)"],
+    ["Net profit", "=B2-B3", "=C2-C3", "=SUM(B4:C4)"],
+]
+
+
+@case("check_xlsx")
+def case_xlsx_errors_and_text_numbers():
+    f = _book("bad.xlsx", [["Item", "Value"], ["Ratio", "=1/0"], ["Count", "12"], ["Name", "Bakery"]], full_calc=False)
+    code, out = run("check_xlsx", f)
+    assert code == 0, out
+    expect(out, "#DIV/0!", "PROBLEM: 1 number stored as text", "CHECK: fullCalcOnLoad")
+    result_line(out)
+
+
+@case("check_xlsx")
+def case_xlsx_pattern_break():
+    rows = [["Month", "Sales", "VAT"], ["Jan", 100, "=B2*0.2"], ["Feb", 200, 41], ["Mar", 300, "=B4*0.2"]]
+    code, out = run("check_xlsx", _book("pattern.xlsx", rows))
+    expect(out, "CHECK:", "breaks the pattern", "C3")
+
+
+@case("check_xlsx")
+def case_xlsx_find_and_expect():
+    f = _book("good.xlsx", GOOD_ROWS)
+    code, out = run("check_xlsx", f, "--find", "Net profit", "--expect", "Net profit=100", "--expect", "Sales@C=120")
+    assert code == 0, out
+    expect(out, "Net profit", "90", "PROBLEM: Net profit is 90, expected 100")
+    expect(out, "OK: Sales is 120")  # Sales@C matches
+    assert "PROBLEM: Sales" not in out, out
+
+
+@case("check_xlsx")
+def case_xlsx_clean():
+    code, out = run("check_xlsx", _book("clean.xlsx", GOOD_ROWS), "--expect", "Net profit=90", "--expect", "Order number=1007")
+    expect(out, "OK:", "recalculated")
+    assert "PROBLEM: Net profit" not in out, out
+    expect(out, "couldn't find a row named Order number")  # a typo'd label is reported, not ignored
+    code, out = run("check_xlsx", _book("clean2.xlsx", GOOD_ROWS + [["Order number", "01007"]]))
+    expect_none(out)
+
+
+@case("check_xlsx")
+def case_xlsx_no_formulas_and_odd():
+    code, out = run("check_xlsx", _book("plain.xlsx", [["Item", "Value"], ["Sales", 10]], full_calc=False))
+    assert code == 0, out
+    expect(out, "no formulas")
+    expect_none(out)
+    f = path("notxlsx.xlsx")
+    open(f, "w").write("not a workbook")
+    code, out = run("check_xlsx", f)
+    assert code == 2 and "ERROR:" in out, (code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
