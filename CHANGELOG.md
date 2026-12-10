@@ -3,9 +3,11 @@
 ## 2026-12-31
 - **New: AWS setup works with DNS kept on Cloudflare.** `bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere` (or `--cloudflare`) needs no Route 53 hosted zone. It prints the certificate records to add at your DNS provider, waits until AWS issues the certificates, then prints the `app` and `*.sites` records. Not yet run against a real AWS account.
 - **New: choose Baba's subdomain.** `--app-name baba` puts Baba at `baba.yourdomain.com` instead of `app.yourdomain.com`; `--sites-name` does the same for customer websites. Also not yet run against real AWS.
-- **Fixed: fewer false alarms on Admin → Errors.**
-  - "The Server Reference ID did not match the expected format" is no longer recorded. It comes from bots that scan websites with made-up server action IDs; Next.js refuses them before anything runs.
-  - A Baba task's `bash` step that only looks around (`ls`, `test`, `grep`…) and finds nothing isn't recorded as a failed tool any more; real commands that fail still are. The Website Builder and QA Reviewer now check for their QA tools with a command that never fails (run `npm run baba:setup` or Admin → "Re-apply team to Claude" to send them the new instructions).
+- **Fixed: the causes of three errors on Admin → Errors** (nothing is hidden; each is stopped where it starts).
+  - "The Server Reference ID did not match the expected format": bots send made-up server action IDs ("y", "x") looking for old Next.js weaknesses. The app now refuses any request whose action ID isn't in Next.js's real format (42 hex characters) with "400 Bad request", before Next.js sees it, so the error can't happen. Checked on a production build: a made-up ID gets 400 and nothing is logged; a real ID and normal pages still work.
+  - "ls: cannot access '/tmp/baba-work/qa-tools'": the Website Builder checked for its QA tools with `ls`, which fails when they aren't set up yet. It now checks with a command that always succeeds (QA-READY / QA-MISSING), and every specialist is told to check for files that way.
+  - "web_fetch … url_not_allowed": web_fetch is switched off since 2026-12-08, but the agents on Claude only get new instructions and tools from `npm run baba:setup`, which deploying doesn't run. Admin → System health now shows **"Agents' instructions on Claude"** and turns red when they're older than the deployed app (each build and each setup save a fingerprint of `baba/`).
+  - The "Re-apply team to Claude" button's message now says what it does: it points Baba at the specialists' latest versions, it doesn't send new instructions.
 
 ## 2026-12-30
 Tighter access: each workspace only reaches its own data, and Baba can't be used to copy or re-host Baba itself.

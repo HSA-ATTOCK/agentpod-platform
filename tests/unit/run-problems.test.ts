@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createProblemFinder, createProblemLog, finishedThread, isLookOnlyCommand, type RunEvent } from "../../src/lib/baba/run-problems";
+import { createProblemFinder, createProblemLog, finishedThread, type RunEvent } from "../../src/lib/baba/run-problems";
 
 const at = "2026-12-08T10:00:00.000Z";
 
@@ -95,18 +95,4 @@ test("each problem is reported once, and old ones (an old chat opened again) not
   assert.equal(log.take({ id: "c" }), true, "no time: reported");
   log.take({ id: "d" });
   assert.equal(log.take({ id: "a", at: now }), true, "forgotten once the log is full");
-});
-
-test("a look-around command that found nothing isn't a problem; a real command failing is", () => {
-  const look = "ls /mnt/session/uploads; ls /tmp/baba-work/qa-tools 2>&1 | head; ls /tmp/baba-work/qa-tools/node_modules 2>/dev/null | grep -c puppeteer-core";
-  assert.equal(isLookOnlyCommand(look), true);
-  assert.equal(isLookOnlyCommand("test -d x && echo ok"), true);
-  for (const real of ["npm run build", "ls x; rm -rf x", "cat a > b", "ls $(whoami)", "ls x && node y.mjs", "find . -name x -delete", "command rm x"]) assert.equal(isLookOnlyCommand(real), false, real);
-  assert.deepEqual(
-    run([
-      { id: "q1", type: "agent.tool_use", name: "bash", input: { command: look } },
-      { id: "q2", type: "agent.tool_result", tool_use_id: "q1", is_error: true, content: [{ type: "text", text: "ls: cannot access '/tmp/baba-work/qa-tools': No such file or directory 0" }] },
-    ]),
-    [],
-  );
 });

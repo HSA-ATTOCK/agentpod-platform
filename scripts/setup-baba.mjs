@@ -14,6 +14,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
 import { PROFILE, baba, babaMultiagent, environment, specialists } from "../baba/team.mjs";
+import { teamVersion } from "../baba/team-version.mjs";
 
 const LOCK_FILE = "baba.lock.json";
 const ENV_FILE = ".env.local";
@@ -110,10 +111,12 @@ async function main() {
   const models = await modelOverrides();
   // The admin's choice wins; baba/team.mjs's model is kept on the agent so the admin page's
   // "Default" can go back to it
+  const TEAM_VERSION = teamVersion();
   const withModel = (key, config) => ({
     ...config,
     model: models.get(key) ?? config.model,
-    metadata: { baba_default_model: config.model.id, baba_default_effort: config.model.effort ?? "medium" },
+    // baba_team_version: which instructions this agent has (Admin → System health compares it with the app's)
+    metadata: { baba_default_model: config.model.id, baba_default_effort: config.model.effort ?? "medium", baba_team_version: TEAM_VERSION },
   });
   const specialistIds = [];
   for (const [index, { key, ...config }] of specialists.entries()) {

@@ -5,6 +5,8 @@ import { publicUrl } from "@/lib/origin";
 import { WORKSPACE_COOKIE } from "@/lib/data/workspace-cookie";
 import { refreshSession } from "@/lib/supabase/proxy";
 
+// The format of Next.js's server action IDs (checked against next/dist/shared/lib/server-reference-info.js)
+export const SERVER_ACTION_ID = /^[0-9a-f]{42}$/;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Pages that need a signed-in user
@@ -47,6 +49,13 @@ export async function proxy(request: NextRequest) {
       status: 421,
       headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
     });
+  }
+  // A server action call names the action with a 42-character hex ID that Next.js made at build
+  // time. Anything else is a made-up request (bots probe for old Next.js weaknesses with "x", "y"…):
+  // refuse it here, before Next.js has to.
+  const action = request.headers.get("next-action");
+  if (action !== null && !SERVER_ACTION_ID.test(action)) {
+    return new NextResponse("Bad request", { status: 400, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" } });
   }
   const { response, userId } = await refreshSession(request);
 

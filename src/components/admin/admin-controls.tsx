@@ -154,7 +154,7 @@ export function SyncRosterButton() {
   return (
     <>
       {toast}
-      <Button size="sm" variant="secondary" loading={busy === "sync"} onClick={() => run("sync", { action: "agent.sync" }, "Baba's team is in sync.")}>
+      <Button size="sm" variant="secondary" loading={busy === "sync"} onClick={() => run("sync", { action: "agent.sync" }, "Baba now uses the specialists' latest versions. New instructions and tools still need npm run baba:setup.")}>
         Re-apply team to Claude
       </Button>
     </>

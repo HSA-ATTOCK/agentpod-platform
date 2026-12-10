@@ -1,4 +1,6 @@
 import "server-only";
+import teamBuild from "@/generated/team-version.json";
+import { babaConfig, getClaude } from "@/lib/baba/server";
 import { allRows } from "@/lib/data/all-rows";
 import { isEmailConfigured } from "@/lib/email/mailer";
 import { isGoogleConfigured } from "@/lib/integrations/google/oauth";
@@ -258,6 +260,31 @@ export async function listFailedTasks(ctx: AdminContext) {
 
 export type HealthCheck = { name: string; ok: boolean; detail: string };
 
+/**
+ * Whether the agents on Claude have this version's instructions. They live on Claude, not in the
+ * app, so a deploy doesn't change them: only `npm run baba:setup` does. It saves the team's
+ * fingerprint on Baba (metadata.baba_team_version) and the build saves the app's copy.
+ */
+export async function teamInstructionsCheck(): Promise<HealthCheck> {
+  const name = "Agents' instructions on Claude";
+  const { agentId } = babaConfig();
+  if (!agentId || !process.env.ANTHROPIC_API_KEY) return { name, ok: false, detail: "Baba isn't set up yet (run npm run baba:setup)" };
+  try {
+    const agent = await getClaude().beta.agents.retrieve(agentId);
+    const onClaude = (agent.metadata as Record<string, string> | undefined)?.baba_team_version;
+    if (onClaude === teamBuild.version) return { name, ok: true, detail: `Up to date (${teamBuild.version})` };
+    return {
+      name,
+      ok: false,
+      detail: onClaude
+        ? `Older than this version of the app (Claude has ${onClaude}, the app ${teamBuild.version}). Run npm run baba:setup in the Codespace to send the new instructions and tools to the agents.`
+        : "Not known yet: run npm run baba:setup in the Codespace once. Until then the agents may still have older instructions and tools than this app.",
+    };
+  } catch (error) {
+    return { name, ok: false, detail: `Couldn't ask Claude: ${error instanceof Error ? error.message : String(error)}` };
+  }
+}
+
 /** Live checks of the platform's dependencies (never shows secret values). */
 export async function healthChecks(ctx: AdminContext): Promise<HealthCheck[]> {
   const checks: HealthCheck[] = [];
@@ -269,6 +296,7 @@ export async function healthChecks(ctx: AdminContext): Promise<HealthCheck[]> {
     ok: Boolean(process.env.ANTHROPIC_API_KEY && process.env.BABA_AGENT_ID && process.env.BABA_ENVIRONMENT_ID),
     detail: process.env.BABA_AGENT_ID ? "Key and agent configured" : "Missing ANTHROPIC_API_KEY or BABA_AGENT_ID (run npm run baba:setup)",
   });
+  checks.push(await teamInstructionsCheck());
   checks.push({ name: "Email (Gmail SMTP)", ok: isEmailConfigured(), detail: isEmailConfigured() ? "Configured" : "GMAIL_USER / GMAIL_APP_PASSWORD not set: emails are skipped" });
   checks.push({
     name: "Credential encryption",

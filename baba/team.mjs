@@ -66,7 +66,7 @@ function toolset({ web = false, files = true, bash = true } = {}) {
 const OUTPUTS = "/mnt/session/outputs/";
 /** Shared scratch space for notes, drafts and build scripts (all agents share one workspace). */
 const WORK = "/tmp/baba-work/";
-const FILE_RULE = `Only finished deliverables the user asked for go in ${OUTPUTS} (the user can download everything there). Put research notes, drafts, data extracts and build scripts in ${WORK} (create it with mkdir -p) and never copy them into ${OUTPUTS}. Before you report a file, check with ls -l that it is really there and not empty.`;
+const FILE_RULE = `Only finished deliverables the user asked for go in ${OUTPUTS} (the user can download everything there). Put research notes, drafts, data extracts and build scripts in ${WORK} (create it with mkdir -p) and never copy them into ${OUTPUTS}. Before you report a file, check with ls -l that it is really there and not empty. To find out whether a file or folder exists yet, use test -e PATH && echo yes || echo no (or ls PATH 2>/dev/null || echo none): a bare ls of a missing path ends your step as failed.`;
 /** Every specialist's report. A confident report of untested work is the most expensive mistake a specialist can make. */
 const REPORT_RULE =
   "Report honestly: what you made (file paths), how you checked it (commands run and their result), and anything that failed, was skipped or still needs the user. Never say something works, was tested or exists unless you saw it yourself. If a step is impossible here (no internet in the sandbox, a missing account or key), say so plainly instead of faking it with mock data.";

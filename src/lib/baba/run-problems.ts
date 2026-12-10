@@ -91,21 +91,6 @@ function isExpected(message: string) {
   return /^The user declined this action|^Stopped by the user|interrupted by the user/i.test(message);
 }
 
-// Commands that only look around (list, test, read, search). When one of these "fails", the agent
-// was checking whether something exists yet and the answer was no: that's information, not a fault.
-const LOOK_COMMANDS = new Set(["ls", "test", "[", "cat", "head", "tail", "wc", "grep", "find", "stat", "file", "which", "type", "pwd", "echo", "du", "tree", "readlink", "realpath"]);
-
-/** True when a shell command only looks at what's there, e.g. `ls dir 2>&1 | head; grep -c x file`. */
-export function isLookOnlyCommand(command: string) {
-  // No command substitution, no writing to files, no find -exec/-delete
-  if (!command.trim() || /[`$]\(|`|>\s*[^&\s/]|>\s*\/(?!dev\/null)|\s-(exec|execdir|delete|ok|fprint)\b/.test(command)) return false;
-  const parts = command.split(/\|\||&&|[;|\n]/).map((p) => p.trim()).filter(Boolean);
-  return parts.length > 0 && parts.every((part) => {
-    const word = part.replace(/^(\w+=\S*\s+)+/, "").split(/\s+/)[0];
-    return LOOK_COMMANDS.has(word);
-  });
-}
-
 const RETRY: Record<string, string> = {
   retrying: "Claude is retrying it by itself",
   exhausted: "Claude retried it and gave up",
@@ -156,8 +141,6 @@ export function createProblemFinder(agent = "Baba", otherThreads = "A specialist
         const call = calls.get(callId);
         const said = text(event.content) || "The tool reported an error without saying why.";
         if (isExpected(said)) return [];
-        const command = call && !call.custom ? inputValue(call.input, "command") : undefined;
-        if (call?.name === "bash" && command && isLookOnlyCommand(command)) return [];
         const { message, urls } = splitUrls(clip(said));
         const toolName = call?.name ?? "a tool";
         const extra: Record<string, string> = {
