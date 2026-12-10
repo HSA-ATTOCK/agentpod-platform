@@ -29,8 +29,17 @@ reasoning.
 1. Give every specialist a set of ready-made checking tools they can run in their workspace with
    one command each.
 2. Each tool reports in plain lines: `PROBLEM:` (must fix before delivering), `CHECK:` (look at
-   it and decide) and `OK:` (passed). It ends with a one-line summary and exits with code 1 if
-   there is any PROBLEM.
+   it and decide) and `OK:` (passed). It ends with one summary line, for example
+   `RESULT: 2 problems, 3 checks`.
+   - The tool exits 0 whenever the check ran, whatever it found. The findings are in the output,
+     which is what the agent reads.
+   - Only a tool that couldn't run exits 2 (an unreadable file, a wrong option).
+   - Why: the app records every command that exits with an error as a failed step. The user sees
+     "— failed" in the run steps, it goes to Admin → Errors, and it is emailed to the admin
+     (src/lib/baba/translate.ts, src/lib/baba/run-problems.ts). A tool that "fails" whenever it
+     finds something would fill those with false errors.
+   - The existing `baba/qa-tools/check_css.py` does exactly that today (it exits 1 when it finds
+     CSS outside @layer), so it changes to the same rule in this work.
 3. Agents run the checks that fit their files before they report. They fix every PROBLEM or say
    in their report why it doesn't apply.
 4. Each agent's instructions grow by only a line or two. The tools' own instructions load only
@@ -40,13 +49,15 @@ reasoning.
 
 - New outside-service connections (Mailchimp, Canva and others). That is the owner's "option 2",
   for later.
-- Moving the website QA tools (check_site, check_flows, check_speed, check_css, serve_out) out of
-  the Website Builder and QA Reviewer instructions. They work and score 9 out of 10. They move
-  only after the owner confirms the toolkit loads on their machine (a later, separate change).
+- Moving the website QA tools before the toolkit is proven. The owner asked for the move
+  (check_site, check_flows, check_speed, check_css and serve_out go into the toolkit, and the
+  Website Builder and QA Reviewer instructions shrink by about 25,000–30,000 characters). It is
+  the last phase, and it starts only after the owner's machine shows the toolkit loading (the
+  smoke check below). If it moved first and the skill didn't load, website checking would break,
+  and today it scores 9 out of 10.
 - Removing the existing hand-check recipes from the instructions (for example the `formulas`
   recipe). They stay as the fallback.
 - Giving the toolkit to custom agents that users make, or to Baba itself.
-- An image tool (icons, splash screens, social cards). Possible later.
 - Anthropic's ready-made docx/xlsx/pdf/pptx skills. They assume LibreOffice and other programs the
   workspace doesn't have, and they would contradict instructions that have been tuned and graded.
 
@@ -122,6 +133,12 @@ baba/toolkit/                  ← uploaded as the skill (folder name = skill na
     check_csv.py
     check_dates.py
     check_claims.py
+    check_numbers.py
+    check_privacy.py
+    check_uk_details.py
+    check_plain.py
+    check_brief.py
+    make_images.py
 tests/toolkit/                 ← not uploaded
   selftest.py                  ← builds sample files with known faults, runs every tool, checks the lines
 ```
@@ -152,9 +169,12 @@ It stays under about 150 lines.
 
 ### The tools
 
-Every tool takes `--help`, which gives the usage and an example. Each prints its report and
-exits with code 0 if there are no PROBLEM lines, 1 if there are, and 2 if it was used wrongly
-(unreadable file, bad option).
+Every tool takes `--help`, which gives the usage and an example. Each prints its report and ends
+with the `RESULT:` line. Exit codes follow Goal 2: 0 when the check ran, 2 when it couldn't.
+
+Working files the tools write (page pictures, recalculated copies) go under
+`/tmp/baba-work/checks/`, never next to the checked file. Files next to the checked file could end
+up in the user's downloads (`/mnt/session/outputs/`).
 
 **check_doc.py FILE [--paper a4|letter] [--png DIR]**: Word, PDF and PowerPoint.
 
@@ -178,8 +198,9 @@ exits with code 0 if there are no PROBLEM lines, 1 if there are, and 2 if it was
   - the same Markdown, placeholder and lorem checks on the extracted text;
   - characters outside the font's range in a built-in (non-embedded) font, such as ₹, Ł or ✓
     in Helvetica, which show as boxes (PROBLEM);
-  - every page saved as PNG at 80 dpi into `--png` (default `<file>-pages/`), with the
-    instruction to look at them with the read tool.
+  - every page saved as PNG at 80 dpi into `--png` (default
+    `/tmp/baba-work/checks/<file>-pages/`), with the instruction to look at them with the read
+    tool.
 - PPTX:
   - slide size;
   - empty placeholders ("Click to add title") (PROBLEM);
@@ -238,7 +259,10 @@ and leftovers.
     an import file or a website, otherwise CHECK);
   - with `--uk`, common US spellings (color, organize, center…), as a CHECK with the UK form.
 
-**check_csv.py FILE --for heyreach|buffer|gmail-drafts|leads|generic**: import files.
+**check_csv.py FILE --for leads|buffer|gmail-drafts|generic**: import files.
+
+There's no separate HeyReach format. No instruction asks for a HeyReach file: Sales writes one
+leads CSV, and Baba maps it into HeyReach.
 
 - The required columns for each format come from the instructions that ask for the file:
   gmail-drafts from the Support and HR instructions, leads from the Sales instructions, buffer
@@ -250,17 +274,25 @@ and leftovers.
   - required cells empty (PROBLEM, with row numbers);
   - duplicates by email, profile_url or normalised business name (PROBLEM);
   - email and URL syntax (PROBLEM);
-  - linkedin.com/in/ form for profile_url (PROBLEM);
+  - linkedin.com/in/ form for a profile_url that is filled in (PROBLEM);
   - [TO CONFIRM], unfilled placeholders or Markdown in any cell of an import file (PROBLEM);
   - per-format length limits, using the same limits table as check_text (PROBLEM).
 - Per format:
-  - **leads:** counts rows with no contact route (no email, profile_url or website). It is a
-    PROBLEM when every row lacks one, otherwise a CHECK with the count.
+  - **leads:**
+    - It counts the rows by contact route: LinkedIn (profile_url), email, and website only. A row
+      without a profile_url is fine; the Sales instructions keep those rows for email or a Sales
+      Navigator search.
+    - Every row lacking all three is a PROBLEM. Some rows lacking all three is a CHECK, with the
+      count.
   - **buffer:** a post to Instagram without an image link (PROBLEM), and posting times in the
     past or in the wrong format (PROBLEM).
-  - **gmail-drafts:** a body that contains notes meant for the owner, such as "Note:" or
-    "[owner", (PROBLEM); note_for_owner empty where owner_needed is yes (PROBLEM); `to` empty
-    without a message_id (CHECK: Baba must fill it).
+  - **gmail-drafts:**
+    - The required columns are message_id, to, subject, body and note_for_owner. priority and
+      owner_needed are optional: Support uses them and HR doesn't, and both layouts are valid.
+    - A body that contains notes meant for the owner, such as "Note:" or "[owner", is a PROBLEM.
+    - An empty note_for_owner where owner_needed is yes is a PROBLEM.
+    - An empty `to` without a message_id is a CHECK (Baba must fill it in, which the HR
+      instructions allow).
 
 **check_dates.py FILE | --working-days N --from DATE | --add-days N --from DATE | --month YYYY-MM
 [--region england|scotland|wales|northern-ireland] [--today DATE]**: dates.
@@ -295,50 +327,182 @@ and leftovers.
   word plus a nearby noun.
 - Every claim not found is a CHECK, with its sentence. The summary line says what to do: remove
   it, give its source, or mark it [TO CONFIRM].
-- It never reports PROBLEM, because a sourced fact from research is legitimate. It exits 1 if
-  any CHECK is left, so the agent can't miss them. `--allow "phrase"` marks phrases the agent
-  has sourced.
+- It never reports PROBLEM, because a sourced fact from research is legitimate.
+- Its RESULT line counts the claims not found, and the instructions say every one must be
+  removed, sourced or marked before delivering.
+- `--allow "phrase"` marks phrases the agent has sourced.
+
+**check_numbers.py REPORT... --data FILE... [--tolerance 0.5%]**: figures in a report against the
+data behind them.
+
+- REPORT can be DOCX, PDF, Markdown, text or HTML. DATA can be XLSX (recalculated as in
+  check_xlsx, every numeric cell), CSV or JSON.
+- It pulls every figure from the report: currency, percentages, and plain numbers of 10 or
+  more. It skips years, dates, page and list numbers, and phone numbers.
+- It matches each figure to the data:
+  - at the precision the report states, so £11.5k matches 11,492.30;
+  - 12% matches 0.12;
+  - k, m and bn are understood.
+- Figures not found in the data are a CHECK, with their sentence. The rule in the instructions
+  is that every key figure in a summary is also in the workbook, so the tool enforces that the
+  numbers can be traced back.
+- The same label with different figures, in one report or across several, is a PROBLEM: for
+  example "Net profit £8,150" in the DOCX and "Net profit £8,510" in the PDF. A label is the
+  2–4 words before the figure, normalised.
+
+**check_privacy.py FILE|FOLDER... [--facts FILE...] [--for leads|drafts|public|internal]**:
+personal data and secrets where they shouldn't be.
+
+- It finds:
+  - email addresses and UK and international phone numbers (via the `phonenumbers` package);
+  - card numbers (Luhn-checked);
+  - IBANs (checksum-checked);
+  - sort code and account number pairs;
+  - National Insurance numbers;
+  - dates of birth next to "DOB" or "born";
+  - secret keys and tokens: the `sk-…`, `sk_live_…`, `AKIA…`, `ghp_…` and `xoxb-…` patterns, and
+    long random strings assigned to names like key, secret or token.
+- The business's own contact details are allowed when they appear in `--facts`.
+- Severity:
+  - card numbers, bank details, NI numbers and secrets are a PROBLEM anywhere;
+  - emails and phone numbers are a PROBLEM in `--for public` (a site folder, a post, a chart's
+    data) and a CHECK in `--for internal`;
+  - in `--for leads` and `--for drafts` they are expected in their own columns (email, to,
+    profile_url) and checked only in the other columns. A bank number repeated in a reply's body
+    is a PROBLEM.
+- Images aren't read; the tool says so when a folder has charts or pictures.
+
+**check_uk_details.py FILE|FOLDER... [--facts FILE...]**: UK business details, format only.
+
+- Company registration numbers: 8 characters, either 8 digits or a prefix (SC, NI, OC, SO, NC,
+  LP, SL, NL, R, …) and digits.
+- VAT numbers: GB plus 9 digits with the modulus-97 check (both the old and the 9755 variant),
+  the 12-digit branch form, GBGD/GBHA, and XI for Northern Ireland.
+- UK phone numbers: length and type via `phonenumbers`.
+- Postcodes: the official format, including the missing-space case.
+- ICO registration numbers: Z plus 7 characters.
+- Charity numbers: England and Wales, and Scotland (SC0 plus 5 digits).
+- FCA firm reference numbers.
+- Sort codes: 00-00-00.
+- A wrong format or failed check digit next to its label ("Company No", "VAT", "ICO") is a
+  PROBLEM.
+- The same kind of detail written two different ways is a PROBLEM, in one file or across files:
+  for example company number 12345678 on one page and 12345687 on another.
+- With `--facts`, any detail that differs from the brief is a PROBLEM.
+- It prints that it checks format only: without internet it can't confirm with Companies House
+  or HMRC.
+
+**check_plain.py FILE [--for public|business|legal|support|job-ad]**: plain English.
+
+- It prints:
+  - the Flesch reading-ease score and its target for the audience (public 60 or more, legal
+    and support 50 or more, business 40 or more);
+  - the average sentence length;
+  - every sentence over 25 words, with the longest first;
+  - passive constructions (estimated);
+  - legalese and jargon from a fixed list, each with a plain alternative (hereinafter,
+    aforementioned, pursuant to, notwithstanding, utilise, commence, in order to, leverage,
+    synergy…);
+  - blocks in capitals;
+  - "click here" link text.
+- For job ads it adds words that can put people off or suggest age or sex discrimination under
+  the Equality Act 2010: young, energetic, recent graduate, digital native, rockstar, ninja,
+  manpower, salesman. Each is shown with a neutral alternative.
+- Everything is a CHECK, because it's judgement. The one exception is a score more than 15
+  points under the target, which is a PROBLEM: the text is far too hard for its readers.
+
+**check_brief.py --checklist CHECKLIST.md OUTPUT... | --draft BRIEF.md**: is everything the brief
+asked for there?
+
+- `--draft BRIEF.md` writes `CHECKLIST.draft.md`:
+  - one line per bullet and heading in the brief;
+  - one line per hard fact in it (phone, email, address, prices, times, dates, names in
+    quotes), each with the words that would prove it.
+
+  The agent edits this (removing what doesn't apply to this piece of work) and saves it as
+  CHECKLIST.md.
+- The line format is `- <what> :: <term> | <term>`. Any one term proves it; a second `::` group
+  means both groups must match. Hard facts are matched after normalising spaces, dashes and
+  case.
+- Each item is FOUND (with the file it was found in) or MISSING (PROBLEM).
+- The instructions say: write the checklist before starting the work, and run the tool before
+  reporting.
+
+**make_images.py COMMAND …**: pictures (Pillow, plus pillow-heif for iPhone photos).
+
+- `resize IN... --out DIR [--max 1600] [--webp]`: turns each picture the right way up, removes
+  all metadata (including the GPS location), converts HEIC, and saves at quality about 80. It
+  prints the size before and after.
+- `strip IN...`: removes metadata only.
+- `icons --text "B" --bg "#hex" --fg "#hex" --set expo|pwa|favicon --out DIR`:
+  - expo: icon.png 1024, adaptive-icon.png 1024 with a safe-zone foreground, splash-icon.png
+    and favicon.png 48;
+  - pwa: 192, 512, maskable 512 and apple-touch 180;
+  - favicon: favicon.ico with 16, 32 and 48.
+
+  It checks the colour pair with the same code as check_contrast (under 3:1 is a PROBLEM).
+  `--logo FILE` uses a logo instead of the text.
+- `card --title "…" [--subtitle "…"] --bg --fg --size
+  instagram-square|instagram-portrait|story|linkedin|facebook|x|og [--logo FILE] [--font TTF]
+  --out FILE`: a social card. Text is wrapped inside safe margins, and the colours are checked
+  as above.
+- `check IN...`: dimensions, file size, format and whether there's GPS data. GPS in a public
+  picture is a PROBLEM, and so is a file over the platform's size limit for `--size`.
+- Font: `--font` if given, otherwise DejaVu Sans. The builder decides whether to ship that font
+  in the toolkit (its licence allows it, at about 750 KB) or install it on first use.
 
 ### What changes in the agents' instructions (baba/team.mjs)
 
 There is one shared line in the "Your standard" block (EXCELLENCE_RULE), which every specialist
 has:
 
-> TOOLKIT: the baba-toolkit skill has checkers for documents, spreadsheets, colours, text
-> lengths, import files, dates and claims. Before you report, run the ones that fit what you
-> made, fix every PROBLEM line and look at every CHECK line; say in your report which checks
-> you ran. If the skill isn't there, do the same checks by hand as these instructions describe.
+> TOOLKIT: the baba-toolkit skill has checkers for documents, spreadsheets, figures, colours,
+> text lengths, plain English, import files, dates, claims, personal data, UK business details
+> and the brief, plus an image helper. Before you report, run the ones that fit what you made.
+> Fix every PROBLEM line and look at every CHECK line, and say in your report which checks you
+> ran. A tool's findings are in its RESULT line, not its exit code. If the skill isn't there,
+> do the same checks by hand as these instructions describe.
 
 Then one short line in each agent's delivery section, naming the tools that fit:
 
 | Agent | Tools |
 |---|---|
-| Writer | check_doc, check_claims |
-| Legal | check_doc, check_dates, check_claims |
-| HR | check_doc, check_text (job ad), check_csv gmail-drafts, check_dates |
-| Finance | check_xlsx, check_doc (PDF), check_dates |
-| Data | check_xlsx, check_doc (PDF) |
-| Sales | check_csv leads/heyreach, check_text linkedin-note, check_dates, check_doc, check_claims |
-| Marketing | check_text, check_doc, check_claims |
-| Social | check_text, check_csv buffer, check_dates, check_contrast (graphics), check_claims |
-| Support | check_csv gmail-drafts, check_dates, check_claims |
-| Designer | check_contrast, check_claims (brand copy) |
-| Website | check_contrast, check_text meta-title/meta-description, check_claims (site folder) |
-| Mobile | check_contrast, check_claims |
-| QA Reviewer | check_contrast and check_claims as part of its review, plus check_doc for documents |
-| Research | check_doc, check_claims (with its sources as facts) |
+check_brief is in every row: the agent drafts the checklist first and runs it before reporting.
 
-Where an agent gets a brief only as a message, the instruction is to save it to
-`/tmp/baba-work/brief.md` (or use the project's BRIEF.md) before running check_claims.
+| Agent | Tools (besides check_brief) |
+|---|---|
+| Writer | check_doc, check_claims, check_numbers, check_plain, check_uk_details |
+| Legal | check_doc, check_dates, check_claims, check_plain (legal), check_uk_details, check_privacy |
+| HR | check_doc, check_text (job ad), check_plain (job-ad), check_csv gmail-drafts, check_dates, check_privacy |
+| Finance | check_xlsx, check_numbers, check_doc (PDF), check_dates, check_privacy |
+| Data | check_xlsx, check_numbers, check_doc (PDF), check_privacy |
+| Sales | check_csv leads, check_text linkedin-note, check_dates, check_doc, check_claims |
+| Marketing | check_text, check_doc, check_claims, check_plain |
+| Social | check_text, check_csv buffer, check_dates, check_contrast, make_images (cards), check_claims |
+| Support | check_csv gmail-drafts, check_dates, check_claims, check_plain (support), check_privacy |
+| Designer | check_contrast, make_images (logo checks, cards), check_claims (brand copy) |
+| Website | check_contrast, check_text meta-title/meta-description, check_claims, check_uk_details, check_privacy (site folder), make_images resize |
+| Mobile | check_contrast, make_images icons/resize, check_claims, check_privacy (secrets in code) |
+| QA Reviewer | check_contrast, check_claims, check_uk_details, check_privacy as part of its review; check_doc and check_numbers for documents |
+| Research | check_doc, check_claims (with its sources as facts), check_numbers |
+
+Specialists run in parallel in one workspace. So an agent that gets a brief only as a message
+saves it to its own file, `/tmp/baba-work/briefs/<agent>-<short task name>.md`, or uses the
+project's BRIEF.md, before running check_claims or check_brief.
 
 ### What changes in setup (scripts/setup-baba.mjs)
 
 1. Before the environment and the agents, it works out the toolkit fingerprint (a sha256 of every
    file in `baba/toolkit/`).
+   - `__pycache__` and other generated files are left out of both the fingerprint and the
+     upload.
    - If `baba.lock.json` has `toolkit.id` and the same `toolkit.hash`, it reuses
      `toolkit.version`.
-   - If the hash differs, it calls `client.skills.versions.create(id, { files })`.
-   - If there's no id, it calls `client.skills.create({ display_name: "Baba toolkit", files })`.
+   - If the hash differs, it calls `client.skills.versions.create(id, { files })`, and the new
+     version's `id` becomes `toolkit.version`.
+   - If there's no id, it calls `client.skills.create({ display_name: "Baba toolkit", files })`,
+     and the skill's `latest_version_id` becomes `toolkit.version`. Versions are pinned by that
+     id; there's no numeric version field.
    - It saves `{ id, version, hash }` to the lock straight away.
 2. The files are sent as `File` objects named `baba-toolkit/<relative path>`, so the folder
    structure survives (the SDK sends a `File`'s name as given).
@@ -362,13 +526,14 @@ Where an agent gets a brief only as a message, the instruction is to save it to
   - also builds a clean version of each file;
   - asserts every expected PROBLEM/CHECK line appears for the faulty files and none for the
     clean ones.
-- **A vitest test (tests/unit/toolkit.test.ts):**
+- **A unit test (tests/unit/toolkit.test.ts), node:test through tsx like the rest of the repo's
+  tests:**
   - SKILL.md frontmatter: the name is `baba-toolkit` and the description is no more than 1024
     characters;
   - every script SKILL.md names exists;
   - `withToolkit` adds the skill to every specialist and none to Baba;
   - the CSV column names in check_csv match the instructions;
-  - the toolkit is under 1 MB.
+  - the toolkit is under 2 MB (more if a font is shipped).
 
   It also runs selftest.py when `python3` with the packages is available, and is skipped with a
   message otherwise.
@@ -383,14 +548,60 @@ Where an agent gets a brief only as a message, the instruction is to save it to
   in ADMIN_GUIDE (setup now uploads the toolkit) and TROUBLESHOOTING (what to do if the toolkit
   upload fails).
 
+### The toolkit check (`npm run baba:check-toolkit`)
+
+A new script, scripts/check-toolkit.mjs.
+
+- It reads the Writer's agent id and the environment id from baba.lock.json, then starts one
+  session with the Writer.
+- It asks the Writer to run check_contrast from the baba-toolkit skill on `#767676 on #ffffff`
+  and reply with the RESULT line and the ratio.
+- It waits for the reply. It passes if the reply contains 4.54 (the known ratio), then archives
+  the session.
+- It prints PASS or FAIL in plain words, with what to do on a FAIL.
+- It costs a few cents and needs only ANTHROPIC_API_KEY, which setup already uses.
+- It is also the gate for moving the website QA tools (phase 5).
+
 ### How the owner checks it on their machine
 
 1. Run `npm run baba:setup`. It prints "Uploaded Baba toolkit: skill_… (version …)", then the
    agents as before.
-2. Ask Baba for a one-page Word document and look in the run steps for "check_doc.py". The
-   report should say which checks ran.
-3. If the agents never mention the toolkit, tell me what setup printed. The instructions'
-   by-hand fallback keeps the work as good as it is today in the meantime.
+2. Run `npm run baba:check-toolkit`. It should print PASS.
+3. Optionally, ask Baba for something long enough to go to a specialist, such as a two-page
+   business plan as a Word file. Baba writes short documents itself, and Baba doesn't have the
+   toolkit. The report should say which checks ran.
+4. If the check prints FAIL, send me what it and setup printed. The instructions' by-hand
+   fallback keeps the work as good as it is today in the meantime.
+
+## Phases
+
+1. **Toolkit base:** the folder, SKILL.md, `_common.py`, the setup upload, `withToolkit`, the team
+   fingerprint, and the unit test with the fake client.
+2. **The first seven tools:** check_doc, check_xlsx, check_contrast, check_text, check_csv,
+   check_dates and check_claims. Each is tested with the selftest and run on the deep-test
+   outputs to find false alarms.
+3. **The next six:** check_numbers, check_privacy, check_uk_details, check_plain, check_brief
+   and make_images. They are tested the same way.
+4. **Instructions and checks:**
+   - the TOOLKIT line and each agent's tool line;
+   - the check_css exit-code fix;
+   - `npm run baba:check-toolkit`;
+   - the roster tests, docs, CHANGELOG and team version;
+   - the full check run (tests, types, lint, build), then commit and push.
+5. **Re-run the deep tests** (the owner asked for this), the same way as in December:
+   - Runners do the same trap tasks with the new instructions, with the toolkit at a local path
+     standing in for the skill's folder.
+   - Independent graders score them against TRAPS.md.
+   - The scores are compared with December's.
+   - Anything new is fixed at its cause.
+   - About 10 subagents.
+6. **Move the website QA tools into the toolkit.** The owner asked for this. It waits until the
+   owner's `npm run baba:check-toolkit` prints PASS. Then:
+   - the five QA files move to `baba/toolkit/qa/`;
+   - the Website Builder and QA Reviewer instructions replace the embedded code with "copy the
+     toolkit's qa folder to /tmp/baba-work/qa-tools and npm install";
+   - the roster test checks that the prompts shrank;
+   - the team version is updated.
 
 ## Left to the builder
 
@@ -400,3 +611,19 @@ Where an agent gets a brief only as a message, the instruction is to save it to
 - The current platform text limits, verified on the platforms' own pages when built.
 - Buffer's current bulk-upload columns, verified when built.
 - The exact wording of each agent's one-line tool mention, within the table above.
+
+## Calls I made (the owner can overrule any of them)
+
+- **Exit codes:** a tool exits 0 when its check ran, so findings never show as failed steps or
+  admin errors. check_css.py moves to the same rule.
+- **No HeyReach CSV format:** the leads check covers it. A row without a LinkedIn profile is
+  allowed, as the Sales instructions say.
+- **The Gmail drafts check accepts both layouts:** Support's, with priority and owner_needed, and
+  HR's, without them.
+- **Briefs are saved one file per agent and task**, because specialists work side by side in one
+  workspace.
+- **Page pictures and other working files go under /tmp/baba-work/checks/**, never into the
+  user's downloads.
+- **The website QA tools move last**, after `npm run baba:check-toolkit` passes on the owner's
+  machine.
+- **The deep-test re-run** uses about 10 subagents, like December's.
