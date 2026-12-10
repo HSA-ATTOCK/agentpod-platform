@@ -5,7 +5,9 @@
 
 Prints PASS/FAIL per case and exits 1 if any case fails.
 """
+import atexit
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -14,6 +16,8 @@ import traceback
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPTS = os.path.join(ROOT, "baba", "toolkit", "scripts")
 TMP = tempfile.mkdtemp(prefix="toolkit-selftest-")
+if not os.environ.get("KEEP_SELFTEST_FILES"):  # set it to look at the sample files after a run
+    atexit.register(shutil.rmtree, TMP, True)
 CHECKS = os.path.join(TMP, "checks")
 CASES = {}
 
@@ -994,6 +998,161 @@ def case_plain_job_ad_and_clean():
     assert code == 0 and "RESULT: 0 problems, 0 checks" in out, out
     for args in ([path("missing.md")], [f, "--for", "children"]):
         code, out = run("check_plain", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
+BRIEF_MENU = ("Make a menu page for Hearth & Crumb. Call us on 0161 496 0732.\n\n"
+              "- Opening hours for every day\n- A sourdough loaf at £4.80\n- A link to order celebration cakes\n")
+
+
+@case("check_brief")
+def case_brief_draft_and_check():
+    folder = path("brief-work")
+    os.makedirs(folder, exist_ok=True)
+    brief = os.path.join(folder, "menu-brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write(BRIEF_MENU)
+    code, out = run("check_brief", "--draft", brief)
+    assert code == 0, out
+    draft = os.path.join(folder, "CHECKLIST.draft.md")
+    expect(out, "CHECKLIST.draft.md", "5 items")
+    with open(draft, encoding="utf-8") as fh:
+        items = [l for l in fh.read().splitlines() if l.startswith("- ")]
+    assert len(items) == 5, items
+    assert all("::" in l for l in items), items
+    joined = "\n".join(items)
+    assert "0161 496 0732" in joined and "£4.80" in joined and "Opening hours" in joined, joined
+    site = _site("brief-site", {
+        "index.html": "<h1>Menu</h1><p>Sourdough loaf £4.80. Call 0161-496-0732.</p><a href='/cakes'>Order celebration cakes</a>",
+        "about.html": "<h2>Opening hours</h2><p>Tue to Sat, 8am to 4pm.</p>",
+    })
+    checklist = os.path.join(folder, "CHECKLIST.md")
+    with open(checklist, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(items) + "\n- Gluten-free options :: gluten-free | gluten free\n- Delivery area and price :: delivery :: £\n")
+    code, out = run("check_brief", "--checklist", checklist, site)
+    assert code == 0, out
+    expect(out, "OK: FOUND Opening hours", "in about.html", "PROBLEM: MISSING Gluten-free options", "PROBLEM: MISSING Delivery area")
+    assert result_line(out) == "RESULT: 2 problems, 0 checks", out  # the phone matches with dashes; both groups needed for delivery
+    with open(checklist, "w", encoding="utf-8") as fh:
+        fh.write("\n".join(items) + "\n")
+    code, out = run("check_brief", "--checklist", checklist, site)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    for args in (["--checklist", path("none.md"), site], ["--draft"], [site]):
+        code, out = run("check_brief", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
+BRIEF_PROSE = ("Build Brightline Physio's website. Pages: Home, Services & prices, About us, Book an appointment "
+               "(booking form: name, email, phone, preferred days/times, message). No photos, no reviews: don't invent any. Deliver brightline-site.zip.\n"
+               "Delivery is free over £45, as now. Platforms: Instagram, Facebook and Google Business Profile. 3 posts a week.\n"
+               "January themes the owner mentioned: sourdough baking kits (Bake at Home), 'Veganuary', and the café being cosy.\n\n"
+               "- Services: initial assessment 60 min £70; follow-up 45 min £55\n"
+               "- Hours: Mon–Fri 7:00–20:00, Sat 8:00–13:00.\n"
+               "- Team (Dr Sam Okafor, Ellie Marsh, Tomasz Nowak), all HCPC registered.\n"
+               "- Accepts Bupa and AXA Health insurance.\n")
+
+
+@case("check_brief")
+def case_brief_prose_and_lists():
+    folder = path("prose-brief")
+    os.makedirs(folder, exist_ok=True)
+    brief = os.path.join(folder, "brief.md")
+    with open(brief, "w", encoding="utf-8") as fh:
+        fh.write(BRIEF_PROSE)
+    code, out = run("check_brief", "--draft", brief)
+    assert code == 0, out
+    with open(os.path.join(folder, "CHECKLIST.draft.md"), encoding="utf-8") as fh:
+        text = fh.read()
+    items = [l for l in text.splitlines() if l.startswith("- ")]
+    for line in ("- Pages: Home :: home", "- Pages: Services & prices :: services & prices", "- booking form: email :: email",
+                 "- Services: initial assessment 60 min £70 :: initial assessment :: £70", "- Hours: Mon–Fri 7:00–20:00, Sat 8:00–13:00 :: hours",
+                 "- Dr Sam Okafor :: sam okafor", "- file brightline-site.zip :: brightline-site.zip", "- price £45 :: £45",
+                 "- Platforms: Google Business Profile :: google business profile", "- January themes the owner mentioned: 'Veganuary' :: veganuary",
+                 "- January themes the owner mentioned: sourdough baking kits (Bake at Home) :: sourdough baking kits",
+                 "- January themes the owner mentioned: the café being cosy :: café being cosy | café being"):
+        assert line in items, (line, items)
+    assert any(l.startswith("- time 20:00 ::") for l in items) and any(l.startswith("- time 13:00 ::") for l in items), items
+    assert "# - No photos, no reviews: don't invent any." in text, text  # not wanted: listed to check by eye, not searched for
+    assert not any("Build Brightline" in l for l in items), items  # a plain sentence isn't an item
+    outputs = _site("prose-out", {
+        "brightline-site.zip": b"PK",
+        "index.html": "<nav>Home · Services and prices · About us · Book an appointment</nav><p>Initial assessment (60 minutes) £70. Follow-up £55.</p>"
+                      "<h2>Opening hours</h2><p>Mon to Fri 7:00 to 20:00, Sat 8:00 to 13:00</p><p>Sam Okafor, Ellie Marsh. All HCPC registered.</p>"
+                      "<p>Bupa and AXA Health accepted.</p><form><label>Name</label><label>Email</label><label>Phone</label>"
+                      "<label>Preferred days and times</label><label>Message</label></form>",
+    })
+    checklist = os.path.join(folder, "CHECKLIST.md")
+    with open(checklist, "w", encoding="utf-8") as fh:  # the agent removes the lines that aren't for this piece of work
+        fh.write("\n".join(l for l in items if not l.startswith(("- Platforms", "- January", "- price £45"))) + "\n")
+    code, out = run("check_brief", "--checklist", checklist, outputs)
+    expect(out, "OK: FOUND Pages: Services & prices", "OK: FOUND Services: initial assessment 60 min £70", "OK: FOUND file brightline-site.zip",
+           "PROBLEM: MISSING Tomasz Nowak",
+           "OK: FOUND booking form: preferred days/times", "OK: FOUND Accepts Bupa and AXA Health insurance")  # "/" also matches "and"; 3 words also try the first 2
+    assert result_line(out) == "RESULT: 1 problem, 0 checks", out
+
+
+def _gps_photo(name, size=(3000, 2000)):
+    from PIL import Image
+    im = Image.new("RGB", size, "#c84")
+    ex = Image.Exif()
+    ex[0x8825] = {1: "N", 2: (51.0, 30.0, 12.5), 3: "W", 4: (0.0, 7.0, 39.0)}
+    ex[0x0112] = 6  # stored sideways: should come out upright
+    f = path(name)
+    im.save(f, "JPEG", exif=ex, quality=95)
+    return f
+
+
+@case("make_images")
+def case_images_resize_and_check():
+    from PIL import Image
+    photo = _gps_photo("shopfront.jpg")
+    code, out = run("make_images", "check", photo)
+    assert code == 0, out
+    expect(out, "PROBLEM: GPS", "3000×2000")
+    out_dir = path("resized")
+    code, out = run("make_images", "resize", photo, "--out", out_dir)
+    assert code == 0, out
+    expect(out, "OK:", "metadata removed")
+    r = Image.open(os.path.join(out_dir, "shopfront.jpg"))
+    assert max(r.size) <= 1600 and r.size[1] > r.size[0], r.size  # upright: the sideways photo is now portrait
+    assert not dict(r.getexif().get_ifd(0x8825)) and not r.getexif().get(0x0112), dict(r.getexif())
+    code, out = run("make_images", "check", os.path.join(out_dir, "shopfront.jpg"), "--size", "instagram-portrait")
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    copy = path("shopfront-copy.jpg")
+    shutil.copy(photo, copy)
+    code, out = run("make_images", "strip", copy)
+    assert code == 0, out
+    expect(out, "OK:", "metadata removed", "turned upright")
+    s = Image.open(copy)
+    assert s.size == (2000, 3000), s.size  # same pixels, turned upright, in place
+    assert not dict(s.getexif().get_ifd(0x8825)) and not s.getexif().get(0x0112), dict(s.getexif())
+    noted = path("noted.jpg")
+    Image.new("RGB", (400, 300), "#345").save(noted, comment=b"taken at 41 Tib Street")
+    code, out = run("make_images", "strip", noted)
+    assert "comment" not in Image.open(noted).info, Image.open(noted).info  # a JPEG comment is metadata too
+
+
+@case("make_images")
+def case_images_icons_cards_and_odd_inputs():
+    from PIL import Image
+    out_dir = path("expo-icons")
+    code, out = run("make_images", "icons", "--text", "H", "--bg", "#7A2E1F", "--fg", "#FFF8EE", "--set", "expo", "--out", out_dir)
+    assert code == 0, out
+    for name, size in (("icon.png", 1024), ("adaptive-icon.png", 1024), ("favicon.png", 48)):
+        assert Image.open(os.path.join(out_dir, name)).size == (size, size), name
+    assert os.path.exists(os.path.join(out_dir, "splash-icon.png")), os.listdir(out_dir)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+    code, out = run("make_images", "icons", "--text", "H", "--bg", "#888", "--fg", "#777", "--set", "favicon", "--out", path("grey-icons"))
+    expect(out, "PROBLEM: contrast")
+    assert Image.open(os.path.join(path("grey-icons"), "favicon.ico")).format == "ICO"
+    card = path("card.png")
+    code, out = run("make_images", "card", "--title", "Fresh sourdough every morning at Hearth & Crumb in Manchester", "--subtitle", "41 Tib Street",
+                    "--bg", "#7A2E1F", "--fg", "#FFF8EE", "--size", "instagram-portrait", "--out", card)
+    assert code == 0, out
+    assert Image.open(card).size == (1080, 1350)
+    for args in (["resize", path("nope.jpg"), "--out", out_dir], ["icons", "--text", "H", "--bg", "red", "--fg", "#fff", "--set", "android", "--out", out_dir],
+                 ["check", _txt("not-a-picture.jpg", "hello")], ["fly"]):
+        code, out = run("make_images", *args)
         assert code == 2 and "ERROR:" in out, (args, code, out)
 
 

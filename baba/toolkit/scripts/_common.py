@@ -2,6 +2,7 @@
 
 Each tool imports this after putting its own folder first on sys.path, so it works under python3 -I too.
 """
+import argparse
 import csv
 import html.parser
 import importlib
@@ -49,6 +50,13 @@ class Report:
 def usage_error(msg):
     print(f"ERROR: {msg}", file=sys.stderr, flush=True)
     sys.exit(2)
+
+
+class Parser(argparse.ArgumentParser):
+    """argparse that reports a wrong option as an ERROR: line (exit 2), like every other failure."""
+
+    def error(self, message):
+        usage_error(f"{message}. Run with --help to see how to use it.")
 
 
 def ensure(module, pip_name=None):
