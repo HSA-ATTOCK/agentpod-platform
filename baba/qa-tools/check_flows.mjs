@@ -1,6 +1,6 @@
 // Interaction check: node check_flows.mjs <base-url> flows.json   (failure screenshots in ./qa-shots/)
 // flows.json: [{ "name": "add to cart", "device": "phone", "steps": [ { "go": "/menu" }, { "clickText": "Add to cart" }, ... ] }]
-// Steps: go, click (CSS), clickText (visible text), fill + value, select + value, check (CSS), press (key), reload, wait (ms),
+// Steps: go (+ "status": 404 for an address that must show the not-found page), click (CSS), clickText (visible text), fill + value, select + value, check (CSS), press (key), reload, wait (ms),
 // expectText / expectNoText (visible text), expect (CSS) + text, expectCount (CSS) + count, expectUrl (part of the address),
 // expectForm ({ field: "part of the value" }: the last form sent), screenshot (name).
 // Each flow starts in a fresh browser (empty cart and storage). Forms aren't really sent: they're caught and checked,
@@ -43,8 +43,9 @@ for (const flow of flows) {
   await page.setViewport(flow.device === "phone" ? { width: 390, height: 844, isMobile: true, hasTouch: true } : { width: 1440, height: 900 });
   const errors = [];
   const sent = [];
+  let missing = null; // the address a go step expects to be not found
   page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
-  page.on("response", (r) => r.status() >= 400 && !r.url().includes("__BABA_FORM_ENDPOINT__") && errors.push(`${r.status()} ${r.url()}`));
+  page.on("response", (r) => r.status() >= 400 && !r.url().includes("__BABA_FORM_ENDPOINT__") && r.url() !== missing && errors.push(`${r.status()} ${r.url()}`));
   await page.setRequestInterception(true);
   page.on("request", (req) => {
     if (!req.url().includes("__BABA_FORM_ENDPOINT__")) return req.continue();
@@ -76,8 +77,12 @@ for (const flow of flows) {
   for (const [i, step] of (flow.steps ?? []).entries()) {
     const label = JSON.stringify(step);
     try {
-      if (step.go !== undefined) await page.goto(root + (step.go === "/" ? "" : step.go), { waitUntil: "networkidle0" });
-      else if (step.click) await (await page.waitForSelector(step.click, { visible: true, timeout: TIMEOUT })).click();
+      if (step.go !== undefined) {
+        const url = root + (step.go === "/" ? "" : step.go);
+        missing = step.status === 404 ? url : null;
+        const res = await page.goto(url, { waitUntil: "networkidle0" });
+        if (step.status !== undefined && res?.status() !== step.status) throw new Error(`the address answered ${res?.status()}, expected ${step.status}`);
+      } else if (step.click) await (await page.waitForSelector(step.click, { visible: true, timeout: TIMEOUT })).click();
       else if (step.clickText) await (await byText(page, step.clickText, step.nth ?? 0)).click();
       else if (step.fill) {
         const el = await page.waitForSelector(step.fill, { visible: true, timeout: TIMEOUT });

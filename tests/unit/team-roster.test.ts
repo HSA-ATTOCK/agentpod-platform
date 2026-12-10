@@ -146,7 +146,7 @@ test("fixes from the deep tests stay in place", async () => {
   assert.match(find("mobile_app_builder"), /timeZone/);
   // Website: required-field check that ignores fieldsets, and a not-found page flow
   assert.match(find("website_builder"), /form input:invalid, form select:invalid, form textarea:invalid/);
-  assert.match(find("website_builder"), /"go": "\/no-such-page"/);
+  assert.match(find("website_builder"), /"go": "\/no-such-page", "status": 404/);
   const serve = readFileSync(join(process.cwd(), "baba/qa-tools/serve_out.py"), "utf8");
   assert.match(serve, /def send_error/);
   assert.match(serve, /404\.html/);
@@ -165,4 +165,16 @@ test("fixes from the deep tests stay in place", async () => {
   assert.match(baba.system, /Specialists can't see Memory/);
   assert.match(baba.system, /For a site Baba doesn't host/);
   assert.match(baba.system, /anyone who asked not to be contacted/);
+  // Graders' findings: current customers aren't pitched, screening comes before candidate drafts, briefs add no facts
+  assert.match(baba.system, /the user's current customers and suppliers/);
+  assert.match(baba.system, /create interview or rejection drafts only after the user has said who goes through/);
+  assert.match(baba.system, /Copy facts exactly as given and add none of your own/);
+  assert.match(find("finance_analyst"), /use that month's own overheads and margin/);
+  assert.match(find("data_analyst"), /customers who bought before the period started look new/);
+  // QA tools: in-between widths, the not-found page, noindex pages; placeholders aren't issues
+  const tool = (name: string) => readFileSync(join(process.cwd(), "baba/qa-tools", name), "utf8");
+  assert.match(tool("check_site.mjs"), /\[320, 768, 1024\]/);
+  assert.match(tool("check_flows.mjs"), /step\.status === 404/);
+  assert.match(tool("check_speed.mjs"), /is-crawlable/);
+  assert.match(find("qa_reviewer"), /https:\/\/__baba_site__ \(the site's own address\) and \/__baba_base__ are Baba's placeholders/);
 });

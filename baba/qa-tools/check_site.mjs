@@ -57,5 +57,27 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
     await page.close();
   }
 }
+// The sizes in between (small phone, tablet, small laptop): no screenshots, only the sideways-scrolling check
+for (const width of [320, 768, 1024]) {
+  for (const path of pages) {
+    const page = await browser.newPage();
+    await page.setViewport({ width, height: 800 });
+    await page.goto(base.replace(/\/$/, "") + (path === "/" ? "" : path), { waitUntil: "networkidle0" });
+    const wide = await page.evaluate(() => {
+      if (document.documentElement.scrollWidth <= innerWidth + 1) return null;
+      // The outermost elements that stick out, skipping ones inside a box that clips or scrolls (a carousel)
+      const out = (e) => e.getBoundingClientRect().right > innerWidth + 1;
+      const clipped = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (getComputedStyle(p).overflowX !== "visible") return true; return false; };
+      const name = (e) => e.tagName.toLowerCase() + (typeof e.className === "string" && e.className.trim() ? "." + e.className.trim().split(/\s+/).slice(0, 2).join(".") : "");
+      const culprits = [...document.querySelectorAll("body *")].filter((e) => out(e) && !clipped(e) && !(e.parentElement && e.parentElement !== document.body && out(e.parentElement)));
+      return `page scrolls sideways (${document.documentElement.scrollWidth} px wide); sticking out: ${culprits.slice(0, 3).map(name).join(", ") || "(not found)"}`;
+    });
+    if (wide) {
+      problems++;
+      console.log(`PROBLEMS  ${width}px ${path}\n  - ${wide}`);
+    }
+    await page.close();
+  }
+}
 await browser.close();
 console.log(problems ? `${problems} problem(s) found` : "No problems found. Still look at every screenshot.");

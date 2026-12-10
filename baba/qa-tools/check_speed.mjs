@@ -17,12 +17,16 @@ for (const path of pages) {
   const url = base.replace(/\/$/, "") + (path === "/" ? "" : path);
   const result = await lighthouse(url, { port, output: "json", logLevel: "error", onlyCategories: Object.keys(CATEGORIES) });
   const { categories, audits } = result.lhr;
+  // A page that asks search engines not to list it (noindex) loses SEO points on purpose
+  const noindex = audits["is-crawlable"]?.score === 0;
   const scores = Object.entries(CATEGORIES).map(([id, target]) => {
     const score = Math.round((categories[id]?.score ?? 0) * 100);
-    if (score < target) low++;
-    return `${categories[id]?.title ?? id} ${score}${score < target ? ` (below ${target})` : ""}`;
+    const counted = !(id === "seo" && noindex);
+    if (score < target && counted) low++;
+    return `${categories[id]?.title ?? id} ${score}${score < target ? (counted ? ` (below ${target})` : " (not counted: noindex)") : ""}`;
   });
   console.log(`${path}: ${scores.join(" | ")}`);
+  if (noindex) console.log("  - This page asks search engines not to list it (noindex): right for a thank-you page, a mistake on any other page.");
   // What to fix: failed audits that count towards a score, worst first
   const failing = Object.values(categories)
     .flatMap((c) => c.auditRefs.filter((r) => r.weight > 0).map((r) => audits[r.id]))
