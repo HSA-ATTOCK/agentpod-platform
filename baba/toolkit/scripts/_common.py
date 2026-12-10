@@ -445,6 +445,7 @@ TEXT_LIMITS = {
     "google-headline": (None, 30, "Google Ads help, 'About responsive search ads': headlines 30 (CJK characters count 2)"),
     "google-description": (None, 90, "Google Ads help, 'About responsive search ads': descriptions 90 (CJK characters count 2)"),
     "linkedin-note": (None, 200, "LinkedIn: invitation notes 200 for free accounts; some Premium accounts allow 300, 200 fits everyone"),
+    "linkedin-message": (None, 8000, "LinkedIn: messages to a connection 8,000; a first message reads best far shorter"),
     "linkedin-post": (None, 3000, "LinkedIn post composer: 3,000"),
     "linkedin-inmail-subject": (None, 200, "LinkedIn Sales Solutions: InMail subject 200"),
     "linkedin-inmail-body": (None, 1900, "LinkedIn Sales Solutions: InMail body 1,900 (one LinkedIn page says 2,000)"),

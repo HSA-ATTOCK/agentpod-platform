@@ -7,7 +7,7 @@ Usage:
   python3 check_text.py FILE.csv --column NAME --kind KIND   (every row of that column)
 
 Kinds: meta-title, meta-description, google-headline, google-description, linkedin-note,
-       linkedin-post, linkedin-inmail-subject, linkedin-inmail-body, x-post, instagram-caption,
+       linkedin-message, linkedin-post, linkedin-inmail-subject, linkedin-inmail-body, x-post, instagram-caption,
        facebook-post, tiktok-caption, gbp-post, email-subject, sms
 
 Checks:
