@@ -391,6 +391,77 @@ def case_xlsx_no_formulas_and_odd():
     assert code == 2 and "ERROR:" in out, (code, out)
 
 
+# ---------------------------------------------------------------------------------------------
+# check_contrast
+# ---------------------------------------------------------------------------------------------
+def _suggestion(out):
+    import re
+    m = re.search(r"try (#[0-9a-fA-F]{6})", out)
+    assert m, f"expected a 'try #…' suggestion in:\n{out}"
+    return m.group(1)
+
+
+@case("check_contrast")
+def case_contrast_fail_suggests_a_passing_darker_shade():
+    c = common()
+    code, out = run("check_contrast", "#D2452B on #FFF8EE")
+    assert code == 0, out
+    expect(out, "PROBLEM:", "4.30:1")
+    s = _suggestion(out)
+    assert c.contrast_ratio(s, "#FFF8EE") >= 4.5, (s, out)
+    assert c.luminance(c.parse_colour(s)) < c.luminance(c.parse_colour("#D2452B")), (s, "should be darker")
+    result_line(out)
+
+
+@case("check_contrast")
+def case_contrast_dark_background_suggests_lighter():
+    c = common()
+    code, out = run("check_contrast", "#555555 on #222222")
+    expect(out, "PROBLEM:")
+    s = _suggestion(out)
+    assert c.contrast_ratio(s, "#222222") >= 4.5 and c.luminance(c.parse_colour(s)) > c.luminance(c.parse_colour("#555555")), s
+
+
+@case("check_contrast")
+def case_contrast_large_and_rgba():
+    code, out = run("check_contrast", "#D2452B on #FFF8EE", "--large")
+    expect(out, "OK:", "4.30:1", "large")
+    expect_none(out)
+    c = common()
+    code, out = run("check_contrast", "rgba(0,0,0,.4) on #fff")
+    ratio = f"{int(c.contrast_ratio('rgba(0,0,0,.4)', '#fff') * 100) / 100:.2f}:1"
+    expect(out, "PROBLEM:", ratio)
+
+
+@case("check_contrast")
+def case_contrast_clean_and_several():
+    code, out = run("check_contrast", "#1F2937 on #FFFFFF", "#767676 on #ffffff")
+    assert code == 0, out
+    expect(out, "OK:", "4.54:1")
+    expect_none(out)
+    assert result_line(out) == "RESULT: 0 problems, 0 checks", out
+
+
+@case("check_contrast")
+def case_contrast_palette_grid():
+    code, out = run("check_contrast", "--palette", "#1F2937,#FFFFFF,#D2452B,#FFF8EE")
+    assert code == 0, out
+    expect(out, "#1F2937 on #FFFFFF", "#FFFFFF on #1F2937")
+    normal = [l for l in out.splitlines() if "pass for normal text" in l]
+    assert len(normal) == 1 and "#1F2937 on #FFFFFF" in normal[0], out
+    assert "#D2452B on #FFF8EE" not in normal[0], out  # 4.30:1 isn't listed as passing
+    large = [l for l in out.splitlines() if "large text and UI parts only" in l]
+    assert large and "#D2452B on #FFF8EE" in large[0], out
+    expect_none(out)
+
+
+@case("check_contrast")
+def case_contrast_odd_inputs():
+    for args in (["#zzz on #fff"], ["#000000"], []):
+        code, out = run("check_contrast", *args)
+        assert code == 2 and "ERROR:" in out, (args, code, out)
+
+
 def main():
     only = sys.argv[1:]
     failed = 0
