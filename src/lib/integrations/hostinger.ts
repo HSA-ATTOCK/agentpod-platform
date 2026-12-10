@@ -1,4 +1,5 @@
 import "server-only";
+import { inputNamesBabaHost, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { canManage, type AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -132,6 +133,8 @@ export async function runHostingerTool(name: string, input: Input, scope: { ctx:
   const conn = await hostingerConnection(ctx.workspace.id);
   if (!conn) return { text: NOT_CONNECTED, isError: true };
   const api = apiFor(conn.token);
+  // Baba's own domain is never changed from a chat, and no domain is aimed at it
+  if (HOSTINGER_NEEDS_APPROVAL.has(name) && inputNamesBabaHost(input)) return { text: OWN_SITE_REFUSAL, isError: true };
   try {
     switch (name) {
       case "hostinger_status":

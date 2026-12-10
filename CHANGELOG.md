@@ -1,5 +1,29 @@
 # Changelog
 
+## 2026-12-30
+Tighter access: each workspace only reaches its own data, and Baba can't be used to copy or re-host Baba itself.
+
+- **Fixed: Baba's own website can't be put on another address.** This came up when Baba was asked to put Baba's website on a customer's new subdomain.
+  - The app now only opens on its own address. A domain or subdomain pointed at Baba's servers shows "This address isn't connected to Baba." instead of Baba.
+  - Baba's tools refuse to read, copy, re-host, redirect, proxy or point a domain, path or DNS record at Baba's website or app. Baba explains why and offers a normal link instead.
+  - A deploy is refused when the website's or app's settings send visitors to Baba.
+- **Fixed: workspaces can't touch each other's data.** These are database rules, tested before and after the change on a copy of the database:
+  - a task can no longer point at another workspace's chat;
+  - a chat message can't be moved to another workspace;
+  - workspace settings can only change the normal settings (not who created the workspace or the spend-alert state);
+  - people removed from a workspace lose their "creator" rights to their old chats, workflows and files there.
+- **Changed:**
+  - DNS edits at Hostinger always ask for your OK. They can no longer be trusted for an hour or a day. Pointing a domain at Vercel and restoring earlier DNS still can.
+  - **Save to Google Drive** only saves into your own folders (or a shared drive you're in).
+  - The approval card for connecting a domain to a live website now says which domain.
+- **Fixed:** connected-service requests, Cloudflare address checks and page reading only go to public internet addresses. The address is checked again on every connection.
+- **Fixed:** opening other chats no longer leaves the previous chat's title bar on the screen (title bars piled up).
+- **Run once:**
+  1. `supabase/migrations/20261230090000_access_hardening.sql` in the Supabase SQL editor.
+  2. `npm run baba:setup` (adds the new rules to Baba's instructions).
+  3. Check that `NEXT_PUBLIC_SITE_URL` is your real app address. If the app has more than one address, list the others in `APP_HOSTNAMES`.
+- 9 new unit tests (391 in all).
+
 ## 2026-12-29
 Six new features.
 

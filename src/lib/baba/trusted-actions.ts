@@ -45,7 +45,8 @@ export type TrustRule = {
   useCount: number;
 };
 
-const DNS_TOOLS = new Set(["hostinger_point_to_vercel", "hostinger_dns_update", "hostinger_restore_dns"]);
+// Free-form DNS edits (hostinger_dns_update) always ask: they can point a domain anywhere
+const DNS_TOOLS = new Set(["hostinger_point_to_vercel", "hostinger_restore_dns"]);
 const DURATION_MS: Record<Exclude<TrustDuration, "always">, number> = { hour: 60 * 60_000, day: 24 * 60 * 60_000 };
 
 const DEPLOY_KINDS = new Set<TrustKind>(["vercel_deploy", "cloudflare_deploy"]);

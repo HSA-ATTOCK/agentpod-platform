@@ -60,7 +60,7 @@ export function TrustedActions({ workspaceId, canManage, members }: { workspaceI
         Trusted actions
       </p>
       <p className="mt-1 text-xs text-muted">
-        Steps Baba may do without asking each time. Only redeploying a Vercel project and changing one domain&apos;s DNS can be trusted, by an owner or
+        Steps Baba may do without asking each time. Only redeploying a Vercel project or Cloudflare site, and pointing one domain at Vercel or putting its DNS back, can be trusted (other DNS edits always ask), by an owner or
         admin, from the approval card (&quot;Approve, and let Baba do this without asking&quot;). Every use is in the change log.
       </p>
 

@@ -115,7 +115,7 @@ test("only deploys of one project and one domain's DNS can be trusted", () => {
     label: 'deploys of the Vercel project "wmet-site"',
     durations: ["hour", "day", "always"],
   });
-  assert.equal(trustOffer("hostinger_dns_update", { domain: "https://WMET.co.uk/" })?.target, "wmet.co.uk");
+  assert.equal(trustOffer("hostinger_restore_dns", { domain: "https://WMET.co.uk/" })?.target, "wmet.co.uk");
   assert.deepEqual(trustOffer("hostinger_point_to_vercel", { domain: "wmet.co.uk", project_name: "x" })?.durations, ["hour", "day"]);
   // A website on Cloudflare: by the same site name the deploy uses
   assert.deepEqual(trustOffer("cloudflare_deploy", { site_name: "Bean & Brew", site_id: "s" }), {
@@ -125,9 +125,9 @@ test("only deploys of one project and one domain's DNS can be trusted", () => {
     durations: ["hour", "day", "always"],
   });
   // Everything else always asks
-  for (const name of ["vercel_add_domain", "vercel_add_path", "vercel_remove_path", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path", "gmail_send", "site_publish_production", "api_request"]) assert.equal(trustOffer(name, { domain: "wmet.co.uk" }), null);
+  for (const name of ["vercel_add_domain", "vercel_add_path", "vercel_remove_path", "cloudflare_add_domain", "cloudflare_add_path", "cloudflare_remove_path", "gmail_send", "site_publish_production", "api_request", "hostinger_dns_update"]) assert.equal(trustOffer(name, { domain: "wmet.co.uk" }), null);
   // A domain the tool would refuse isn't trusted either
-  assert.equal(trustOffer("hostinger_dns_update", { domain: "not a domain" }), null);
+  assert.equal(trustOffer("hostinger_restore_dns", { domain: "not a domain" }), null);
 });
 
 test("trusts end after an hour or a day; only deploys can be trusted until removed", () => {

@@ -2,6 +2,7 @@ import "server-only";
 import { lookup } from "node:dns/promises";
 import { existsSync } from "node:fs";
 import { isIP } from "node:net";
+import { isBabaHost } from "@/lib/app-host";
 import { privateAddress } from "@/lib/integrations/databases";
 import type { Got } from "./import";
 
@@ -21,20 +22,23 @@ export function chromiumPath() {
   return CANDIDATES.find((path) => existsSync(path)) ?? null;
 }
 
-const hostChecks = new Map<string, Promise<boolean>>();
-/** True when the host only resolves to public addresses (cached per import). */
+const hostChecks = new Map<string, { at: number; check: Promise<boolean> }>();
+/** Answers are kept a short time only, so a name can't pass once and later point somewhere private. */
+const HOST_CHECK_MS = 30_000;
+/** True when the host only resolves to public addresses and isn't Baba's own website. */
 function publicHost(host: string) {
   const bare = host.replace(/^\[|\]$/g, "");
   if (isIP(bare)) return Promise.resolve(!privateAddress(bare));
   if (/^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i.test(bare)) return Promise.resolve(false);
-  let check = hostChecks.get(bare);
-  if (!check) {
-    check = lookup(bare, { all: true })
-      .then((addresses) => addresses.length > 0 && !addresses.some((a) => privateAddress(a.address)))
-      .catch(() => false);
-    hostChecks.set(bare, check);
-    if (hostChecks.size > 500) hostChecks.delete(hostChecks.keys().next().value!);
-  }
+  if (isBabaHost(bare)) return Promise.resolve(false);
+  const cached = hostChecks.get(bare);
+  if (cached && Date.now() - cached.at < HOST_CHECK_MS) return cached.check;
+  const check = lookup(bare, { all: true })
+    .then((addresses) => addresses.length > 0 && !addresses.some((a) => privateAddress(a.address)))
+    .catch(() => false);
+  hostChecks.delete(bare);
+  hostChecks.set(bare, { at: Date.now(), check });
+  if (hostChecks.size > 500) hostChecks.delete(hostChecks.keys().next().value!);
   return check;
 }
 

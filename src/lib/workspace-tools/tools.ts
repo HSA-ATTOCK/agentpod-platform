@@ -72,6 +72,7 @@ export function workspaceApprovalSummary(name: string, input: Input) {
   if (name === "workflow_checkpoint") return str(input, "summary").slice(0, 2000) || "Continue with the next step";
   if (name === "memory_delete") return `Delete memory entry ${str(input, "id")}`;
   if (name === "site_restore_version") return `Make version ${String(input.version)} the live preview of site ${str(input, "site_id")}`;
+  if (name === "site_connect_domain") return `Connect the domain ${str(input, "domain") || "(none given)"} to live site ${str(input, "site_id")}. Baba asks for a security certificate and shows the DNS records to add at your domain's provider.`;
   return name;
 }
 

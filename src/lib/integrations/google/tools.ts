@@ -284,6 +284,18 @@ async function driveRead(token: string, input: Input) {
 async function driveSaveOutput(token: string, input: Input, ctx: ToolContext) {
   const fileName = str(input, "file_name", true)!.split("/").pop()!;
   const folderId = str(input, "folder_id");
+  if (folderId) {
+    // Only into this account's own folders (or a shared drive it belongs to): a folder someone else
+    // shared ("anyone with the link can edit") would hand them the file
+    if (!/^[\w-]{10,100}$/.test(folderId)) throw new ToolError("That folder_id doesn't look like a Google Drive folder id.");
+    const folder = (await (
+      await google(token, `https://www.googleapis.com/drive/v3/files/${folderId}?fields=ownedByMe,driveId,mimeType&supportsAllDrives=true`)
+    ).json()) as { ownedByMe?: boolean; driveId?: string; mimeType?: string };
+    if (folder.mimeType !== "application/vnd.google-apps.folder") throw new ToolError("That folder_id isn't a folder.");
+    if (!folder.ownedByMe && !folder.driveId) {
+      throw new ToolError("Baba only saves into folders this Google account owns (or a shared drive it's in). Leave folder_id out to save to My Drive, or pick one of your own folders.");
+    }
+  }
   const claude = getClaude();
   const { file, files } = await findSessionFile(ctx.sessionId, fileName);
   if (!file) {

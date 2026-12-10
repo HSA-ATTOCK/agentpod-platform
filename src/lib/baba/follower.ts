@@ -315,11 +315,13 @@ export function followerResponse(follower: Follower): Response {
 type Latest = { id: string; status: string; created_by: string | null };
 
 /** The conversation's latest task (whose owner gets the notifications). */
-async function latestTask(conversationId: string): Promise<Latest | null> {
+async function latestTask(conversationId: string, workspaceId: string): Promise<Latest | null> {
   const { data } = await getSupabaseAdmin()
     .from("tasks")
     .select("id, status, created_by")
     .eq("conversation_id", conversationId)
+    // Only tasks of the chat's own workspace count
+    .eq("workspace_id", workspaceId)
     .order("started_at", { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -335,7 +337,7 @@ export async function followConversation(conversation: ConversationRow, fallback
   const live = liveFollower(conversation.id);
   if (live) return live;
   if (!conversation.claude_session_id) return null;
-  const task = isAdminConfigured() ? await latestTask(conversation.id) : null;
+  const task = isAdminConfigured() ? await latestTask(conversation.id, conversation.workspace_id) : null;
   const ctx = (await memberContext(conversation.workspace_id, task?.created_by)) ?? (fallback?.workspace.role !== "viewer" ? fallback : undefined);
   if (!ctx) return null;
   return follow({ conversation, ctx, origin, logName: "baba/follow", taskId: task?.id, catchUp: true });
@@ -376,7 +378,7 @@ export async function followRunningTasks() {
       .eq("id", conversationId)
       .maybeSingle();
     if (!conversation?.claude_session_id || conversation.paused) continue;
-    const latest = await latestTask(conversationId);
+    const latest = await latestTask(conversationId, conversation.workspace_id);
     if (latest?.id !== task.id) continue; // an older task's row; the conversation has moved on
     const follower = await followConversation(conversation).catch((e: unknown) => {
       console.error("[baba/follow] couldn't pick up a task:", e);

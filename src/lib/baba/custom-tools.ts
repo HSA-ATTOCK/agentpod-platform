@@ -811,7 +811,13 @@ export async function decidePendingTool(input: {
     .select("tool_name, input")
     .maybeSingle();
   if (!claimed) {
-    const { data: existing } = await admin.from("tool_approvals").select("status").eq("tool_use_id", input.toolUseId).maybeSingle();
+    const { data: existing } = await admin
+      .from("tool_approvals")
+      .select("status")
+      .eq("tool_use_id", input.toolUseId)
+      .eq("conversation_id", input.conversationId)
+      .eq("workspace_id", input.workspaceId)
+      .maybeSingle();
     if (!existing) return null;
     // Tell the card how it was decided, so it shows that instead of an error
     const decided = existing.status === "rejected" ? ("rejected" as const) : existing.status === "pending" ? undefined : ("approved" as const);

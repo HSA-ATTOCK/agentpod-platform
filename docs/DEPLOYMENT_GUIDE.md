@@ -346,6 +346,24 @@ Notes:
 - Team view: the server sends `team_activity` events while specialists work (from the same thread streams the live preview follows).
 - Until the SQL is run, **Share replay link** names the file to run. Everything else works without it.
 
+### C19. Access hardening (2026-12-30)
+
+1. Run `supabase/migrations/20261230090000_access_hardening.sql` in the Supabase SQL editor. You can run it again safely. It:
+   - tightens the rules for tasks, chat messages, chats, workflows, memory and knowledge files;
+   - limits which `workspaces` columns the browser can change;
+   - adds the two-step-verification policy to seven newer tables.
+2. Run `npm run baba:setup`. It adds the "boundaries" rule to Baba: never copy, re-host or point anything at Baba's own website or app, and never reach another workspace's data.
+3. Check `NEXT_PUBLIC_SITE_URL` is the real public address (e.g. `https://app.example.com`). In production the app now refuses requests for any other address, with `421 This address isn't connected to Baba.`
+   - `/api/health` still answers on any address, for the load balancer.
+   - The `www` twin and Vercel's own addresses are allowed automatically.
+   - If the app answers on more addresses, list them, comma-separated, in `APP_HOSTNAMES`.
+   - `APP_HOST_CHECK=off` turns the check off. Only use it if a proxy in front can't send the right Host header.
+4. Deploy, then open the app on its normal address to check it still loads.
+
+Notes:
+- The list of Baba's addresses (`src/lib/app-host.ts`) is also used by the tools. Hosts under `SITES_PUBLIC_DOMAIN` and the `SITES_PREVIEW_URL` host count as customers' sites, not Baba's.
+- Server-side requests to addresses that came from a user or Baba go through `publicOnlyAgent` (`src/lib/net/public-only.ts`). It refuses private addresses after DNS, on every connection.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

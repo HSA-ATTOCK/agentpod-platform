@@ -1,10 +1,11 @@
 import "server-only";
-import { lookup as dnsLookup, type LookupAddress } from "node:dns";
 import { isIP } from "node:net";
 import { zipSync, type Zippable } from "fflate";
-import { Agent, fetch as undiciFetch } from "undici";
+import { fetch as undiciFetch } from "undici";
 import { getClaude } from "@/lib/baba/server";
 import type { AppContext } from "@/lib/data/context";
+import { isBabaHost } from "@/lib/app-host";
+import { publicOnlyAgent } from "@/lib/net/public-only";
 import { privateAddress } from "@/lib/integrations/databases";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { chromiumPath, renderPage } from "./render";
@@ -52,23 +53,7 @@ const LIMITS = {
 export type Renderer = (url: string, deadline: number) => Promise<Got | null>;
 
 /** Connects only to public addresses: checked for every connection, after DNS. */
-const publicOnly = new Agent({
-  connect: {
-    timeout: 10_000,
-    lookup(hostname, options, callback) {
-      dnsLookup(hostname, { ...options, all: true }, (error, addresses: LookupAddress[]) => {
-        if (error) return callback(error, "", 4);
-        const list = Array.isArray(addresses) ? addresses : [];
-        if (list.length === 0) return callback(new Error(`Couldn't find ${hostname}.`), "", 4);
-        if (list.some((a) => privateAddress(a.address))) return callback(new Error("That address points to a private network."), "", 4);
-        if ((options as { all?: boolean }).all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
-        callback(null, list[0].address, list[0].family);
-      });
-    },
-  },
-  headersTimeout: LIMITS.requestMs,
-  bodyTimeout: LIMITS.requestMs,
-});
+const publicOnly = publicOnlyAgent({ requestMs: LIMITS.requestMs });
 
 function checkAddress(raw: string) {
   const url = new URL(raw);
@@ -78,6 +63,8 @@ function checkAddress(raw: string) {
   const host = url.hostname.replace(/^\[|\]$/g, "");
   if (isIP(host) && privateAddress(host)) throw new Error("That address points to a private network.");
   if (/^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i.test(host)) throw new Error("That address points to a private network.");
+  // Baba's own website and app aren't copied or read (no clones of it on other domains)
+  if (isBabaHost(host)) throw new Error("That address is Baba's own website, which Baba doesn't copy or read.");
   return url;
 }
 

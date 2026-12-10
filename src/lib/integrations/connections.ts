@@ -1,4 +1,7 @@
 import "server-only";
+import { fetch as undiciFetch } from "undici";
+import { isBabaHost } from "@/lib/app-host";
+import { publicOnlyAgent } from "@/lib/net/public-only";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
@@ -23,8 +26,13 @@ const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|.*\.supabase\.co)$/i;
 export function cleanHost(value: string) {
   const host = value.trim().replace(/^https?:\/\//i, "").split("/")[0].toLowerCase();
   if (!HOST.test(host) || PRIVATE_HOST.test(host)) return null;
+  // Keys are for outside services: never for Baba's own app (that would be a back door into it)
+  if (isBabaHost(host)) return null;
   return host;
 }
+
+/** api_request only reaches public addresses, checked after DNS on every connection. */
+let publicOnly: ReturnType<typeof publicOnlyAgent> | null = null;
 
 /** Saves (or replaces) an API key for a service. Returns the connection id. */
 export async function saveApiKey(input: {
@@ -278,7 +286,9 @@ export async function apiRequest(workspaceId: string, input: Input): Promise<{ t
 
   try {
     // No redirects: a redirect could carry the key to another host
-    const response = await fetch(url, { method, headers, body, redirect: "manual", signal: AbortSignal.timeout(30_000) });
+    if (!cleanHost(url.host)) return { text: "That service's address isn't allowed any more (private network or Baba's own app).", isError: true };
+    publicOnly ??= publicOnlyAgent({ requestMs: 30_000 });
+    const response = await undiciFetch(url, { method, headers, body, redirect: "manual", signal: AbortSignal.timeout(30_000), dispatcher: publicOnly });
     let text = await response.text();
     // Never echo the key back, even if the service does
     text = hideKey(text, key);
@@ -286,7 +296,7 @@ export async function apiRequest(workspaceId: string, input: Input): Promise<{ t
     const shownUrl = service.config.queryParam ? `${url.origin}${url.pathname}` : url.toString();
     return { text: `${method} ${shownUrl} → ${response.status}\n${text}`, isError: response.status >= 400 };
   } catch (error) {
-    return { text: `Request failed: ${error instanceof Error ? error.message : error}`, isError: true };
+    return { text: `Request failed: ${error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : error}`, isError: true };
   }
 }
 

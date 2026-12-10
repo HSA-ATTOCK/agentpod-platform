@@ -1,5 +1,8 @@
 import "server-only";
+import { fetch as undiciFetch } from "undici";
+import { inputNamesBabaHost, isBabaHost, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { canManage, type AppContext } from "@/lib/data/context";
+import { publicOnlyAgent } from "@/lib/net/public-only";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -311,6 +314,8 @@ export async function runCloudflareTool(name: string, input: Input, scope: { ctx
   const conn = await cloudflareConnection(ctx.workspace.id);
   if (!conn) return { text: NOT_CONNECTED, isError: true };
   const api = apiFor(conn.token);
+  // No domain, route or path of Baba's own is used, and no Worker is put in front of Baba
+  if (CLOUDFLARE_NEEDS_APPROVAL.has(name) && inputNamesBabaHost(input)) return { text: OWN_SITE_REFUSAL, isError: true };
   try {
     switch (name) {
       case "cloudflare_status":
@@ -761,8 +766,14 @@ async function removePath(api: CloudflareApi, conn: CloudflareConnection, ctx: A
 }
 
 /** Whether https://<host> answers (any HTTP status counts), in a few words. Never throws. */
+let publicOnly: ReturnType<typeof publicOnlyAgent> | null = null;
+
 export async function checkAddress(host: string, timeoutMs = 10_000): Promise<{ ok: boolean; text: string }> {
-  return fetch(`https://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(timeoutMs) })
+  // Only public addresses on the normal port (checked again after DNS), and never Baba's own
+  const name = host.split("/")[0];
+  if (!/^[a-z0-9.-]+$/i.test(name) || isBabaHost(name)) return { ok: false, text: "isn't an address Baba checks" };
+  publicOnly ??= publicOnlyAgent({ requestMs: timeoutMs });
+  return undiciFetch(`https://${host}/`, { method: "HEAD", redirect: "manual", signal: AbortSignal.timeout(timeoutMs), dispatcher: publicOnly })
     .then((r) => ({ ok: true, text: `answers with ${r.status}${r.status >= 300 && r.status < 400 ? ` (redirect to ${r.headers.get("location") ?? "?"})` : ""}` }))
     .catch((e: unknown) => ({ ok: false, text: `doesn't answer yet (${e instanceof Error ? (e.cause instanceof Error ? e.cause.message : e.message) : "no answer"})` }));
 }

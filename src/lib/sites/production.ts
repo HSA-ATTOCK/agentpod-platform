@@ -1,4 +1,5 @@
 import "server-only";
+import { isBabaHost, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { ACMClient, DescribeCertificateCommand, RequestCertificateCommand } from "@aws-sdk/client-acm";
 import { CloudFrontClient, CreateDistributionCommand, CreateInvalidationCommand, GetDistributionCommand } from "@aws-sdk/client-cloudfront";
 import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
@@ -127,6 +128,7 @@ export async function requestCustomDomain(ctx: AppContext, siteId: string, domai
   if (process.env.SITES_PUBLIC_DOMAIN && (clean === process.env.SITES_PUBLIC_DOMAIN || clean.endsWith(`.${process.env.SITES_PUBLIC_DOMAIN}`))) {
     throw new Error("Use your own domain, not the shared sites domain.");
   }
+  if (isBabaHost(clean)) throw new Error(OWN_SITE_REFUSAL);
   if (!isProductionConfigured() || !process.env.SITES_OAC_ID) throw new Error("Custom domains need the AWS setup (see the deployment guide).");
   const db = getSupabaseAdmin();
   const { data: site } = await db.from("sites").select("id, slug, production_url").eq("id", siteId).eq("workspace_id", ctx.workspace.id).maybeSingle();

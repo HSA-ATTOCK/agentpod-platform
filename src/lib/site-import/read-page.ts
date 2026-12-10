@@ -28,7 +28,7 @@ export async function readWebPage(ctx: AppContext, rawUrl: string) {
   } catch (error) {
     const message = error instanceof Error ? (error.cause instanceof Error ? error.cause.message : error.message) : "no answer";
     // Baba's own safety refusals (private network, odd ports, passwords in the address) need no guessing
-    const refused = /^(Only |That address points|Addresses with a password|Invalid URL)/.test(message);
+    const refused = /^(Only |That address (points|is Baba)|Addresses with a password|Invalid URL)/.test(message);
     return { text: `Couldn't read ${url}: ${message.replace(/\.?$/, ".")}${refused ? "" : " The address may be wrong, the site down, or it refuses automated reads."}`, isError: true };
   }
 }

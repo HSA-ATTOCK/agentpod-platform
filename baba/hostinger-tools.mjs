@@ -33,7 +33,7 @@ export const hostingerTools = [
   ),
   tool(
     "hostinger_dns_update",
-    "Change specific DNS records of a Hostinger domain (waits for the user's approval, unless the domain's DNS changes are trusted for now), e.g. records an email provider or Google asks for. set = replace every record with that name and type; add = add next to existing ones (use for TXT so SPF and other verifications stay); remove = delete every record with that name and type. Checked with Hostinger first; returns a snapshot number to undo.",
+    "Change specific DNS records of a Hostinger domain (always waits for the user's approval: these edits are never trusted), e.g. records an email provider or Google asks for. set = replace every record with that name and type; add = add next to existing ones (use for TXT so SPF and other verifications stay); remove = delete every record with that name and type. Checked with Hostinger first; returns a snapshot number to undo.",
     {
       domain,
       changes: {

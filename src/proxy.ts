@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { routes } from "@/config/routes";
+import { isAllowedAppRequest } from "@/lib/app-host";
 import { publicUrl } from "@/lib/origin";
 import { WORKSPACE_COOKIE } from "@/lib/data/workspace-cookie";
 import { refreshSession } from "@/lib/supabase/proxy";
@@ -39,8 +40,15 @@ const matches = (path: string, list: readonly string[]) =>
  * The pages and API routes check the user again themselves — this is only the first gate.
  */
 export async function proxy(request: NextRequest) {
-  const { response, userId } = await refreshSession(request);
   const path = request.nextUrl.pathname;
+  // Only on Baba's own address: someone else's domain pointed at Baba's servers gets nothing
+  if (!isAllowedAppRequest({ host: request.headers.get("host"), forwardedHost: request.headers.get("x-forwarded-host"), path })) {
+    return new NextResponse("This address isn't connected to Baba.", {
+      status: 421,
+      headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex, nofollow" },
+    });
+  }
+  const { response, userId } = await refreshSession(request);
 
   if (!userId && matches(path, PROTECTED)) {
     const url = publicUrl(request, routes.signIn);

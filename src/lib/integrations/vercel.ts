@@ -1,4 +1,5 @@
 import "server-only";
+import { fileAimingAtBaba, inputNamesBabaHost, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { canManage, type AppContext } from "@/lib/data/context";
 import { findSessionFile, getClaude } from "@/lib/baba/server";
 import { serverOrigin } from "@/lib/origin";
@@ -309,6 +310,8 @@ export async function runVercelTool(name: string, input: Input, scope: Scope): P
   const conn = await vercelConnection(ctx.workspace.id);
   if (!conn) return { text: NOT_CONNECTED, isError: true };
   const api = apiFor(conn);
+  // No domain, alias or path of Baba's own is added to a project, and no project deploys onto one
+  if (VERCEL_NEEDS_APPROVAL.has(name) && inputNamesBabaHost(input)) return { text: OWN_SITE_REFUSAL, isError: true };
   try {
     switch (name) {
       case "vercel_status":
@@ -397,6 +400,8 @@ export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: st
   }
   // A copy's file can't replace one of the site's own (a site with its own bb/ page: vercel_add_path refuses that path)
   const seen = new Set<string>();
+  // A website's own routing files (vercel.json, _redirects, _worker.js…) never send visitors to Baba itself
+  if (fileAimingAtBaba(files)) throw new Error(OWN_SITE_REFUSAL);
   return { files: files.filter((f) => !seen.has(f.path) && seen.add(f.path)), site, version: ver.version as number, paths: (ver.files as string[]) ?? [] };
 }
 
@@ -495,6 +500,8 @@ export async function prepareDeploy(api: VercelApi, ctx: AppContext, project: st
   if (read.skippedSecrets.length) {
     notes.push(`Left out ${read.skippedSecrets.join(", ")} (secrets never get uploaded). If the app needs those settings, ask for them with vercel_request_env.`);
   }
+  const aiming = fileAimingAtBaba(read.files, { allText: true });
+  if (aiming) throw new DeployInputError(`${aiming} sends visitors to Baba's own address. ${OWN_SITE_REFUSAL}`);
   return { files: read.files, framework: read.framework, notes, site: null, siteVersion: null, zipName, siteAddresses: [] };
 }
 

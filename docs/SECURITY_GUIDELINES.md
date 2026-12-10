@@ -60,6 +60,47 @@ Three independent reviews (access control; secrets and integrations; public endp
 
 Regression tests are in `tests/unit/security.test.ts` and `tests/unit/crypto.test.ts`. This review is not a substitute for an outside penetration test.
 
+## Access review (2026-12-30)
+
+A second review looked for ways one workspace could reach another's data, and for ways Baba could be used against Baba itself. It came from a real chat where a user asked Baba to put Baba's own website on their subdomain.
+
+**Baba's own website and app.**
+- In production the app only answers on its own address: `NEXT_PUBLIC_SITE_URL`, its `www` twin, Vercel's own addresses and any listed in `APP_HOSTNAMES`.
+  - Any other Host or X-Forwarded-Host gets `421 This address isn't connected to Baba.` (`src/lib/app-host.ts`, `src/proxy.ts`).
+  - So a customer's domain, subdomain or DNS record pointed at Baba's servers shows nothing.
+  - `/api/health` answers on any address for the load balancer.
+- Baba's tools refuse Baba's own address. They answer with one fixed message (`OWN_SITE_REFUSAL`):
+  - `website_import`, `read_web_page` and the page renderer don't read or copy it.
+  - Vercel, Cloudflare and Hostinger tools don't add it as a domain, route or path, or change its DNS.
+  - Hostinger DNS records can't point at it (CNAME, ALIAS, SRV, HTTPS and SVCB targets).
+  - `site_connect_domain` refuses it.
+  - API keys can't be saved for it.
+  - A deploy is refused when a routing file (`vercel.json`, `_redirects`, `_worker.js`, middleware, Next/Wrangler/Netlify config) sends visitors to Baba. For an app's source zip, any text file that names Baba's address is refused.
+  - Customers' own sites under `SITES_PUBLIC_DOMAIN` and the preview address are not counted as Baba's.
+- Baba's instructions say the same, so it explains instead of trying (`npm run baba:setup` applies them).
+- **What this can't stop:** someone building a proxy by hand on their own Cloudflare or Vercel account, outside Baba. The app's host check doesn't catch a proxy that sends Baba's real Host header. Baba refuses to be framed (`X-Frame-Options: DENY`), and its sign-in cookies only work on Baba's own address.
+
+**Database rules** (`supabase/migrations/20261230090000_access_hardening.sql`). These were tested against a copy of the full schema, before and after:
+- A task can't point at another workspace's chat or workflow, and must be created as yourself. Before this, a member could link a task in their workspace to a chat in someone else's.
+- A chat message can't be moved to another workspace.
+- Workspace settings can only change the settings columns. `created_by` and the spend-alert state were writable before.
+- People removed from a workspace lose "creator" rights to their old chats, workflows and knowledge files.
+- Memory, knowledge files and their chunks are created as yourself, inside the same workspace.
+- Seven newer tables now have the two-step-verification policy too.
+
+**Server code.**
+- `api_request`, Cloudflare's address check and the page reader only connect to public addresses, checked after DNS on every connection (`src/lib/net/public-only.ts`).
+- The page renderer re-checks addresses every 30 seconds instead of keeping the first answer forever.
+- Approvals and task lookups also filter by workspace.
+- `drive_save_output` only saves into folders the Google account owns (or a shared drive it's in).
+- Free-form DNS edits (`hostinger_dns_update`) always ask for approval; they can no longer be trusted for an hour or a day.
+- The `site_connect_domain` approval card now says which domain.
+
+**Still open:**
+- An invite approves the person's account automatically. Anyone approved who has no workspace gets a fresh personal one (`ensure_workspace`) without the new-workspace approval. So someone who was invited and then removed ends up with a workspace of their own that no administrator approved. This is a product decision, so it was left as it is.
+- Vercel build logs are shown as Vercel sends them, so an app that prints its own settings could show them.
+- Maintenance mode isn't checked on every API route.
+
 ## Rules for changes
 
 1. Every new table: `workspace_id`, RLS on, member policies, and the restrictive `mfa: two-step verified` policy.
@@ -67,6 +108,8 @@ Regression tests are in `tests/unit/security.test.ts` and `tests/unit/crypto.tes
 3. Never put a secret in a prompt, a log line, an error message or a client component.
 4. Server checks first; hiding a button is never the protection.
 5. Run `npm test`, `npm run lint`, `npm run typecheck` and the Supabase security advisor after schema changes.
+6. Every new tool that takes a domain, address or files to publish: refuse Baba's own address (`isBabaHost`, `inputNamesBabaHost`, `fileAimingAtBaba` in `src/lib/app-host.ts`). Every new server-side fetch of an address that came from a user or the AI goes through `publicOnlyAgent`.
+7. Every insert or update policy that references another row (a chat, a workflow, a document) checks that row is in the same workspace. Grant column-level `update` on tables with server-only columns.
 
 ## Compliance
 

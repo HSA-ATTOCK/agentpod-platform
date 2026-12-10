@@ -227,6 +227,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       .from("tasks")
       .select("id")
       .eq("conversation_id", conversation.id)
+      .eq("workspace_id", conversation.workspace_id)
       .order("started_at", { ascending: false })
       .limit(1)
       .maybeSingle();

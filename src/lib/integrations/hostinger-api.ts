@@ -14,6 +14,7 @@
  * No "server-only" import: the unit tests drive this file with a fake Hostinger.
  */
 
+import { dnsValuePointsAtBaba, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { cleanDomain, vercelDnsRecords, VercelError, type VercelApi } from "./vercel-api";
 
 export const HOSTINGER_API = "https://developers.hostinger.com";
@@ -282,6 +283,7 @@ export function readChanges(input: Record<string, unknown>): Change[] | string {
     if (!EDITABLE_TYPES.has(type)) return `Baba can't change ${type || "that kind of"} records (allowed: ${[...EDITABLE_TYPES].join(", ")}). Nameserver changes are made in hPanel.`;
     if (!/^(@|\*|[a-z0-9_*]([a-z0-9_-]*[a-z0-9_])?(\.[a-z0-9_]([a-z0-9_-]*[a-z0-9_])?)*)$/i.test(name) || name.length > 200) return `"${name}" isn't a valid record name (use @ for the domain itself, or e.g. www, mail, _dmarc).`;
     if (action !== "remove" && (!values.length || values.some((v) => v.length > 2000))) return `Give the value(s) for ${type} ${name}.`;
+    if (action !== "remove" && values.some((v) => dnsValuePointsAtBaba(type, v))) return OWN_SITE_REFUSAL;
     const ttl = typeof c.ttl === "number" && c.ttl >= 60 && c.ttl <= 86400 ? Math.round(c.ttl) : undefined;
     out.push({ action: action as Change["action"], name: name.toLowerCase(), type, values, ttl });
   }
