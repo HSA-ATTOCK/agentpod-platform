@@ -13,8 +13,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { existsSync, readFileSync, writeFileSync, appendFileSync } from "node:fs";
-import { PROFILE, baba, babaMultiagent, environment, specialists } from "../baba/team.mjs";
+import { PROFILE, baba, babaMultiagent, environment, specialists, withToolkit } from "../baba/team.mjs";
 import { teamVersion } from "../baba/team-version.mjs";
+import { syncToolkit } from "./toolkit-skill.mjs";
 
 const LOCK_FILE = "baba.lock.json";
 const ENV_FILE = ".env.local";
@@ -94,6 +95,17 @@ async function main() {
         ? "Profile: BUDGET (Claude Haiku 5.5 at normal effort; Website Builder on Claude Sonnet 5.5)\n"
         : "Profile: normal (Claude Sonnet 5.5)\n",
   );
+  // 0. The Baba toolkit skill (checking tools every specialist runs before it reports). Uploaded
+  // first: if it fails, no agent is changed.
+  let toolkit;
+  try {
+    toolkit = await syncToolkit(client, lock, { save: saveLock, log: console.log });
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    console.error("Nothing else was changed. Fix the problem above (see docs/TROUBLESHOOTING.md) and run npm run baba:setup again.");
+    process.exit(1);
+  }
+
   // 1. Environment (the cloud sandbox the agents work in)
   if (!lock.environmentId) {
     const env = await client.beta.environments.create(environment);
@@ -120,7 +132,7 @@ async function main() {
   });
   const specialistIds = [];
   for (const [index, { key, ...config }] of specialists.entries()) {
-    const agent = await syncAgent(key, withModel(key, config));
+    const agent = await syncAgent(key, withToolkit(withModel(key, config), toolkit));
     await registerAgent(key, config, agent, "specialist", index + 1);
     if (disabled.has(key)) console.log(`  ${config.name} is switched off in the admin page: not added to Baba's team.`);
     else specialistIds.push(agent.id);

@@ -898,6 +898,15 @@ export const baba = {
   tools: [toolset({ web: true }), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
 };
 
+/**
+ * Attaches the Baba toolkit skill (checking tools, see baba/toolkit/SKILL.md) at its pinned
+ * version, replacing any earlier toolkit entry and keeping other skills. Specialists only.
+ */
+export function withToolkit(config, toolkit) {
+  const others = (config.skills ?? []).filter((s) => !(s.type === "custom" && s.skill_id === toolkit.id));
+  return { ...config, skills: [...others, { type: "custom", skill_id: toolkit.id, version: toolkit.version }] };
+}
+
 /** Builds Baba's multiagent block from the specialists' stored agent IDs. */
 export function babaMultiagent(specialistIds) {
   return {
