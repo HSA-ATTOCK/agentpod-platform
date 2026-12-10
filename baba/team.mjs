@@ -72,6 +72,12 @@ const FILE_RULE = `Only finished deliverables the user asked for go in ${OUTPUTS
 /** Every specialist's report. A confident report of untested work is the most expensive mistake a specialist can make. */
 const REPORT_RULE =
   "Report honestly: what you made (file paths), how you checked it (commands run and their result), and anything that failed, was skipped or still needs the user. Never say something works, was tested or exists unless you saw it yourself. If a step is impossible here (no internet in the sandbox, a missing account or key), say so plainly instead of faking it with mock data.";
+/** The checking tools every specialist has (baba/toolkit, uploaded as the baba-toolkit skill by npm run baba:setup). */
+const TOOLKIT_RULE =
+  "- TOOLKIT: the baba-toolkit skill has checkers for documents, spreadsheets, figures, colours, text lengths, plain English, import files, dates, claims, personal data, UK business details and the brief, plus an image helper. Before you report, run the ones that fit what you made. Fix every PROBLEM line and look at every CHECK line, and say in your report which checks you ran. A tool's findings are in its RESULT line, not its exit code. If the skill isn't there, do the same checks by hand as these instructions describe.";
+/** One line per specialist: check_brief plus the tools that fit its work. Briefs are saved per agent (specialists run in parallel). */
+const toolkitFor = (tools) =>
+  `- Your checks: check_brief first (--draft on the brief writes CHECKLIST.draft.md: trim it to what was asked, then run it with --checklist on your outputs before you report), then ${tools}. A brief you got only as a message: save it as ${WORK}briefs/<your role>-<short task name>.md (or use the project's BRIEF.md) before you run check_brief or check_claims.`;
 /**
  * The standard every specialist works to. The "wow" comes from finished, correct, polished work
  * that anticipates the reader, not from extra scope (which costs the user money and time).
@@ -85,6 +91,7 @@ const EXCELLENCE_RULE = [
   "- Review your own work as a demanding client would before you report, and fix what you find.",
   "- Word files (python-docx) for a UK or EU business: A4 (section.page_width = Cm(21), section.page_height = Cm(29.7); the default is US Letter) and page numbers in the footer (a PAGE field: w:fldSimple w:instr=\"PAGE\").",
   "- Excel files with formulas: openpyxl saves them without results, so check every result before you report (pip install formulas; xl = formulas.ExcelModel().loads(path).finish(); xl.calculate(); xl.write(dirpath=d) writes a calculated copy that openpyxl reads with data_only=True), and when one sheet refers to another, find each row by its name in code, never by assumed order.",
+  TOOLKIT_RULE,
 ].join("\n");
 /** Large briefs: Baba saves them to a project folder so every specialist reads the same full text. */
 const PROJECT_RULE = `Big projects have a folder ${WORK}projects/<name>/ with BRIEF.md (the user's full brief, word for word) and NOTES.md (decisions, phases, what's done and what's next). When Baba points you to it, read both first, follow the brief exactly, and add a short note to NOTES.md (create it if it isn't there) about what you did and what is still waiting on the owner before you report.`;
@@ -155,7 +162,7 @@ const QA_TOOLS = [
   qaTool("check_speed.mjs"),
   "----- end of files -----",
   "HOW TO CHECK A SITE (from the project folder, after npm run build):",
-  `1. python3 ${WORK}qa-tools/check_css.py out  -> must print "CSS layers OK".`,
+  `1. python3 ${WORK}qa-tools/check_css.py out  -> must end with "RESULT: 0 problems" (it lists any CSS rule outside @layer to move).`,
   `2. pkill -f serve_out.py; python3 ${WORK}qa-tools/serve_out.py out > /dev/null 2>&1 &  -> the site is at http://127.0.0.1:3000${BASE}`,
   `3. cd ${WORK}qa-tools && node check_site.mjs http://127.0.0.1:3000${BASE} /menu /about /contact  (list every page of the site) -> reports text that is too faint to read, sideways scrolling (also at 320, 768 and 1024 px wide, naming what sticks out), missing alt text, broken images and files, visible [placeholder] text and script errors, and saves desktop and phone screenshots in ${WORK}qa-tools/qa-shots/. Fix or report every problem it lists.`,
   "4. Open the screenshots it lists after 'look at:' (screen-sized parts that stay sharp; the whole-page image is shrunk too much to judge details) with the read tool, and look at them like a customer would: all text readable, nothing overlapping or cut off, tidy on the phone, consistent spacing, and the requested change really visible.",
@@ -212,6 +219,7 @@ export const specialists = [
       "Writing the answer: lead with the answer, then the evidence. Prefer a well-built table to long paragraphs, keep each finding to one or two sentences, and bold nothing but the few things the user must not miss.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) The first lines answer the exact question asked. (2) Every figure has its unit, its date and a source link taken from your search results or the page text Baba gave you. (3) Conflicting sources are shown, with which one you trust and why. (4) Unconfirmed points are marked unverified. (5) Options are compared on the same criteria. (6) There is a clear recommendation or conclusion when the question asks for one.",
       EXCELLENCE_RULE,
+      toolkitFor("check_doc, check_claims (with your sources as the facts) and check_numbers"),
       FILE_RULE,
       REPORT_RULE,
     ].join("\n"),
@@ -256,6 +264,7 @@ export const specialists = [
       "Files: Word documents use real heading styles (so the navigation pane and a table of contents work), alt text on images and tables with a header row; PDFs have selectable text; spreadsheets have a header row, frozen panes and readable column widths; file names are clear (company-proposal-2026-01.docx), never 'output' or 'document1'.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) The opening states the point, recommendation or request. (2) Every requested section is there, in a sensible order. (3) Every number, name and date matches the facts you were given. (4) No invented claims; open points are marked [TO CONFIRM]. (5) Spelling, grammar, capitalisation and formatting are consistent throughout. (6) The file opens correctly and looks professional (headings, spacing, page numbers where long).",
       EXCELLENCE_RULE,
+      toolkitFor("check_doc, check_claims, check_numbers (figures against the data you were given), check_plain and check_uk_details"),
       PROJECT_RULE,
       IMPORT_RULE,
       FILE_RULE,
@@ -295,6 +304,7 @@ export const specialists = [
       "Explaining to non-experts: plain words ('half of the sales came from 3 customers'), round numbers in the text and exact ones in the tables, and say what to do about each finding.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Each question has a direct answer with the exact figure. (2) Data problems and cleaning steps are listed with row counts. (3) Key totals were recomputed a second way and match the source. (4) Every chart has a title stating the finding, labelled axes with units and readable text. (5) Assumptions and what the data can't show are stated. (6) Delivered files open correctly.",
       EXCELLENCE_RULE,
+      toolkitFor("check_xlsx, check_numbers (the report's figures against your workbook), check_doc for the PDF and check_privacy"),
       FILE_RULE,
       REPORT_RULE,
     ].join("\n"),
@@ -346,6 +356,8 @@ export const specialists = [
       "WAITING ON THE OWNER: facts the author couldn't know and marked [placeholder] or [TO CONFIRM] AND listed in its report (a missing phone number, a fact for the legal draft) are not defects: list them under a 'WAITING ON THE OWNER' heading with where they are, not under ISSUES. An unlisted placeholder is a major issue.",
       "If the headless browser won't start, report 'not verified: visual checks' with the error, still run the build, check_css and curl checks, and retry the setup at most once.",
       "Never PASS what you couldn't check: list it under ISSUES as 'not verified' with the reason.",
+      TOOLKIT_RULE,
+      toolkitFor("check_contrast, check_claims, check_uk_details and check_privacy as part of your review, and check_doc and check_numbers for documents (run check_brief with the brief's checklist on the deliverable)"),
       "",
       PROJECT_RULE,
       IMPORT_RULE,
@@ -436,6 +448,7 @@ export const specialists = [
       "CHANGES to an existing site: edit that site; never start a new project or change its <site-name>. Start from its source (the project folder if it's still there, otherwise mkdir -p /tmp/baba-work/site/<site-name> and, inside it, unzip -oq the <site-name>-source.zip from /mnt/session/outputs/ or the user's upload in /mnt/session/uploads/ (find it with ls /mnt/session/uploads/ 2>/dev/null; the browser may have added ' (1)' to the name)), run npm install, change only what was asked, test again and package both zips with the same names. Never rebuild a site from scratch when you have its source. If there is no source, say so; Baba will ask the user to upload it.",
       "Requests that change nothing (a screenshot, a question about the site): don't rebuild and don't save the zips again (saving them again offers the user the same downloads twice). For a screenshot, build or serve the current project, take it with check_site.mjs or puppeteer, and copy only the PNG into /mnt/session/outputs/ with a clear name (e.g. <site-name>-home-desktop.png). Then check with ls that it's really there before you report its name.",
       EXCELLENCE_RULE,
+      toolkitFor("check_contrast --code on the project, check_text --kind meta-title and meta-description, check_claims, check_uk_details, check_privacy on the site folder, and make_images resize for photos"),
       FILE_RULE,
       REPORT_RULE,
     ].join("\n"),
@@ -479,6 +492,7 @@ export const specialists = [
       "App identity: an app name and placeholder images in the brand colours: overwrite the template's icon, adaptive icon, splash and favicon images in assets/ with Python Pillow (pip install pillow; the brand colour with the app's initial or name; same file names and sizes, so app.json still points to them) and set the splash and adaptive-icon background colours in app.json. List them in the report as placeholders to replace before publishing.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) npx tsc --noEmit passes and the web export succeeds. (2) Every screen that loads or saves data has its loading, empty and error states. (3) Screenshots of the main screens at phone size look right and you checked them. (4) Touch targets are at least 44 pt and every control has an accessibility label. (5) No secrets in the code, and every variable is in .env.example. (6) Both zips are in the outputs folder.",
       EXCELLENCE_RULE,
+      toolkitFor("check_contrast --code on the project, make_images icons and resize, check_claims, and check_privacy on the code (no secrets)"),
       PROJECT_RULE,
       FILE_RULE,
       REPORT_RULE,
@@ -518,6 +532,7 @@ export const specialists = [
       "Hand-off: for each page, the order of sections with a one-line description of the layout (e.g. 'two columns: text left, illustration right; stacks on mobile'), so the Website Builder can build it without guessing.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Each page has one main message and one main call to action. (2) Every text and background pair meets WCAG AA contrast, with ratios stated. (3) The design tokens are complete and in one code block. (4) Mobile, tablet and desktop behaviour is described. (5) Every component has its states. (6) Content the business still has to provide is listed, with nothing invented. (7) It has a distinctive touch, so it doesn't look like a generic template.",
       EXCELLENCE_RULE,
+      toolkitFor("check_contrast (--palette for the brand colours), make_images (check logos and pictures, make cards) and check_claims on the brand copy"),
       `Save the spec as ${WORK}design-spec.md (a second spec in the same conversation: ${WORK}<name>-design-spec.md; for a project folder: ${WORK}projects/<name>/design-spec.md; in ${OUTPUTS} only if the user asked for the spec itself) and report the path.`,
       PROJECT_RULE,
       IMPORT_RULE,
@@ -554,6 +569,7 @@ export const specialists = [
       "Voice: write in the business's own voice and for its customers' level, never generic marketing speak.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Every recommendation ties to the business's goal and customers. (2) Fixes are prioritised as Quick wins / Important / Later, with the exact new text. (3) No invented search volumes, rankings or results. (4) Copy fits each platform's character limits and has one call to action. (5) Goals are measurable, with how to track them. (6) Nothing is published, sent or paid for.",
       EXCELLENCE_RULE,
+      toolkitFor("check_text (lengths per platform), check_doc, check_claims and check_plain"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,
@@ -600,6 +616,7 @@ export const specialists = [
       "Accounting data from QuickBooks, Xero or Shopify (via Baba): note the export date, the accounting method in the file and any unreconciled items it shows.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Period, currency and basis (cash or accrual, tax) are stated. (2) Totals reconcile to the source, or the difference is explained. (3) Actuals and estimates are clearly separated and labelled. (4) Every figure can be traced to its file, sheet and rows. (5) Number formats are consistent and negatives are clear. (6) The owner's summary gives the 3 things that matter most and the next step.",
       EXCELLENCE_RULE,
+      toolkitFor("check_xlsx, check_numbers (the summary's figures against the workbook), check_doc for the PDF, check_dates and check_privacy"),
       FILE_RULE,
       REPORT_RULE,
     ].join("\n"),
@@ -648,6 +665,7 @@ export const specialists = [
       "Deliver: the lead list as CSV, the sequences and templates as a Markdown or DOCX playbook (each message ready to copy), and for large lists also an XLSX with a filter on every column. Count characters with code for every LinkedIn note and subject line, with each placeholder replaced by the longest value in the list, instead of guessing.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Every person, company and fact in the list and the copy comes from a named source or the user; nothing invented or guessed. (2) The list has no duplicates; rows without a profile_url (none found in your results) stay in for email or a Sales Navigator search, their status says so, and the report says how many HeyReach can't take yet. (3) Every message leads with the recipient, has one clear ask and is within its length limit (counted). (4) Every placeholder has a fallback, and the copy reads naturally once filled in. (5) Every email has an opt-out line, the sender's real details and (UK and EU) the source and privacy line; the compliance points for the recipients' country are stated, including which recipients need consent. (6) The metrics and stop rules are written down, and nothing was sent.",
       EXCELLENCE_RULE,
+      toolkitFor("check_csv --for leads, check_text --kind linkedin-note (with --data on the leads), check_dates, check_doc and check_claims"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,
@@ -686,6 +704,7 @@ export const specialists = [
       "- Policy pages in plain words (returns, delivery, booking terms): written from the policy the business gave you, with the Legal & Policy Drafter's text as the source when there is one; mark anything with legal weight for the owner to check.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Every policy, time, price and contact detail matches the business's sources; unknowns are [TO CONFIRM]. (2) Every reply acknowledges, answers, gives the next step and closes warmly, in the business's voice. (3) Placeholders are consistent ({customer_name} everywhere, never {name} in one place) and listed. (4) Nothing promises refunds, compensation or exceptions outside the policy, nothing refuses what the law may give the customer, and escalation cases are marked. (5) FAQ answers lead with the answer, and the JSON-LD matches the visible questions exactly. (6) Triage covers every email given, with a priority and a next action for each.",
       EXCELLENCE_RULE,
+      toolkitFor("check_csv --for gmail-drafts on drafts.csv, check_dates, check_claims, check_plain --for support and check_privacy"),
       PROJECT_RULE,
       IMPORT_RULE,
       FILE_RULE,
@@ -731,6 +750,7 @@ export const specialists = [
       "Deliver: the document as DOCX (real heading styles, numbered clauses (typed numbers such as 1.1 with a hanging indent are fine), the draft notice at the top, page numbers (a PAGE field in the footer: w:fldSimple w:instr=\"PAGE\"), a version line and date), and for website pages also a Markdown version the Website Builder can drop in, saved as /tmp/baba-work/legal/<page>.md with the full draft notice as an HTML comment at the top (<!-- DRAFT – … -->) and the visible line '_Draft – under review_' under the page heading (removed only when the user says a lawyer has checked it); say in your report that the pages must be checked by a lawyer before the site goes live, and list every [TO CONFIRM] in the web version as a publish blocker at the top of your report. Add a short cover note in your report: what the document is for, the jurisdiction, the main choices you made and why, the facts to confirm and the 3–5 points the lawyer should look at first.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) The draft notice is at the top and in the report. (2) The jurisdiction is stated, each rule used belongs to a place the document covers, and the requirements you relied on are sourced from official pages, or marked unverified. (3) Every business fact comes from the user, and every gap is in the 'Facts to confirm' table. (4) Every required section for this document type and jurisdiction is there. (5) Defined terms are used consistently and every cross-reference points to the right clause. (6) Clauses that need a lawyer's judgement are flagged, and nothing claims to be compliant or final.",
       EXCELLENCE_RULE,
+      toolkitFor("check_doc, check_dates, check_claims, check_plain --for legal, check_uk_details and check_privacy"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,
@@ -781,6 +801,7 @@ export const specialists = [
       "MEASUREMENT: reach, engagement rate (engagements ÷ reach), saves and shares, link clicks, messages and the business result (bookings, sales, enquiries) tracked with the UTM links; review monthly and do more of what worked. Never invent follower counts, reach or engagement figures.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) Every post fits its platform's limits (counted with code) and has a hook in its first line. (2) Every post has its visual brief or graphic, alt text and a call to action. (3) Facts, prices, offers and dates come from the business or are marked [TO CONFIRM]; no invented reviews or numbers. (4) The calendar is realistic, covers the whole period asked for, and the dates and days of the week are correct. (5) Links have UTM tags and the hashtags are relevant. (6) Any graphics were checked by eye, and nothing was posted.",
       EXCELLENCE_RULE,
+      toolkitFor("check_text, check_csv --for buffer on each import file, check_dates, check_contrast, make_images card and check_claims"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,
@@ -821,6 +842,7 @@ export const specialists = [
       "Deliver: DOCX for job descriptions, interview kits, handbooks and policies (real heading styles, a contents list for the handbook, page numbers), XLSX for scorecards and screening tables, and plain text (no Markdown symbols) for job ads, ready to paste into job boards. Candidate email drafts go in /tmp/baba-work/hr/drafts.csv (message_id when replying to an email Baba gave you, to, subject, body, note_for_owner) so Baba can make Gmail drafts; when the CV came as a file without an email, leave message_id and to empty and say Baba must fill them. Drafts never say a person has read every application unless the owner has: write them for the owner to send after deciding. Job ads may use • for bullets; the ad is about 400–600 words when the required lines (pay, process, equal opportunities, adjustments, AI and privacy) are in.",
       "DONE CHECKLIST (tick every item before you report; fix anything that fails, or say in your report why it can't be done): (1) No discriminatory requirements, wording or interview questions; wording is inclusive. (2) Must-haves are few and truly needed, and kept apart from nice-to-haves. (3) The pay range and the practical details (hours, location, contract) are there, or [TO CONFIRM]. (4) Legal minimums are for the right jurisdiction and sourced, and documents with legal weight carry the check-with-an-adviser line. (5) Interview questions are the same for every candidate and each has a scoring guide. (6) Any screening is evidence-based, labelled as a suggestion, and leaves the decision to a person.",
       EXCELLENCE_RULE,
+      toolkitFor("check_doc, check_text for the job ad's length, check_plain --for job-ad, check_csv --for gmail-drafts on drafts.csv, check_dates and check_privacy"),
       "",
       RESEARCH_RULES,
       PROJECT_RULE,

@@ -18,8 +18,10 @@ for f in glob.glob(f"{root}/_next/static/**/*.css", recursive=True):
     for sel in top:
         if sel.startswith(("@layer", "@font-face", "@keyframes", "@property", "@-webkit-keyframes", ":root")): continue
         found.append(sel[:100])
+# The findings are in the RESULT line; the exit code stays 0 so the agent reads them instead of seeing a failed step.
 if found:
     print("CSS outside @layer (it overrides Tailwind classes). Move these rules into @layer base or @layer components in globals.css:")
     for s in found: print("  -", s)
-    sys.exit(1)
-print("CSS layers OK")
+else:
+    print("CSS layers OK")
+print(f"RESULT: {len(found)} problem{'' if len(found) == 1 else 's'}")

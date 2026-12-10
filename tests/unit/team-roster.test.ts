@@ -189,3 +189,64 @@ test("fixes from the deep tests stay in place", async () => {
   assert.match(find("website_builder"), /registered name, number, place of registration/);
   assert.match(find("hr_recruiting"), /right to work is checked the same way/);
 });
+
+/** Spec "What changes in the agents' instructions": the tools each specialist runs (check_brief is in every row). */
+const TOOLS_FOR: Record<string, string[]> = {
+  writer: ["check_doc", "check_claims", "check_numbers", "check_plain", "check_uk_details"],
+  legal_drafter: ["check_doc", "check_dates", "check_claims", "check_plain", "check_uk_details", "check_privacy"],
+  hr_recruiting: ["check_doc", "check_text", "check_plain", "check_csv", "check_dates", "check_privacy"],
+  finance_analyst: ["check_xlsx", "check_numbers", "check_doc", "check_dates", "check_privacy"],
+  data_analyst: ["check_xlsx", "check_numbers", "check_doc", "check_privacy"],
+  sales_outreach: ["check_csv", "check_text", "check_dates", "check_doc", "check_claims"],
+  marketing_seo: ["check_text", "check_doc", "check_claims", "check_plain"],
+  social_media: ["check_text", "check_csv", "check_dates", "check_contrast", "make_images", "check_claims"],
+  customer_support: ["check_csv", "check_dates", "check_claims", "check_plain", "check_privacy"],
+  designer: ["check_contrast", "make_images", "check_claims"],
+  website_builder: ["check_contrast", "check_text", "check_claims", "check_uk_details", "check_privacy", "make_images"],
+  mobile_app_builder: ["check_contrast", "make_images", "check_claims", "check_privacy"],
+  qa_reviewer: ["check_contrast", "check_claims", "check_uk_details", "check_privacy", "check_doc", "check_numbers"],
+  research_analyst: ["check_doc", "check_claims", "check_numbers"],
+};
+
+test("every specialist is told about the toolkit", async () => {
+  const { specialists, baba } = await load();
+  for (const s of specialists) {
+    assert.ok(s.system.includes("TOOLKIT: the baba-toolkit skill"), `${s.key} isn't told about the toolkit`);
+    assert.ok(s.system.includes("RESULT line"), `${s.key} isn't told findings are in the RESULT line`);
+  }
+  assert.ok(!baba.system.includes("TOOLKIT: the baba-toolkit skill"), "Baba has no toolkit (specialists only)");
+});
+
+test("each specialist names the tools that fit its work", async () => {
+  const { specialists } = await load();
+  assert.deepEqual(Object.keys(TOOLS_FOR).sort(), specialists.map((s) => s.key).sort(), "a specialist is missing from the table");
+  for (const s of specialists) {
+    for (const tool of ["check_brief", ...TOOLS_FOR[s.key]]) assert.ok(s.system.includes(tool), `${s.key} never names ${tool}`);
+  }
+});
+
+test("briefs are saved per agent, so parallel specialists don't overwrite each other's", async () => {
+  const { specialists } = await load();
+  for (const s of specialists.filter((a) => a.system.includes("check_claims"))) {
+    assert.ok(s.system.includes("/tmp/baba-work/briefs/"), `${s.key} mentions check_claims but not /tmp/baba-work/briefs/`);
+  }
+});
+
+test("the drafts.csv columns match check_csv", async () => {
+  const { specialists } = await load();
+  const csvTool = readFileSync(join(process.cwd(), "baba/toolkit/scripts/check_csv.py"), "utf8");
+  const list = csvTool.match(/"gmail-drafts":\s*\[([^\]]*)\]/)?.[1];
+  assert.ok(list, "REQUIRED[\"gmail-drafts\"] not found in check_csv.py");
+  const columns = [...list.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  assert.ok(columns.length >= 4, columns.join(","));
+  for (const key of ["customer_support", "hr_recruiting"]) {
+    const system = specialists.find((s) => s.key === key)!.system;
+    for (const col of columns) assert.ok(system.includes(col), `${key} never names the drafts column ${col}`);
+  }
+});
+
+test("check_css reports without failing", () => {
+  const css = readFileSync(join(process.cwd(), "baba/qa-tools/check_css.py"), "utf8");
+  assert.ok(!css.includes("sys.exit(1)"), "check_css.py still exits 1 on findings");
+  assert.match(css, /RESULT: /);
+});
