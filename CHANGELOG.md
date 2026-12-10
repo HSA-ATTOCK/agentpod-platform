@@ -1,5 +1,16 @@
 # Changelog
 
+## 2027-01-01
+- **New: five specialists join Baba's team** (14 specialists in all; Claude allows up to 20).
+  - **Sales & Outreach**: ideal-customer profiles, lead lists as CSV in HeyReach's lead format (every row has a source; no invented people and no guessed email addresses), cold emails, follow-up sequences, LinkedIn notes and messages, reply and objection templates, call scripts. It never sends: Baba puts the result into Gmail drafts or a HeyReach draft campaign, and the user approves every send.
+  - **Customer Support**: FAQ pages (with matching FAQ structured data), help-centre articles, reply templates for common situations, review replies, complaint handling and inbox triage (Baba reads the emails and passes them on as data). Policies come only from the business; nothing promises refunds outside the policy.
+  - **Legal & Policy Drafter**: privacy and cookie policies, website terms, terms of sale, service agreements, NDAs, contractor agreements, data processing agreements and contract reviews. Every draft starts with "DRAFT … for review by a qualified lawyer … not legal advice", uses one jurisdiction, checks requirements on official sources and lists the facts to confirm.
+  - **Social Media Manager**: ready-to-post captions, hashtags and alt text per platform, monthly calendars (XLSX and CSV for scheduling tools), carousel outlines, short-video scripts, visual briefs and simple branded graphics. It never posts.
+  - **HR & Recruiting**: job descriptions and ads with inclusive wording and pay ranges, structured interview kits with scoring guides, evidence-based CV screening (a person always decides), candidate emails, onboarding plans, staff handbooks, HR policies and performance reviews.
+  - Baba knows when to use each one (and which agent to pick when two could), and the QA Reviewer has a check list for each new kind of work. The app's AI Agents page, the team board and the public AI agents page show them.
+  - New tests check the whole team: Claude's limits (team size, instruction and description length), that Baba's instructions name every specialist, and that the app shows every specialist.
+  - Run `npm run baba:setup` to create the five new agents on Claude. They haven't been tried on real tasks yet.
+
 ## 2026-12-31
 - **New: AWS setup works with DNS kept on Cloudflare.** `bash infrastructure/aws-setup.sh yourdomain.com --dns-elsewhere` (or `--cloudflare`) needs no Route 53 hosted zone. It prints the certificate records to add at your DNS provider, waits until AWS issues the certificates, then prints the `app` and `*.sites` records. Not yet run against a real AWS account.
 - **New: choose Baba's subdomain.** `--app-name baba` puts Baba at `baba.yourdomain.com` instead of `app.yourdomain.com`; `--sites-name` does the same for customer websites. Also not yet run against real AWS.

@@ -4,11 +4,16 @@ import {
   ChartColumn,
   CircleCheck,
   Globe,
+  Handshake,
+  Headset,
   LayoutTemplate,
   PenLine,
+  Scale,
   Search,
+  Share2,
   Smartphone,
   Target,
+  UserPlus,
   Workflow,
   type LucideIcon,
 } from "lucide-react";
@@ -67,6 +72,11 @@ export const specialists: TeamMember[] = [
   { id: "qa_reviewer", name: "QA Reviewer", job: "Independently tests websites, checks numbers and reviews documents before you get them.", status: "active", tools: ["Run code", "Test sites"], icon: CircleCheck },
   { id: "marketing", name: "Marketing & SEO", job: "SEO audits, keyword ideas, campaign plans, content calendars and ad copy.", status: "active", tools: ["Web search", "Read web pages"], icon: Target },
   { id: "finance", name: "Finance Analyst", job: "Revenue, expenses, profit and cash-flow reports from your data, with traceable figures.", status: "active", tools: ["Run code", "Spreadsheets"], icon: Calculator },
+  { id: "sales_outreach", name: "Sales & Outreach", job: "Lead lists, cold emails, follow-up sequences and LinkedIn messages, ready for you to approve and send.", status: "active", tools: ["Web search", "Create files"], icon: Handshake },
+  { id: "customer_support", name: "Customer Support", job: "FAQ pages, help-centre articles, reply templates and a sorted support inbox with draft replies.", status: "active", tools: ["Create files"], icon: Headset },
+  { id: "legal_drafter", name: "Legal & Policy Drafter", job: "Privacy policies, terms, contracts and NDAs as drafts for a lawyer to check, plus contract reviews.", status: "active", tools: ["Web search", "Create files"], icon: Scale },
+  { id: "social_media", name: "Social Media Manager", job: "Ready-to-post captions, hashtags and graphics, and monthly content calendars for each platform.", status: "active", tools: ["Web search", "Create files"], icon: Share2 },
+  { id: "hr_recruiting", name: "HR & Recruiting", job: "Job ads, interview kits, onboarding plans, staff handbooks and HR policies.", status: "active", tools: ["Web search", "Create files"], icon: UserPlus },
   { id: "operations", name: "Operations Agent", job: "Inbox, CRM, scheduling and admin work through your connected tools.", status: "coming_soon", tools: [], icon: Workflow },
 ];
 

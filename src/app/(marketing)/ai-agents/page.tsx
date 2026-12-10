@@ -2,14 +2,19 @@ import {
   CirclePlay,
   ClipboardCheck,
   Globe,
+  Handshake,
+  Headset,
   Landmark,
   Megaphone,
   MessageSquareText,
   Palette,
   PenLine,
+  Scale,
   Search,
+  Share2,
   Sheet,
   Smartphone,
+  UserPlus,
 } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -25,7 +30,7 @@ import { AGENT_VIDEOS, agentAnchor, BUILT_IN_DEMO, videoLength } from "@/lib/mar
 export const metadata: Metadata = {
   title: "AI Agents",
   description:
-    "Ask Baba once and it hands each part of the job to a specialist: Research Analyst, Writer, Data Analyst, QA Reviewer, Website Builder, Mobile App Builder, UI/UX Designer, Marketing & SEO and Finance Analyst.",
+    "Ask Baba once and it hands each part of the job to a specialist: Research Analyst, Writer, Data Analyst, QA Reviewer, Website Builder, Mobile App Builder, UI/UX Designer, Marketing & SEO, Finance Analyst, Sales & Outreach, Customer Support, Legal & Policy Drafter, Social Media Manager and HR & Recruiting.",
 };
 
 const agents = [
@@ -91,6 +96,41 @@ const agents = [
     name: "Finance Analyst",
     summary: "Analyses the financial data you provide.",
     points: ["Works from spreadsheets and exports you share", "Summaries, trends and comparisons", "Clear tables and charts for reporting"],
+  },
+  {
+    icon: Handshake,
+    id: "sales_outreach",
+    name: "Sales & Outreach",
+    summary: "Prepares outreach that gets replies, for you to approve.",
+    points: ["Lead lists with a source for every row", "Cold emails and follow-up sequences", "LinkedIn notes and messages, ready for HeyReach"],
+  },
+  {
+    icon: Headset,
+    id: "customer_support",
+    name: "Customer Support",
+    summary: "Helps you answer customers quickly and kindly.",
+    points: ["FAQ pages and help-centre articles", "Reply templates for common situations", "A sorted inbox with draft replies"],
+  },
+  {
+    icon: Scale,
+    id: "legal_drafter",
+    name: "Legal & Policy Drafter",
+    summary: "Drafts legal documents for your lawyer to check.",
+    points: ["Privacy policies, terms and cookie policies", "Contracts, NDAs and data processing agreements", "Contract reviews with the risks explained"],
+  },
+  {
+    icon: Share2,
+    id: "social_media",
+    name: "Social Media Manager",
+    summary: "Writes posts that are ready to publish.",
+    points: ["Captions, hashtags and alt text per platform", "Monthly content calendars", "Simple branded graphics and video scripts"],
+  },
+  {
+    icon: UserPlus,
+    id: "hr_recruiting",
+    name: "HR & Recruiting",
+    summary: "Helps you hire well and look after your team.",
+    points: ["Job ads and interview kits with scoring guides", "Onboarding plans and checklists", "Staff handbooks and HR policies"],
   },
 ] as const;
 
@@ -186,7 +226,7 @@ export default function AiAgentsPage() {
                 points={agent.points}
                 badge={<Badge tone="success">Available</Badge>}
               >
-                <WatchLink href={`${routes.videos}#${agentAnchor(agent.id)}`} seconds={AGENT_VIDEOS[agent.id].seconds} name={agent.name} />
+                {AGENT_VIDEOS[agent.id] ? <WatchLink href={`${routes.videos}#${agentAnchor(agent.id)}`} seconds={AGENT_VIDEOS[agent.id].seconds} name={agent.name} /> : null}
               </IconCard>
             ))}
           </div>

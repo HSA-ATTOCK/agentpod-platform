@@ -1,6 +1,6 @@
 "use client";
 
-import { BarChart3, Bot, Check, Code2, Landmark, Megaphone, Palette, PenLine, Search, ShieldCheck, Smartphone, X } from "lucide-react";
+import { BarChart3, Bot, Check, Code2, Handshake, Headset, Landmark, Megaphone, Palette, PenLine, Scale, Search, Share2, ShieldCheck, Smartphone, UserPlus, X } from "lucide-react";
 import { initials, teamSummary, type TeamMember } from "@/lib/chat/team";
 import { cn } from "@/lib/utils";
 
@@ -15,6 +15,11 @@ const LOOK: Record<string, { icon: typeof Bot; tone: string }> = {
   "Website Builder": { icon: Code2, tone: "bg-lime-500/15 text-lime-400 ring-lime-400/50" },
   "Mobile App Builder": { icon: Smartphone, tone: "bg-indigo-500/15 text-indigo-400 ring-indigo-400/50" },
   "QA Reviewer": { icon: ShieldCheck, tone: "bg-amber-500/15 text-amber-400 ring-amber-400/50" },
+  "Sales & Outreach": { icon: Handshake, tone: "bg-teal-500/15 text-teal-400 ring-teal-400/50" },
+  "Customer Support": { icon: Headset, tone: "bg-blue-500/15 text-blue-400 ring-blue-400/50" },
+  "Legal & Policy Drafter": { icon: Scale, tone: "bg-slate-500/15 text-slate-300 ring-slate-300/50" },
+  "Social Media Manager": { icon: Share2, tone: "bg-fuchsia-500/15 text-fuchsia-400 ring-fuchsia-400/50" },
+  "HR & Recruiting": { icon: UserPlus, tone: "bg-rose-500/15 text-rose-400 ring-rose-400/50" },
 };
 
 /**
