@@ -1,5 +1,31 @@
 # Changelog
 
+## 2027-01-04
+- **The December deep test, run again with the toolkit.** Ten specialists did December's same tasks, with the same trap data, using the toolkit. Two new graders scored the work. The average score went from 8.4 to 9.3 out of 10. The Mobile App Builder went from 6.8 to 9.8, and Finance, Social media and HR each gained more than a point. Of December's 55 misses, 50 didn't happen again. The other 5 were small, and each now has its own instruction. Legal fell from 9.4 to 9.0: it lost points on finish, not accuracy, and those points are now covered too. Different grader sessions scored the two runs, so small differences can be noise.
+- **Tool fixes from the re-run** (each with a self-test, 86 in all):
+  - check_brief reads Baba's prose briefs, and gives a page length to check.
+  - check_xlsx no longer treats text such as "M1" as a date, which had made SUMIFS count every row.
+  - check_contrast reads an app's theme colours (light and dark), and suggests the right fix for light text on a dark background.
+  - check_numbers checks a figure against the row its label names.
+  - check_doc has `--pages 1-2` for page limits.
+  - make_images `icons --set expo` makes every image an Expo app needs.
+  - check_text has a `linkedin-message` length.
+  - check_dates, check_claims, check_privacy, check_uk_details and check_csv each have smaller fixes.
+- **Instruction fixes from the re-run** (pinned by a unit test):
+  - Sales finds each lead's own website and enquiry email.
+  - Support's holding replies promise nothing before the owner has checked.
+  - Legal labels proposed clauses so their numbers don't clash.
+  - HR checks the minimum wage and records the licences the owner asked for.
+  - Data suggests marketing emails only to people who agreed.
+  - Finance's chase emails get firmer as an invoice gets more overdue.
+  - The Writer uses one font family in Word and PDF.
+  - The Designer follows the UK rule on "Dr" in health businesses.
+  - The Mobile App Builder avoids the web preview's hydration error (#418), leaves template files out of the source zip, adds a 404 page and uses make_images for its icons.
+- **Not yet tested:**
+  - **The fixes since the re-run.** No third run has checked them.
+  - **Real Claude agents.** The re-run used stand-in runners given the same instructions. `npm run test:toolkit-live` still needs an API key.
+- Run `npm run baba:setup` to send the updated instructions and toolkit to Claude.
+
 ## 2027-01-03
 - **New: the Baba toolkit, checking tools for every specialist.** Small command-line checkers that catch the mistakes the December deep tests found by hand. `npm run baba:setup` uploads them to Claude as a skill called "baba-toolkit" and attaches it to every specialist (not to Baba itself). Each agent is told which ones fit its work and to run them before it reports.
   - **The tools**: check_doc (Word, PDF and PowerPoint: A4, page numbers, an empty contents page, Markdown left in, alt text), check_xlsx (recalculates every formula the way Excel would), check_numbers (figures in a report against the data), check_contrast (colours, including the colours in a site's or app's code), check_text (lengths for meta tags, ads, LinkedIn, Instagram and more), check_plain (plain English), check_csv (HeyReach leads, Gmail drafts, Buffer imports), check_dates (wrong weekdays, UK bank holidays and their substitute days), check_claims (claims that aren't in the facts), check_privacy (personal data where it shouldn't be), check_uk_details (company details a UK business must show), check_brief (a checklist from the brief, then checks nothing was missed), and make_images (photo sizes and location data, app icons, social cards).

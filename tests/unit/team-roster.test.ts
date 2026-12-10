@@ -190,6 +190,45 @@ test("fixes from the deep tests stay in place", async () => {
   assert.match(find("hr_recruiting"), /right to work is checked the same way/);
 });
 
+test("fixes from the toolkit deep-test re-run stay in place", async () => {
+  const { specialists } = await load();
+  const find = (key: string) => specialists.find((s) => s.key === key)!.system;
+  // Sales: a contact route for every lead, nothing unconfirmed in a file Baba loads, LinkedIn messages checked
+  assert.match(find("sales_outreach"), /'<business> <area> official site'/);
+  assert.match(find("sales_outreach"), /Never leave \[TO CONFIRM\] in a file Baba loads/);
+  assert.match(find("sales_outreach"), /--kind linkedin-message on each message/);
+  // Support: a holding reply promises nothing yet; the triage is saved for the owner
+  assert.match(find("customer_support"), /doesn't promise documents, findings or remedies/);
+  assert.match(find("customer_support"), /\/mnt\/session\/outputs\/support-triage\.md/);
+  // Legal: proposed wording can't be confused with the review's own numbering
+  assert.match(find("legal_drafter"), /'Proposed clause 4\.1'/);
+  // HR: minimum wage, named licences, unconfirmed dates, the Instagram version in its own file
+  assert.match(find("hr_recruiting"), /hourly pay = annual pay ÷ \(weekly hours × 52\)/);
+  assert.match(find("hr_recruiting"), /such as a Personal Licence/);
+  assert.match(find("hr_recruiting"), /never write a suggested date as if it were agreed/);
+  assert.match(find("hr_recruiting"), /<role>-job-ad-instagram\.txt/);
+  assert.match(find("hr_recruiting"), /check_text --kind instagram-caption/);
+  // Data: marketing emails only with consent or the soft opt-in
+  assert.match(find("data_analyst"), /under the soft opt-in, always with an unsubscribe link \(UK PECR\)/);
+  // Finance: chasers get firmer with age
+  assert.match(find("finance_analyst"), /statutory interest and compensation/);
+  // Writer: page numbers on the right, one font family in Word and PDF
+  assert.match(find("writer"), /WD_ALIGN_PARAGRAPH\.RIGHT/);
+  assert.match(find("writer"), /use one font family in both/);
+  // Designer and website builder: the UK health "Dr" rule and clinic booking forms
+  assert.match(find("designer"), /'Dr' only for a registered medical doctor/);
+  for (const key of ["designer", "website_builder"]) assert.match(find(key), /rather than a required consent box/, key);
+  // Mobile: no hydration errors, web-safe confirmations, clean zips, real icons
+  const mobile = find("mobile_app_builder");
+  assert.match(mobile, /the colour scheme \(useColorScheme\)/);
+  assert.match(mobile, /useFonts\(Icon\.font\)/);
+  assert.match(mobile, /Alert\.alert does nothing on the web/);
+  assert.match(mobile, /"AGENTS\.md" "LICENSE"/);
+  assert.match(mobile, /cp -f dist\/\+not-found\.html dist\/404\.html/);
+  assert.match(mobile, /390 × 1500/);
+  assert.match(mobile, /make_images icons --set expo/);
+});
+
 /** Spec "What changes in the agents' instructions": the tools each specialist runs (check_brief is in every row). */
 const TOOLS_FOR: Record<string, string[]> = {
   writer: ["check_doc", "check_claims", "check_numbers", "check_plain", "check_uk_details"],
