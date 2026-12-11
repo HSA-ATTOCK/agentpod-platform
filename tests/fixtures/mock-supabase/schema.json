@@ -176,6 +176,16 @@
    },
    "relationships": []
   },
+  "monthly_reports": {
+   "columns": {
+    "user_id": "string",
+    "workspace_id": "string",
+    "enabled": "boolean",
+    "last_month": "string | null",
+    "updated_at": "string"
+   },
+   "relationships": []
+  },
   "notification_preferences": {
    "columns": {
     "prefs": "Json",

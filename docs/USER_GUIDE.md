@@ -18,6 +18,15 @@ You can switch chats or pages while Baba works; tasks keep running. While Baba w
 
 **Daily briefing.** Settings → Notifications → Daily briefing. Off by default. When on, you get a short summary at the hour you choose, in your time zone from your Profile: today's calendar, unread emails from the last 24 hours, overdue invoices (QuickBooks or Xero), shop orders (Shopify), and what Baba did (finished and failed tasks, approvals waiting, workflow runs, website form replies). It arrives in the bell menu and by email. "Send me one now" sends one straight away. Viewers can't turn it on, because it shows the workspace's email and money details. The briefing reads your connected tools directly and uses no AI, so it costs nothing.
 
+**Weekly digest and monthly report.** Settings → Notifications, under quiet hours. Both are off by default and are emails. The **weekly digest** comes every Monday at 08:00 with the last seven days. The **monthly report** ("What Baba did") comes on the 1st of each month at 08:00, in your time zone, about the month before:
+- tasks finished and not finished, and what they cost;
+- workflow runs and actions you approved;
+- files made, websites published, deploys to Vercel and website form replies;
+- the busiest helpers and the three most expensive tasks;
+- tasks and spending compared with the month before.
+
+If Baba was down for maintenance on the 1st, the report still comes on the 2nd or 3rd. "Send me last month's now" sends one straight away. Viewers can't turn either on, because they show what the workspace spends. Neither uses AI, so they cost nothing.
+
 ## What Baba can do
 
 - **Research** markets, competitors and any topic, with a source for every fact.

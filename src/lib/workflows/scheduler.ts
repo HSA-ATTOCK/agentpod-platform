@@ -33,6 +33,10 @@ export function startScheduler() {
       void import("@/lib/briefing/digest")
         .then(({ runDueDigests }) => runDueDigests())
         .catch((error) => console.error("[digest] check failed:", error));
+      // Monthly reports (the 1st of the month) on the same timer
+      void import("@/lib/briefing/monthly")
+        .then(({ runDueMonthlyReports }) => runDueMonthlyReports())
+        .catch((error) => console.error("[monthly report] check failed:", error));
     }
   };
   // First check shortly after start-up (catches runs missed while the app was off)

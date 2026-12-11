@@ -394,6 +394,15 @@ Notes:
 
 How it works: a signed-in person who opens Baba (or sends Baba a message) while maintenance mode is on is remembered, and the maintenance screen tells them "We'll email you at … as soon as Baba is back". When an admin turns maintenance off in Admin → Settings, only those people get one "Baba is back" email. Visitors who aren't signed in can't be emailed (Baba doesn't know their address).
 
+### C21. Database updates (2027-01)
+
+Run these in the Supabase SQL editor, in order. Each is safe to run again.
+1. `supabase/migrations/20270106090000_file_links_same_workspace.sql`: files can only be linked to chats and tasks in the same workspace.
+2. `supabase/migrations/20270107090000_invited_workspaces.sql`: people who sign up through a workspace invite only join that team (no extra unapproved workspace).
+3. `supabase/migrations/20270108090000_monthly_reports.sql`: the monthly "What Baba did" email (Settings → Notifications). Until it's run, the switch shows as off and saving it says it couldn't be saved; everything else works.
+
+Then deploy. No new settings: the monthly report goes through the same Gmail sender and the same 5-minute timer as the daily briefing (or `/api/cron/briefings` when `BABA_SCHEDULER=off`).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

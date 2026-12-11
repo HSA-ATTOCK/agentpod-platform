@@ -283,14 +283,25 @@ export function briefingEmail(input: { to: string; heading: string; sections: { 
   };
 }
 
-/** The weekly digest (Monday morning): the week's tasks, spending and what's waiting. */
-export function weeklyDigestEmail(input: {
+type ReportInput = {
   to: string;
   heading: string;
   preheader: string;
   sections: { title: string; lines: string[] }[];
   url: string;
-}): Email {
+};
+
+/** The weekly digest (Monday morning): the week's tasks, spending and what's waiting. */
+export function weeklyDigestEmail(input: ReportInput): Email {
+  return sectionsEmail(input, "the weekly digest");
+}
+
+/** The monthly "what Baba did" report: same look as the weekly digest. */
+export function monthlyReportEmail(input: ReportInput): Email {
+  return sectionsEmail(input, "the monthly report");
+}
+
+function sectionsEmail(input: ReportInput, what: string): Email {
   const html = input.sections.map(
     (s) => `<strong style="color:#0a0a0a">${escape(s.title)}</strong><br>${s.lines.map((l) => `&bull; ${escape(l)}`).join("<br>")}`,
   );
@@ -302,7 +313,7 @@ export function weeklyDigestEmail(input: {
       paragraphs: html,
       preheader: input.preheader,
       button: { label: "See all activity", url: input.url },
-      footer: "You get this because the weekly digest is on. Turn it off in Baba → Settings → Notifications.",
+      footer: `You get this because ${what} is on. Turn it off in Baba → Settings → Notifications.`,
     }),
     text: `${input.heading}\n\n${input.sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join("\n")}`).join("\n\n")}\n\nSee all activity: ${input.url}\n\nTurn this off in Settings → Notifications.`,
   };

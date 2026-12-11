@@ -196,5 +196,5 @@ test("bill alert: no email address anywhere turns it off and says how to add one
   const r = run([], null);
   assert.equal(r.code, 0, r.out);
   assert.equal(budgetLines(r.tfvars).amount, "0");
-  assert.match(r.out, /AWS bill alert: off.*--budget-email/s);
+  assert.match(r.out, /AWS bill alert: off[\s\S]*--budget-email/);
 });

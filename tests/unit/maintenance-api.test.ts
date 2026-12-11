@@ -83,7 +83,7 @@ test("while maintenance is on, webhooks and scheduled runs wait; tasks already r
   assert.ok(hook.indexOf("maintenanceOn()") < hook.indexOf("runWorkflowFromWebhook("), "checked before the run starts");
   const runner = readFileSync(new URL("../../src/lib/workflows/runner.ts", import.meta.url), "utf8");
   assert.match(runner, /if \(!schedulerReady\(\) \|\| \(await maintenanceOn\(\)\)\) return result\(\);/);
-  for (const file of ["../../src/lib/briefing/briefing.ts", "../../src/lib/briefing/digest.ts"]) {
+  for (const file of ["../../src/lib/briefing/briefing.ts", "../../src/lib/briefing/digest.ts", "../../src/lib/briefing/monthly.ts"]) {
     const source = readFileSync(new URL(file, import.meta.url), "utf8");
     assert.match(source, /if \(!isAdminConfigured\(\) \|\| \(await maintenanceOn\(\)\)\) return \{ sent: 0 \};/, file);
   }

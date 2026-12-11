@@ -109,6 +109,8 @@ type SettingsViewProps = {
   quietHours: QuietHours;
   /** This person's weekly digest email for this workspace. */
   weeklyDigest: boolean;
+  /** This person's monthly "what Baba did" report for this workspace. */
+  monthlyReport?: boolean;
 };
 
 export function SettingsView({
@@ -130,6 +132,7 @@ export function SettingsView({
   isPlatformAdmin = false,
   quietHours,
   weeklyDigest,
+  monthlyReport = false,
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -777,6 +780,7 @@ export function SettingsView({
               <QuietDigestSettings
                 quietHours={quietHours}
                 weeklyDigest={weeklyDigest}
+                monthlyReport={monthlyReport}
                 timeZone={zoneNow}
                 canGetDigest={myRole !== "viewer"}
                 onTimeZoneSaved={setZoneNow}

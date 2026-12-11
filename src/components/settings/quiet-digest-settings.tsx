@@ -1,6 +1,6 @@
 "use client";
 
-import { Moon, Newspaper } from "lucide-react";
+import { CalendarDays, Moon, Newspaper } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
 import { Button } from "@/components/ui/button";
 import { selectClassesFor } from "@/components/ui/input";
@@ -30,6 +30,8 @@ function useDeviceTimeZone() {
 type Props = {
   quietHours: QuietHours;
   weeklyDigest: boolean;
+  /** The monthly "what Baba did" report (the 1st of each month). */
+  monthlyReport?: boolean;
   /** The time zone saved on the person's profile (quiet hours and the digest use it). */
   timeZone: string;
   /** Viewers don't get the digest (it shows spending). */
@@ -38,12 +40,13 @@ type Props = {
   onTimeZoneSaved?: (timeZone: string) => void;
 };
 
-/** Settings → Notifications: quiet hours for phone notifications, and the weekly digest email. */
-export function QuietDigestSettings({ quietHours, weeklyDigest, timeZone, canGetDigest, onTimeZoneSaved }: Props) {
+/** Settings → Notifications: quiet hours for phone notifications, the weekly digest and the monthly report emails. */
+export function QuietDigestSettings({ quietHours, weeklyDigest, monthlyReport = false, timeZone, canGetDigest, onTimeZoneSaved }: Props) {
   const { toast, showToast } = useToast();
   const [quiet, setQuiet] = useState(quietHours);
   const [zone, setZone] = useState(timeZone);
   const [digest, setDigest] = useState(weeklyDigest);
+  const [monthly, setMonthly] = useState(monthlyReport);
   const [busy, setBusy] = useState<string | null>(null);
   const deviceZone = useDeviceTimeZone();
   const zoneDiffers = deviceZone && deviceZone !== zone && TIME_ZONES.includes(deviceZone);
@@ -103,6 +106,18 @@ export function QuietDigestSettings({ quietHours, weeklyDigest, timeZone, canGet
 
   async function sendDigestNow() {
     const data = await digestRequest({ action: "send_now" }, "digest-now");
+    if (data) showToast(data.sent ? "Sent. Check your email." : "Couldn't send it: email isn't set up on this server.");
+  }
+
+  async function saveMonthly(on: boolean) {
+    setMonthly(on);
+    const ok = await digestRequest({ action: "save", enabled: on, kind: "monthly" }, "monthly");
+    if (!ok) setMonthly(!on);
+    else showToast(on ? "Monthly report on: the 1st of every month at 08:00." : "Monthly report off.");
+  }
+
+  async function sendMonthlyNow() {
+    const data = await digestRequest({ action: "send_now", kind: "monthly" }, "monthly-now");
     if (data) showToast(data.sent ? "Sent. Check your email." : "Couldn't send it: email isn't set up on this server.");
   }
 
@@ -176,6 +191,28 @@ export function QuietDigestSettings({ quietHours, weeklyDigest, timeZone, canGet
           <div className="mt-3 flex justify-end">
             <Button size="sm" variant="secondary" onClick={() => void sendDigestNow()} loading={busy === "digest-now"} loadingText="Sending…">
               Send me this week&apos;s now
+            </Button>
+          </div>
+        </div>
+      )}
+
+      {canGetDigest && (
+        <div className="rounded-xl border border-border p-3.5">
+          <div className="flex items-start justify-between gap-4">
+            <div className="flex min-w-0 gap-3">
+              <CalendarDays aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+              <div>
+                <p className="text-sm font-medium text-foreground">Monthly report</p>
+                <p className="text-xs text-muted">
+                  An email on the 1st of each month at 08:00 ({zone}): what Baba did last month, what it cost, the busiest helpers, files made, websites published and form replies, compared with the month before.
+                </p>
+              </div>
+            </div>
+            <Switch checked={monthly} disabled={busy === "monthly"} onChange={(on) => void saveMonthly(on)} label="Monthly report" />
+          </div>
+          <div className="mt-3 flex justify-end">
+            <Button size="sm" variant="secondary" onClick={() => void sendMonthlyNow()} loading={busy === "monthly-now"} loadingText="Sending…">
+              Send me last month&apos;s now
             </Button>
           </div>
         </div>

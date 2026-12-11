@@ -1,6 +1,14 @@
 # Changelog
 
 ## 2027-01-06
+- **New: monthly "What Baba did" email.** Settings → Notifications → **Monthly report** (off by default). On the 1st of each month at 08:00 in your time zone, you get an email about the month before. It covers:
+  - tasks finished and not finished, and what they cost;
+  - workflow runs and actions you approved;
+  - files made, websites published, Vercel deploys and form replies;
+  - the busiest helpers and the three most expensive tasks;
+  - tasks and spending compared with the month before.
+
+  "Send me last month's now" sends one straight away. If Baba is down for maintenance on the 1st, it goes on the 2nd or 3rd. Viewers can't turn it on (it shows spending). No AI, so it costs nothing. Needs the database update `supabase/migrations/20270108090000_monthly_reports.sql`. When it's due, what it says and the email itself are unit-tested; not yet sent from a real server.
 - **AWS bill alert.** The AWS setup now adds an AWS Budgets alert (free): you get an email when the month's AWS bill passes 80% or 100% of an amount, or AWS forecasts it will go over. `bash infrastructure/aws-setup.sh …` turns it on at US$100 a month, sent to `ERROR_ALERT_EMAIL` (or the Gmail Baba sends from); `--budget 150 --budget-email you@example.com` changes it and `--budget 0` turns it off. Running the setup again keeps what you chose. It covers the whole AWS account. Tested offline with Terraform's own test tool against a fake AWS (6 cases), and the setup script against fake `aws` and `terraform` commands (6 new cases). Not yet run on your AWS account.
   - **Also fixed**: the offline Terraform test had stopped working (its fake AWS gave load balancer listeners no proper address, and one check didn't allow for an empty list). Both are fixed, so all 6 cases pass again.
 - **Maintenance mode now covers every part of Baba.** Before, it stopped the pages and Baba's chat, but about 40 other behind-the-scenes calls (settings, connections, memory, files, billing and more) still worked for anyone who had a page open. Now every one of them answers "down for maintenance" with your message to everyone except platform administrators, and those people get the "Baba is back" email too. While it's on, scheduled workflows, webhook runs, daily briefings and weekly digests wait, and start once it's off; tasks already running finish. Customers' website forms, payments and the public pages keep working. A new test reads every route and fails if one is missing the check.
