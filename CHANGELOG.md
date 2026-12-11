@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2027-01-06
+- **New: online booking for your websites.** Customers can pick a free time and book straight from a website Baba made, without phoning or emailing you. Say "set up online booking for my website" and Baba asks for your services (name and length), opening hours and time zone, then turns it on and updates the website's "Book" buttons.
+  - The booking page shows only times that are really free: inside your hours, not on closed days, and (if you connect your Google or Microsoft calendar) not when your calendar is busy. Two people can't book the same time.
+  - The customer gets a confirmation email with a link to cancel. Each booking is added to your calendar.
+  - Owners and admins are told (bell, phone and email) about every new booking and every time a customer cancels. The website's page in Baba lists upcoming bookings, and owners and admins can cancel one (the customer is emailed) or pause bookings.
+  - If Baba can't read your calendar, the booking page stops taking bookings (so nothing is double-booked) and owners and admins are told, at most every 6 hours.
+  - Ask Baba "what bookings do I have this week?" or "cancel booking BK-…". Baba asks before it cancels.
+  - The booking page keeps working while Baba is in maintenance, like your website's forms.
 - **New: WhatsApp Business.** Connect your WhatsApp Business number and Baba can:
   - tell you (bell and phone) when a customer writes, at most once every 30 minutes per customer;
   - show your WhatsApp conversations and read a chat;

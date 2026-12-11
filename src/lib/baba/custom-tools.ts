@@ -27,6 +27,8 @@ import { SOCIAL_LABELS, SOCIAL_NEEDS_APPROVAL, SOCIAL_TOOL_NAMES, socialApproval
 import { runSocialTool } from "@/lib/integrations/social";
 import { WHATSAPP_CARD_TOOLS, WHATSAPP_LABELS, WHATSAPP_NEEDS_APPROVAL, WHATSAPP_TOOL_NAMES, whatsappApprovalSummary } from "@/lib/integrations/whatsapp-api";
 import { runWhatsAppTool, whatsappApprovalText, whatsappSummary } from "@/lib/integrations/whatsapp";
+import { BOOKING_LABELS, BOOKING_NEEDS_APPROVAL, BOOKING_TOOL_NAMES } from "@/lib/bookings/names";
+import { bookingApprovalText, runBookingTool } from "@/lib/bookings/bookings";
 import {
   HOSTINGER_CARD_TOOLS,
   HOSTINGER_LABELS,
@@ -107,7 +109,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -126,7 +128,7 @@ function label(name: string, input: Input) {
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
       if (name.startsWith("heyreach_")) return heyreachLabel(name, input) ?? name;
-      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? BOOKING_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -144,13 +146,24 @@ function summary(name: string, input: Input) {
   return googleApprovalSummary(name, input);
 }
 
+/**
+ * What an approval card says. WhatsApp messages and booking changes are read from the server, so the card shows
+ * exactly what the customer will get (the template as they'll see it, the times they'll be offered, the booking
+ * that's cancelled).
+ */
+async function approvalSummary(name: string, input: Input, workspaceId: string) {
+  if (WHATSAPP_NEEDS_APPROVAL.has(name)) return whatsappApprovalText(name, input, workspaceId);
+  if (BOOKING_NEEDS_APPROVAL.has(name)) return bookingApprovalText(name, input, workspaceId);
+  return summary(name, input);
+}
+
 /** Runs a tool that doesn't need the chat UI, as the person in `ctx`. */
 /**
  * Tools that return outside content (emails, files, records, API replies, a website's text, another
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -204,6 +217,7 @@ async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
   if (SOCIAL_TOOL_NAMES.has(name)) return runSocialTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
   if (WHATSAPP_TOOL_NAMES.has(name)) return runWhatsAppTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
+  if (BOOKING_TOOL_NAMES.has(name)) return runBookingTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
   if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
@@ -419,7 +433,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name) && !BOOKING_TOOL_NAMES.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -802,7 +816,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         type: "approval",
         toolUseId: event.id,
         toolName: stepLabel,
-        summary: WHATSAPP_NEEDS_APPROVAL.has(event.name) ? await whatsappApprovalText(event.name, input, scope.workspaceId) : summary(event.name, input),
+        summary: await approvalSummary(event.name, input, scope.workspaceId),
         fresh,
         ...(offer ? { trust: { label: offer.label, durations: offer.durations } } : {}),
       });

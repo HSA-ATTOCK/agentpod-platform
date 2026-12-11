@@ -5,6 +5,8 @@
 // expectForm ({ field: "part of the value" }: the last form sent), screenshot (name).
 // Each flow starts in a fresh browser (empty cart and storage). Forms aren't really sent: they're caught and checked,
 // then the browser goes to the form's _next page with ?ref=QA7REF, like Baba does (check the page shows QA7REF).
+// "Book" links to __BABA_BOOKING_URL__ (Baba's online booking page, filled in on publish) open a stand-in page
+// showing "Online booking"; the booking itself is on Baba's address and isn't part of this check.
 import { mkdirSync, readFileSync } from "node:fs";
 import chromium from "@sparticuz/chromium";
 import puppeteer from "puppeteer-core";
@@ -48,6 +50,9 @@ for (const flow of flows) {
   page.on("response", (r) => r.status() >= 400 && !r.url().includes("__BABA_FORM_ENDPOINT__") && r.url() !== missing && errors.push(`${r.status()} ${r.url()}`));
   await page.setRequestInterception(true);
   page.on("request", (req) => {
+    if (req.url().includes("__BABA_BOOKING_URL__") && req.isNavigationRequest()) {
+      return req.respond({ status: 200, contentType: "text/html", body: '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Online booking</title></head><body><h1>Online booking</h1><p>Baba\'s booking page opens here on the published website.</p></body></html>' });
+    }
     if (!req.url().includes("__BABA_FORM_ENDPOINT__")) return req.continue();
     // A form being sent to Baba: keep what it sent, then act like Baba (go to the form's _next page, if any)
     const body = req.postData() ?? "";

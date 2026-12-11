@@ -152,6 +152,8 @@ test("setting up a booking page: checked, saved, described; viewers and other wo
   assert.match(done.text, /Online booking for Smile Dental: on/);
   assert.match(done.text, new RegExp(`https://baba\\.example\\.test/book/${SLUG}`));
   assert.match(done.text, /__BABA_BOOKING_URL__/, "tells Baba what the website should link to");
+  assert.match(done.text, /Check-up: __BABA_BOOKING_URL__\?service=check-up/, "and the link for one service");
+  assert.match(done.text, /Hygienist visit: __BABA_BOOKING_URL__\?service=hygienist-visit/);
   const [page] = await rows<{ workspace_id: string; time_zone: string; services: { id: string }[]; calendar_provider: string; min_notice_minutes: number }>("booking_pages", `site_id=eq.${SITE}`);
   assert.equal(page.workspace_id, WS);
   assert.equal(page.time_zone, "Europe/London");
@@ -538,4 +540,49 @@ test("public pages: too many tries from one address get a 'try again later' page
   assert.ok(Number(limited.headers.get("retry-after")) > 0);
   assert.match(await limited.text(), /try again/i);
   assert.equal((await pp.bookingPagePost(post(BASE, bot, "203.0.113.51"), SLUG, deps)).status, 200, "another address carries on");
+});
+
+test("the website page: link, status and upcoming bookings; owners cancel and pause there, only for their own website", async () => {
+  now = Date.parse("2027-01-10T12:00:00Z");
+  mails = [];
+  const view = await bk.siteBookingsView(WS, SITE, deps);
+  assert.ok(view);
+  assert.equal(view.url, `https://baba.example.test/book/${SLUG}`);
+  assert.equal(view.enabled, true);
+  assert.equal(view.timeZone, "Europe/London");
+  assert.deepEqual(view.services, ["Check-up: 30 min, £45", "Hygienist visit: 60 min"]);
+  assert.match(view.calendar ?? "", /Google/);
+  const confirmed = (await bookingRows()).filter((b) => b.status === "confirmed" && Date.parse(b.starts_at) > now);
+  assert.equal(view.upcoming.length, confirmed.length);
+  assert.ok(view.upcoming.length >= 3);
+  assert.ok(view.upcoming.every((b, i, all) => i === 0 || all[i - 1].startsAt <= b.startsAt), "soonest first");
+  const cat = view.upcoming.find((b) => b.name === "Cat")!;
+  assert.match(cat.when, /Tue 12 Jan 2027, 09:00/);
+  assert.equal(cat.email, "cat@example.com");
+  assert.equal(cat.service, "Check-up");
+  assert.equal(await bk.siteBookingsView(OTHER_WS, SITE, deps), null, "another workspace sees nothing");
+  assert.equal(await bk.siteBookingsView(OTHER_WS, OTHER_SITE, deps), null, "no booking page");
+
+  const stranger = await bk.cancelSiteBooking({ workspaceId: OTHER_WS, userId: STRANGER }, SITE, cat.id, null, deps);
+  assert.equal(stranger.ok, false);
+  const wrongSite = await bk.cancelSiteBooking({ workspaceId: OTHER_WS, userId: STRANGER }, OTHER_SITE, cat.id, null, deps);
+  assert.equal(wrongSite.ok, false);
+  assert.equal((await bookingRows()).find((b) => b.id === cat.id)!.status, "confirmed", "nothing changed");
+  const done = await bk.cancelSiteBooking({ workspaceId: WS, userId: OWNER }, SITE, cat.id, "We're closed for training.", deps);
+  assert.ok(done.ok, done.message);
+  assert.match(done.message, /Cat/);
+  const row = (await bookingRows()).find((b) => b.id === cat.id)!;
+  assert.equal(row.status, "cancelled");
+  assert.equal(row.cancelled_by, "business");
+  assert.ok(mails.some((m) => m.to === "cat@example.com" && m.text.includes("We're closed for training.")));
+  assert.equal((await bk.cancelSiteBooking({ workspaceId: WS, userId: OWNER }, SITE, cat.id, null, deps)).ok, false, "only once");
+  assert.ok(!(await bk.siteBookingsView(WS, SITE, deps))!.upcoming.some((b) => b.id === cat.id));
+
+  assert.equal((await bk.setBookingPageEnabled({ workspaceId: OTHER_WS, userId: STRANGER }, SITE, false)).ok, false);
+  const paused = await bk.setBookingPageEnabled({ workspaceId: WS, userId: OWNER }, SITE, false);
+  assert.ok(paused.ok, paused.message);
+  assert.equal((await bk.siteBookingsView(WS, SITE, deps))!.enabled, false);
+  assert.equal((await bk.createBooking(SLUG, form({ start: "2027-01-19T09:00:00.000Z", email: "hal@example.com" }), deps) as { reason: string }).reason, "closed");
+  assert.ok((await bk.setBookingPageEnabled({ workspaceId: WS, userId: OWNER }, SITE, true)).ok);
+  assert.equal((await bk.siteBookingsView(WS, SITE, deps))!.enabled, true);
 });

@@ -36,7 +36,8 @@ test("Baba has the WhatsApp tools and rules, and only sending asks first", async
 test("the server asks before sending, shows the message as the customer sees it, and runs the tools as the person", () => {
   const tools = read("src/lib/baba/custom-tools.ts");
   assert.match(tools, /WHATSAPP_NEEDS_APPROVAL\.has\(name\)/);
-  assert.match(tools, /summary: WHATSAPP_NEEDS_APPROVAL\.has\(event\.name\) \? await whatsappApprovalText\(event\.name, input, scope\.workspaceId\) : summary\(event\.name, input\)/);
+  assert.match(tools, /if \(WHATSAPP_NEEDS_APPROVAL\.has\(name\)\) return whatsappApprovalText\(name, input, workspaceId\);/);
+  assert.match(tools, /summary: await approvalSummary\(event\.name, input, scope\.workspaceId\),/);
   assert.match(tools, /if \(WHATSAPP_TOOL_NAMES\.has\(name\)\) return runWhatsAppTool\(name, input, \{ workspaceId: scope\.workspaceId, userId: scope\.ctx\.user\.id, role: scope\.ctx\.workspace\.role \}\);/);
   assert.match(tools, /!WHATSAPP_TOOL_NAMES\.has\(event\.name\)/, "not refused as an unknown tool");
   assert.match(tools, /WHATSAPP_LABELS\[name\]/);

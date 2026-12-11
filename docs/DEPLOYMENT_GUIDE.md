@@ -473,6 +473,24 @@ How it works:
 - Code: `src/lib/integrations/whatsapp-api.ts` (the calls and message text), `src/lib/integrations/whatsapp.ts` (connection, webhook, tools), `src/app/api/whatsapp/webhook/[hook]/route.ts`.
 - Not tried against a real WhatsApp Business number (only fakes of Meta's API and the stand-in database).
 
+### C26. Online booking (2027-01)
+
+1. Run the migration `supabase/migrations/20270111090000_bookings.sql`. It adds `booking_pages` (one per website: services, hours and rules) and `bookings`, and the `book_slot` function that saves a booking while holding a lock on the page, so two customers can't take the same time. Only the server reads and writes these tables.
+2. Run `npm run baba:setup` (adds the four `bookings_*` tools, their rules, and the Website Builder rule for "Book" buttons).
+3. Deploy. No new keys are needed:
+   - Emails (confirmation, cancellation) use the same email settings as Baba's other emails (`GMAIL_USER`, `GMAIL_APP_PASSWORD`).
+   - The calendar uses the workspace's existing Google connection (permission `calendar.events`, already asked for) or Microsoft connection (`Calendars.ReadWrite`, already asked for). A workspace without a calendar can still take bookings from its hours alone.
+
+How it works:
+- The booking page is `<your address>/book/<website's address name>`; the cancel link is `/book/<name>/cancel?token=…`. Websites link to it through `__BABA_BOOKING_URL__`, which is filled in when the site is published, like the form address.
+- The pages are plain HTML with a strict Content-Security-Policy, aren't indexed by search engines, and send no referrer. They keep working during maintenance, because they are part of customers' own websites (like website forms).
+- Limits: page views 60 per address and 600 per page every 10 minutes; booking forms 8 per address every 10 minutes and 100 per page an hour; 3 bookings per email address per page a day; cancel pages 20 per address every 10 minutes. Pressing "Book" twice within 10 minutes gives the same booking, not two.
+- Opening the cancel link only asks; the booking is cancelled when the customer presses the button (so email link checkers can't cancel it).
+- If the calendar can't be read, the page stops taking bookings and owners and admins are notified at most every 6 hours. Resuming bookings on the website's page clears the warning.
+- Cancelling from Baba (tool `bookings_cancel`) always waits for approval and is never a "trusted action". Viewers can see bookings but not change them.
+- Code: `src/lib/bookings/` (`slots.ts` free times, `rules.ts` settings, `calendar-api.ts`, `bookings.ts` booking and the Baba tools, `public-pages.ts` and `page-html.ts` the pages), `src/app/book/[slug]/route.ts`, `src/app/book/[slug]/cancel/route.ts`, `src/components/sites/bookings-panel.tsx`.
+- Not tried against a real Google or Microsoft calendar (only fakes of both APIs, the stand-in database and a real Postgres for the database function).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

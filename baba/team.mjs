@@ -11,6 +11,7 @@ import { HOSTINGER_RULES, hostingerTools } from "./hostinger-tools.mjs";
 import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
 import { WHATSAPP_RULES, whatsappTools } from "./whatsapp-tools.mjs";
+import { BOOKING_RULES, bookingTools } from "./booking-tools.mjs";
 /**
  * Baba's agent team — the single source of truth for every agent's
  * name, model, instructions and tools.
@@ -412,6 +413,7 @@ export const specialists = [
       '- Forms (contact, booking requests, sign-ups, quotes) work through Baba, without JavaScript: <form method="post" action="__BABA_FORM_ENDPOINT__"> with hidden inputs name="_form" (e.g. "contact") and name="_next" (a page of the site without the slash, e.g. "thank-you"; create that page), and a honeypot <input type="text" name="_gotcha" tabIndex={-1} autoComplete="off" aria-hidden="true" className="hidden" />. Give every field a name and a <label>. A group of checkboxes may share one name: Baba joins the ticked values with commas. Submissions reach the business on the Websites page and by email. Never use fetch() for forms.',
       "- When the design spec and the brief disagree on a fact (hours, prices, titles, services), the brief wins: use the brief's words and list the difference in your report.",
       "- Bookings and orders sent through a form are REQUESTS, not confirmations (nothing checks availability): the button says 'Request a table' or 'Send booking request', and the thank-you page says 'Thanks, we've got your request (ref K7Q2MX). We'll confirm by phone or email within <the time from the brief>.' Never write 'booked' or 'confirmed'.",
+      '- Online booking: when Baba\'s brief says online booking is on for the business, bookings are NOT a form. Every "Book" button is a plain link, <a href="__BABA_BOOKING_URL__">Book now</a>, or <a href="__BABA_BOOKING_URL__?service=<service id from the brief>">Book a check-up</a> for one service. That page (on Baba\'s address, filled in when the site is published) shows the real free times and confirms the booking by email, so build no booking form, date or time picker and no thank-you page for it; contact forms stay as they are. Without online booking in the brief, bookings are request forms as above.',
       "- Under every form, one line: 'We use these details only to reply to you. See our privacy policy.' linking to the privacy page when the site has one (if not, say in your report that one is needed). Health details (allergies, symptoms) only when the brief asks for them, as optional fields, and say in your report that the privacy policy must cover them.",
       "- After a form, Baba sends the visitor to the _next page with a short reference added (?ref=K7Q2MX). Thank-you pages show it when it's there (\"Your order number: K7Q2MX. Quote it if you call us.\"): read it in the browser after the page loads (new URLSearchParams(window.location.search).get(\"ref\"), shown only if it matches /^[A-Z0-9]{6}$/), never with useSearchParams. Disable the submit button while sending. Baba keeps a form sent twice in a row only once, so no other duplicate handling is needed.",
       "- Search and sharing: every page has a title, a description and Open Graph tags, and the site has a share image (1200x630, e.g. app/opengraph-image.png made from the design, or app/opengraph-image.tsx); check in the built HTML that og:image points to a file that exists. A local business (restaurant, shop, clinic, salon...) gets schema.org JSON-LD on the home page (e.g. Restaurant or LocalBusiness: name, address, phone, opening hours, menu or services page, price range) using only facts you were given.",
@@ -929,13 +931,14 @@ export const baba = {
     NATIVE_RULES,
     SOCIAL_RULES,
     WHATSAPP_RULES,
+    BOOKING_RULES,
     VERCEL_RULES,
     HOSTINGER_RULES,
     CLOUDFLARE_RULES,
     HEYREACH_RULES,
     CHOICE_RULES,
   ].join("\n"),
-  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
+  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...bookingTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
 };
 
 /**

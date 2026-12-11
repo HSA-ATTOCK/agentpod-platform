@@ -88,6 +88,7 @@ export type BookingRow = {
   cancelled_by: "customer" | "business" | null;
   calendar_event_id: string | null;
   calendar_provider: string | null;
+  calendar_error: string | null;
   created_at: string;
 };
 
@@ -464,6 +465,101 @@ export async function cancelByToken(slug: string, token: string, deps: BookingDe
   return { ok: true, when, service: booking.service_name, business: loaded.site.name };
 }
 
+// ---- The website's page in the app (owners and admins) ----
+
+export type SiteBooking = {
+  id: string;
+  reference: string;
+  startsAt: string;
+  when: string;
+  service: string;
+  name: string;
+  email: string;
+  phone: string | null;
+  note: string | null;
+  calendarError: string | null;
+};
+export type SiteBookingsView = {
+  url: string;
+  enabled: boolean;
+  timeZone: string;
+  services: string[];
+  calendar: string | null;
+  calendarWarnedAt: string | null;
+  upcoming: SiteBooking[];
+};
+
+/** A website's booking page and its upcoming bookings (null: no booking page, or not this workspace's website). */
+export async function siteBookingsView(workspaceId: string, siteId: string, deps: BookingDeps = {}): Promise<SiteBookingsView | null> {
+  const { data: page } = (await table("booking_pages").select("*").eq("site_id", siteId).eq("workspace_id", workspaceId).maybeSingle()) as { data: PageRow | null };
+  if (!page) return null;
+  const { data: site } = await db().from("sites").select("slug").eq("id", siteId).eq("workspace_id", workspaceId).maybeSingle();
+  if (!site) return null;
+  const s = settingsOf(page);
+  const now = (deps.now ?? Date.now)();
+  const { data } = (await table("bookings")
+    .select("*")
+    .eq("page_id", page.id)
+    .eq("workspace_id", workspaceId)
+    .eq("status", "confirmed")
+    .gt("ends_at", new Date(now).toISOString())
+    .order("starts_at", { ascending: true })
+    .limit(200)) as { data: BookingRow[] | null };
+  return {
+    url: bookingUrl(site.slug),
+    enabled: s.enabled,
+    timeZone: s.timeZone,
+    services: s.services.map(serviceLine),
+    calendar: s.calendarProvider ? `${providerName(s.calendarProvider)} calendar${s.calendarAccount ? ` (${s.calendarAccount})` : ""}` : null,
+    calendarWarnedAt: page.calendar_warned_at,
+    upcoming: (data ?? []).map((b) => ({
+      id: b.id,
+      reference: b.reference,
+      startsAt: b.starts_at,
+      when: whenLabel(s, Date.parse(b.starts_at)),
+      service: b.service_name,
+      name: b.customer_name,
+      email: b.customer_email,
+      phone: b.customer_phone,
+      note: b.note,
+      calendarError: b.calendar_error,
+    })),
+  };
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The business cancels a booking from the website's page: the customer is emailed and the time is free again. */
+export async function cancelSiteBooking(
+  scope: { workspaceId: string; userId: string },
+  siteId: string,
+  bookingId: string,
+  reason: string | null,
+  deps: BookingDeps = {},
+): Promise<{ ok: boolean; message: string }> {
+  const missing = { ok: false, message: "That booking wasn't found on this website." };
+  if (!UUID.test(bookingId) || !UUID.test(siteId)) return missing;
+  const { data: booking } = (await table("bookings").select("*").eq("id", bookingId).eq("site_id", siteId).eq("workspace_id", scope.workspaceId).maybeSingle()) as { data: BookingRow | null };
+  if (!booking) return missing;
+  const loaded = await pageForBooking(booking.page_id);
+  if (!loaded || loaded.site.workspace_id !== scope.workspaceId) return missing;
+  if (booking.status !== "confirmed") return { ok: false, message: "This booking is already cancelled." };
+  const why = (reason ?? "").replace(/\s+/g, " ").trim().slice(0, 300) || null;
+  if (!(await cancelBooking(booking, loaded, "business", why, deps))) return { ok: false, message: "This booking is already cancelled." };
+  await audit({ actorId: scope.userId, workspaceId: scope.workspaceId, action: "bookings.cancelled", targetType: "booking", targetId: booking.id, details: { reference: booking.reference } });
+  const when = whenLabel(loaded.settings, Date.parse(booking.starts_at));
+  return { ok: true, message: `Cancelled ${booking.customer_name}'s booking (${booking.service_name}, ${when}). They've been emailed and the time is free again.` };
+}
+
+/** Pauses or resumes online booking on a website (while paused, customers are asked to get in touch instead). */
+export async function setBookingPageEnabled(scope: { workspaceId: string; userId: string }, siteId: string, enabled: boolean): Promise<{ ok: boolean; message: string }> {
+  if (!UUID.test(siteId)) return { ok: false, message: "This website has no booking page." };
+  const { data } = (await table("booking_pages").update({ enabled, calendar_warned_at: null }).eq("site_id", siteId).eq("workspace_id", scope.workspaceId).select("id")) as { data: { id: string }[] | null };
+  if (!data?.length) return { ok: false, message: "This website has no booking page. Ask Baba in a chat to set up online booking." };
+  await audit({ actorId: scope.userId, workspaceId: scope.workspaceId, action: enabled ? "bookings.resumed" : "bookings.paused", targetType: "site", targetId: siteId, details: {} });
+  return { ok: true, message: enabled ? "Online booking is on again." : "Online booking is paused: customers are asked to get in touch instead." };
+}
+
 // ---- Baba's tools ----
 
 type Input = Record<string, unknown>;
@@ -513,7 +609,7 @@ async function setupTool(input: Input, scope: BookingScope) {
   if (error) return { text: `The booking page couldn't be saved: ${error.message}.`, isError: true };
   await audit({ actorId: scope.userId, workspaceId: scope.workspaceId, action: current ? "bookings.updated" : "bookings.created", targetType: "site", targetId: site.id, details: { enabled: s.enabled, services: s.services.length } });
   return {
-    text: `${describeBookingSettings(s, { siteName: site.name, url: bookingUrl(site.slug) })}\n\nSaved. On the website, every "Book" button links to ${BOOKING_URL_TOKEN} (Baba fills in this booking page's address when the site is published). If the site was built with a booking request form, ask the Website Builder to change its "Book" buttons to that link and publish again.`,
+    text: `${describeBookingSettings(s, { siteName: site.name, url: bookingUrl(site.slug) })}\n\nSaved. On the website, every "Book" button links to ${BOOKING_URL_TOKEN} (Baba fills in this booking page's address when the site is published). A button for one service links straight to it: ${s.services.map((x) => `${x.name}: ${BOOKING_URL_TOKEN}?service=${x.id}`).join("; ")}. If the site was built with a booking request form, ask the Website Builder to change its "Book" buttons to that link and publish again.`,
     isError: false,
   };
 }

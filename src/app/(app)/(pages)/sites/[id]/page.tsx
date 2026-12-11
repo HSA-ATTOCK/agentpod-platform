@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
+import { BookingsPanel } from "@/components/sites/bookings-panel";
 import { CloudflarePanel } from "@/components/sites/cloudflare-panel";
 import { VercelPanel } from "@/components/sites/vercel-panel";
 import { WebsiteFiles } from "@/components/sites/website-files";
@@ -12,11 +13,13 @@ import { Card } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { routes } from "@/config/routes";
+import { siteBookingsView } from "@/lib/bookings/bookings";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { isProductionConfigured } from "@/lib/sites/production";
 import { previewUrl } from "@/lib/sites/sites";
 import { cloudflareWebsite } from "@/lib/integrations/cloudflare-website";
 import { websitePageData } from "@/lib/sites/website-page";
+import { isAdminConfigured } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Website" };
 
@@ -34,9 +37,11 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
     .eq("workspace_id", ctx.workspace.id)
     .maybeSingle();
   if (!s) notFound();
-  const [{ data: submissions }, page] = await Promise.all([
+  // Bookings are server-only data: read for this workspace's own website (checked just above)
+  const [{ data: submissions }, page, bookings] = await Promise.all([
     ctx.supabase.from("site_form_submissions").select("id, form_name, data, created_at").eq("site_id", s.id).eq("workspace_id", ctx.workspace.id).order("created_at", { ascending: false }).limit(500),
     websitePageData(ctx, (items) => items.find((i) => i.kind === "site" && i.id === s.id), s),
+    isAdminConfigured() ? siteBookingsView(ctx.workspace.id, s.id).catch(() => null) : null,
   ]);
   const now = new Date().toISOString();
   const site: SiteRow = {
@@ -106,6 +111,7 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
               : &quot;Put this website on Cloudflare&quot; (or Vercel).
             </Card>
           )}
+          <BookingsPanel siteId={s.id} view={bookings} canManage={manage} conversationId={s.conversation_id} />
           <Suspense fallback={<Card className="p-4 text-sm text-muted">Loading files…</Card>}>
             <WebsiteFiles ctx={ctx} conversationIds={page?.conversationIds ?? (s.conversation_id ? [s.conversation_id] : [])} />
           </Suspense>
