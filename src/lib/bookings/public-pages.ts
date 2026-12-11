@@ -1,5 +1,5 @@
 import "server-only";
-import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
+import { bodyTooLarge, clientIp, rateLimitedShared, readBodyForm } from "@/lib/rate-limit";
 import { availability, bookingByToken, cancelByToken, createBooking, loadBookingPage, startedMessage, unavailable, whenLabel, type BookingDeps, type LoadedPage } from "./bookings";
 import { bookingDocument, cancelConfirmHtml, detailsHtml, doneHtml, htmlResponse, messageHtml, servicesHtml, timesHtml, type DetailValues } from "./page-html";
 import type { BookingService } from "./rules";
@@ -21,6 +21,8 @@ const SENDS_PER_ADDRESS = 8; // booking forms sent per address per 10 minutes
 const SENDS_PER_PAGE = 100; // booking forms sent per booking page per hour
 const CANCELS_PER_ADDRESS = 20; // cancel pages opened or sent per address per 10 minutes
 const TEN_MINUTES = 10 * 60_000;
+const BOOKING_BODY = 20_000; // bytes in a booking form at most
+const CANCEL_BODY = 4_000; // bytes in the cancel button's form at most
 
 type Context = { business: string; base: string };
 
@@ -109,10 +111,13 @@ export async function bookingPageGet(request: Request, slug: string, deps: Booki
   return weekPage(loaded, ctx, service, url.searchParams.get("from"), deps);
 }
 
-async function formFields(request: Request): Promise<Record<string, string> | null> {
+/** The form's text fields: "too large" over `max` bytes (counted while reading, chunked or not); null when it isn't a form. */
+async function formFields(request: Request, max: number): Promise<Record<string, string> | "too large" | null> {
   try {
+    const form = await readBodyForm(request, max);
+    if (!form) return "too large";
     const fields: Record<string, string> = {};
-    for (const [key, value] of (await request.formData()).entries()) {
+    for (const [key, value] of form.entries()) {
       if (typeof value === "string" && key.length <= 40) fields[key] = value.slice(0, 2000);
     }
     return fields;
@@ -126,7 +131,8 @@ export async function bookingPagePost(request: Request, slug: string, deps: Book
   const base = `/book/${slug}`;
   if (!/^[a-z0-9]{16,40}$/.test(slug)) return notFound(base);
   const plain = { business: "Online booking", base };
-  if (bodyTooLarge(request, 20_000)) return show(plain, "Too large", messageHtml({ title: "Too large", message: "That was too much to send. Please shorten your note." }), 413);
+  const tooLarge = () => show(plain, "Too large", messageHtml({ title: "Too large", message: "That was too much to send. Please shorten your note." }), 413);
+  if (bodyTooLarge(request, BOOKING_BODY)) return tooLarge();
   const ip = clientIp(request);
   const limited = await tooMany(
     [
@@ -136,7 +142,8 @@ export async function bookingPagePost(request: Request, slug: string, deps: Book
     plain,
   );
   if (limited) return limited;
-  const form = await formFields(request);
+  const form = await formFields(request, BOOKING_BODY);
+  if (form === "too large") return tooLarge();
   if (!form) return show(plain, "Something went wrong", messageHtml({ title: "Something went wrong", message: "That didn't work. Please go back and try again." }), 400);
 
   const result = await createBooking(slug, form, deps);
@@ -185,10 +192,11 @@ export async function cancelPageGet(request: Request, slug: string, deps: Bookin
 export async function cancelPagePost(request: Request, slug: string, deps: BookingDeps = {}): Promise<Response> {
   const base = `/book/${slug}`;
   const plain = { business: "Online booking", base };
-  if (bodyTooLarge(request, 4_000)) return notFound(base);
+  if (bodyTooLarge(request, CANCEL_BODY)) return notFound(base);
   const limited = await tooMany([[`book-cancel:${clientIp(request)}`, CANCELS_PER_ADDRESS, TEN_MINUTES]], plain);
   if (limited) return limited;
-  const form = await formFields(request);
+  const form = await formFields(request, CANCEL_BODY);
+  if (form === "too large") return notFound(base);
   const result = await cancelByToken(slug, form?.token ?? "", deps);
   if (result.ok) {
     return show({ business: result.business, base }, "Booking cancelled", messageHtml({

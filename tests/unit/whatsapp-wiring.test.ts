@@ -81,8 +81,9 @@ test("the API: owners and admins connect; Meta's webhook is checked and pauses i
   assert.match(hook, /if \(await maintenanceOn\(\)\) \{[\s\S]{0,200}status: 503/);
   assert.ok(hook.indexOf("maintenanceOn()") < hook.indexOf("handleWhatsAppWebhook("), "checked before anything is saved");
   assert.match(hook, /request\.headers\.get\("x-hub-signature-256"\)/);
-  assert.match(hook, /await request\.text\(\)/, "the signature is checked on the exact body");
-  assert.match(hook, /bodyTooLarge\(request, /);
+  // Read with a byte cap (chunked bodies too), decoded as request.text() would, and passed on untouched
+  assert.match(hook, /const raw = await readBodyText\(request, MAX_BODY\)/, "the signature is checked on the exact body");
+  assert.match(hook, /handleWhatsAppWebhook\(hook, raw, /);
 });
 
 test("the Integrations page and search show WhatsApp", () => {

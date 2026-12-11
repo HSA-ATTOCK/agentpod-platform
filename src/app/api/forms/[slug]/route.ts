@@ -6,11 +6,13 @@ import { cloudflareOriginsForSite } from "@/lib/integrations/cloudflare";
 import { vercelOriginsForSite } from "@/lib/integrations/vercel";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
-import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
+import { cleanFormFields, readFormEntries, safeNextPage } from "@/lib/sites/forms";
 import { previewUrl } from "@/lib/sites/sites";
 import { formatSubmission, newReference, sameSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
+
+const MAX_BODY = 64_000;
 
 /**
  * POST /api/forms/<slug> — receives a form on a website Baba built (preview or live).
@@ -29,23 +31,16 @@ function thanks(message: string, status = 200) {
 export async function POST(request: Request, { params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   if (!/^[a-z0-9]{16,40}$/.test(slug) || !isAdminConfigured()) return thanks("This form isn't available.", 404);
-  if (bodyTooLarge(request, 64_000)) return thanks("That message is too large.", 413);
+  if (bodyTooLarge(request, MAX_BODY)) return thanks("That message is too large.", 413);
   const ip = clientIp(request);
   if ((await rateLimitedShared(`form:${slug}:${ip}`, 5, 10 * 60_000)) || (await rateLimitedShared(`form:${slug}`, 200, 60 * 60_000))) {
     return thanks("Too many messages were sent. Please try again later.", 429);
   }
 
-  let entries: [string, unknown][] = [];
-  const type = request.headers.get("content-type") ?? "";
-  try {
-    if (type.includes("application/json")) {
-      entries = Object.entries((await request.json()) as Record<string, unknown>);
-    } else {
-      entries = [...(await request.formData()).entries()];
-    }
-  } catch {
-    return thanks("That didn't work. Please try again.", 400);
-  }
+  // Capped while reading too: a chunked upload has no Content-Length for the check above
+  const entries = await readFormEntries(request, MAX_BODY);
+  if (entries === "too large") return thanks("That message is too large.", 413);
+  if (!entries) return thanks("That didn't work. Please try again.", 400);
   const { data, controls } = cleanFormFields(entries);
   // Form name: short and plain (it appears in notifications)
   const formName = (controls._form ?? "").replace(/[^\w -]/g, "").trim().slice(0, 40) || "form";

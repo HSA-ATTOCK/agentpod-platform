@@ -558,6 +558,45 @@ test("public pages: too many tries from one address get a 'try again later' page
   assert.equal((await pp.bookingPagePost(post(BASE, bot, "203.0.113.51"), SLUG, deps)).status, 200, "another address carries on");
 });
 
+test("public pages: a booking or cancel streamed with no length, too large, is refused without reading it all", async () => {
+  const pp = await import("../../src/lib/bookings/public-pages");
+  const BASE = `/book/${SLUG}`;
+  // 1 MB offered in 1 KB pieces, no Content-Length (Transfer-Encoding: chunked); counts what was taken
+  const streamed = (path: string, ip: string) => {
+    const seen = { bytes: 0, cancelled: false };
+    const chunk = new Uint8Array(1024).fill(0x61);
+    let left = 1024;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          if (left-- <= 0) return controller.close();
+          seen.bytes += chunk.byteLength;
+          controller.enqueue(chunk);
+        },
+        cancel() {
+          seen.cancelled = true;
+        },
+      },
+      { highWaterMark: 0 },
+    );
+    const headers = { "x-forwarded-for": ip, "Content-Type": "application/x-www-form-urlencoded" };
+    return { request: new Request(`https://baba.example.test${path}`, { method: "POST", headers, body, duplex: "half" } as RequestInit), seen };
+  };
+
+  const booking = streamed(BASE, "203.0.113.60");
+  const tooLarge = await pp.bookingPagePost(booking.request, SLUG, deps);
+  assert.equal(tooLarge.status, 413);
+  assert.match(await tooLarge.text(), /That was too much to send/);
+  assert.ok(booking.seen.bytes <= 20_000 + 1024, `took ${booking.seen.bytes} bytes`);
+  assert.ok(booking.seen.cancelled, "the rest of the upload is refused");
+
+  const cancel = streamed(`${BASE}/cancel`, "203.0.113.61");
+  const refused = await pp.cancelPagePost(cancel.request, SLUG, deps);
+  assert.equal(refused.status, 404);
+  assert.ok(cancel.seen.bytes <= 4_000 + 1024, `took ${cancel.seen.bytes} bytes`);
+  assert.ok(cancel.seen.cancelled);
+});
+
 test("the website page: link, status and upcoming bookings; owners cancel and pause there, only for their own website", async () => {
   now = Date.parse("2027-01-10T12:00:00Z");
   mails = [];

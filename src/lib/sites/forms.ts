@@ -1,9 +1,27 @@
 import "server-only";
+import { readBodyForm, readBodyText } from "@/lib/rate-limit";
 
 const MAX_FIELDS = 30;
 const MAX_VALUE = 2000;
 /** All fields together (repeated fields like checkboxes are joined into one). */
 const MAX_TOTAL = 20_000;
+
+/**
+ * What a website's form sent (/api/forms/<slug>): JSON, or a urlencoded or multipart form, read with a cap
+ * of `max` bytes. "too large" when it's over the cap; null when it can't be read.
+ */
+export async function readFormEntries(request: Request, max: number): Promise<[string, unknown][] | "too large" | null> {
+  try {
+    if ((request.headers.get("content-type") ?? "").includes("application/json")) {
+      const text = await readBodyText(request, max);
+      return text === null ? "too large" : Object.entries(JSON.parse(text) as Record<string, unknown>);
+    }
+    const form = await readBodyForm(request, max);
+    return form === null ? "too large" : [...form.entries()];
+  } catch {
+    return null;
+  }
+}
 
 /** Keeps only plain text fields (no files), with size limits. Fields starting with "_" are controls, not data. */
 export function cleanFormFields(entries: Iterable<[string, unknown]>) {

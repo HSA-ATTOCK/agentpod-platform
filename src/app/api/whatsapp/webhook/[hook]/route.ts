@@ -1,6 +1,6 @@
 import { maintenanceOn } from "@/lib/platform/maintenance";
 import { handleWhatsAppWebhook, verifyWhatsAppWebhook } from "@/lib/integrations/whatsapp";
-import { bodyTooLarge } from "@/lib/rate-limit";
+import { readBodyText } from "@/lib/rate-limit";
 
 /**
  * Meta's WhatsApp webhook for one workspace's number: /api/whatsapp/webhook/<hook>.
@@ -27,9 +27,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ hoo
   if (await maintenanceOn()) {
     return new Response("Baba is down for maintenance. Please try again later.", { status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Retry-After": "600", "Cache-Control": "no-store" } });
   }
-  if (bodyTooLarge(request, MAX_BODY)) return text("Body too large.", 413);
-  const raw = await request.text().catch(() => "");
-  if (raw.length > MAX_BODY) return text("Body too large.", 413);
+  // Capped while reading (a chunked upload has no Content-Length), and decoded the way Request.text()
+  // decodes: the signature is checked on exactly this text
+  const raw = await readBodyText(request, MAX_BODY).catch(() => "");
+  if (raw === null) return text("Body too large.", 413);
   const reply = await handleWhatsAppWebhook(hook, raw, request.headers.get("x-hub-signature-256"));
   return text(reply.body, reply.status);
 }

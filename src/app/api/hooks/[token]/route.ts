@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { after } from "next/server";
 import { maintenanceOn } from "@/lib/platform/maintenance";
-import { bodyTooLarge, rateLimitedShared } from "@/lib/rate-limit";
+import { rateLimitedShared, readBodyText } from "@/lib/rate-limit";
 import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
 
 /**
@@ -28,10 +28,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   if (await rateLimitedShared(`hook:${key}`, MAX_PER_WINDOW, WINDOW_MS)) {
     return Response.json({ error: "Too many runs from this webhook. Try again later." }, { status: 429 });
   }
-  if (bodyTooLarge(request, MAX_BODY)) return Response.json({ error: "Body too large (max 20 KB)." }, { status: 413 });
-
-  const raw = await request.text().catch(() => "");
-  if (raw.length > MAX_BODY) return Response.json({ error: "Body too large (max 20 KB)." }, { status: 413 });
+  // At most 20 KB, counted while reading too (a chunked upload has no Content-Length)
+  const raw = await readBodyText(request, MAX_BODY).catch(() => "");
+  if (raw === null) return Response.json({ error: "Body too large (max 20 KB)." }, { status: 413 });
   let payload = raw;
   try {
     payload = JSON.stringify(JSON.parse(raw), null, 2);

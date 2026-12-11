@@ -1,8 +1,9 @@
-import { bodyTooLarge, clientIp, rateLimited } from "@/lib/rate-limit";
+import { bodyTooLarge, clientIp, rateLimited, readBodyText } from "@/lib/rate-limit";
 import { isBrowserNoise } from "@/lib/monitoring/error-details";
 import { reportError } from "@/lib/monitoring/report-error";
 import { whoFromCookies } from "@/lib/monitoring/who";
 
+const MAX_BODY = 32_000;
 const str = (value: unknown, max: number) => (typeof value === "string" && value.trim() ? value.slice(0, max) : undefined);
 
 /**
@@ -16,12 +17,15 @@ export async function POST(request: Request) {
   // Browsers say where a request came from; only take reports from Baba's own pages
   const site = request.headers.get("sec-fetch-site");
   if (site && site !== "same-origin") return done;
-  if (bodyTooLarge(request, 32_000)) return done;
+  if (bodyTooLarge(request, MAX_BODY)) return done;
   if (rateLimited(`errors:${clientIp(request)}`, 20, 60_000)) return done;
 
   let body: Record<string, unknown>;
   try {
-    body = (await request.json()) as Record<string, unknown>;
+    // Capped while reading too: a chunked upload has no Content-Length for the check above
+    const text = await readBodyText(request, MAX_BODY);
+    if (text === null) return done;
+    body = JSON.parse(text) as Record<string, unknown>;
   } catch {
     return done;
   }

@@ -97,8 +97,60 @@ export function clientIp(request: Request) {
   return forwarded.at(-hops) ?? forwarded[0] ?? "unknown";
 }
 
-/** Rejects bodies over `max` bytes before reading them (when the client says how big they are). */
+/**
+ * Rejects bodies over `max` bytes before reading them, when the client says how big they are. Only a first
+ * check (a chunked upload sends no Content-Length): read the body with readBodyText or readBodyForm.
+ */
 export function bodyTooLarge(request: Request, max: number) {
   const length = Number(request.headers.get("content-length") ?? "0");
   return Number.isFinite(length) && length > max;
+}
+
+/**
+ * The request's body, at most `max` bytes; null when it's larger. Refused straight away when Content-Length
+ * says so, otherwise as soon as the bytes read pass `max`, and the rest is never taken from the sender.
+ * A body that breaks off part-way throws, as request.text() does.
+ */
+async function readBodyBytes(request: Request, max: number): Promise<Uint8Array<ArrayBuffer> | null> {
+  if (bodyTooLarge(request, max)) return null;
+  if (!request.body) return new Uint8Array(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      // Stop the upload; nothing needs to wait for that
+      reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  const body = new Uint8Array(size);
+  let at = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, at);
+    at += chunk.byteLength;
+  }
+  return body;
+}
+
+/** The body as text, at most `max` bytes (null when it's larger). Decoded exactly as request.text() does. */
+export async function readBodyText(request: Request, max: number): Promise<string | null> {
+  const body = await readBodyBytes(request, max);
+  return body === null ? null : new TextDecoder().decode(body);
+}
+
+/**
+ * The body as a urlencoded or multipart form, at most `max` bytes (null when it's larger). The bytes are
+ * parsed with the request's own Content-Type, which carries the multipart boundary; anything that isn't a
+ * form throws, as request.formData() does.
+ */
+export async function readBodyForm(request: Request, max: number): Promise<FormData | null> {
+  const body = await readBodyBytes(request, max);
+  if (body === null) return null;
+  const type = request.headers.get("content-type");
+  return new Request(request.url, { method: "POST", headers: type ? { "content-type": type } : {}, body }).formData();
 }
