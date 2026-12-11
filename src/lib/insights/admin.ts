@@ -58,11 +58,11 @@ export async function setErrorResolved(_ctx: AdminContext, fingerprint: string, 
  * Marks resolved every open error last seen on an older version than the one running now.
  * Errors seen again after the list was read are left open, and any that happen again later reopen.
  */
-export async function resolveOlderVersionErrors(_ctx: AdminContext): Promise<number> {
+export async function resolveOlderVersionErrors(_ctx: AdminContext, current = process.env.BABA_VERSION): Promise<number> {
   const startedAt = new Date().toISOString();
   const { data, error } = await insightsDb().from("error_events").select("*").is("resolved_at", null).limit(1000);
   if (error) throw new Error(error.message);
-  const fingerprints = olderVersionFingerprints(data ?? [], process.env.BABA_VERSION);
+  const fingerprints = olderVersionFingerprints(data ?? [], current);
   let resolved = 0;
   for (let i = 0; i < fingerprints.length; i += 100) {
     const batch = fingerprints.slice(i, i + 100);
