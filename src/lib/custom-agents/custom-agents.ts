@@ -9,6 +9,7 @@ import { customRunCapCents } from "@/lib/baba/session-budget";
 import { GOOGLE_TOOL_NAMES, runGoogleTool } from "@/lib/integrations/google/tools";
 import { runWorkspaceTool } from "@/lib/workspace-tools/tools";
 import { canDownload } from "@/lib/baba/files";
+import { createOutputTracker, outputTimings, pollOutputs } from "@/lib/baba/output-files";
 import { babaConfig, getClaude, listSessionFiles } from "@/lib/baba/server";
 import type { AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
@@ -432,10 +433,13 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   let costCents = 0;
   let outcome = "finished";
   let toolCalls = 0;
+  // Files its own steps save for download (Claude lists them a few seconds after it stops)
+  const outputs = createOutputTracker();
   try {
     const stream = await claude.beta.sessions.events.stream(session.id, {}, { signal: controller.signal });
     await claude.beta.sessions.events.send(session.id, { events: [{ type: "user.message", content: [{ type: "text", text: task }] }] });
     for await (const event of stream as AsyncIterable<BetaManagedAgentsStreamSessionEvents>) {
+      outputs.note(event as { type: string; name?: string; input?: unknown });
       if (event.type === "agent.message") {
         const text = event.content.map((b) => (b.type === "text" ? b.text : "")).join("").trim();
         if (text) messages.push(text);
@@ -475,7 +479,13 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   try {
     // Newest version of each file name, at most 10
     const latest = new Map<string, Awaited<ReturnType<typeof listSessionFiles>>[number]>();
-    for (const file of await listSessionFiles(session.id)) if (canDownload(file) && !latest.has(file.filename)) latest.set(file.filename, file);
+    // Looked for until every file it saved is listed (only when it saved some)
+    const listed = await pollOutputs(
+      () => listSessionFiles(session.id),
+      (files) => outputs.complete(new Set(files.filter((f) => canDownload(f)).map((f) => f.filename))),
+      { tries: 1, waitMs: outputs.expecting ? outputTimings.waitMs : 0 },
+    );
+    for (const file of listed) if (canDownload(file) && !latest.has(file.filename)) latest.set(file.filename, file);
     for (const file of [...latest.values()].slice(0, 10)) {
       const download = await claude.beta.files.download(file.id);
       const uploaded = await claude.beta.files.upload({

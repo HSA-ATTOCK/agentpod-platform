@@ -78,6 +78,7 @@ import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import type { BabaStreamEvent } from "./protocol";
 import { findSessionFile, getClaude, listSessionFiles } from "./server";
+import { outputTimings, pollOutputs } from "./output-files";
 import { readChoices, type ChoiceOption } from "@/lib/chat/choices";
 
 /**
@@ -328,8 +329,9 @@ async function alreadyDecided(sessionId: string, toolUseId: string, step: { id: 
 
 /**
  * show_choices: finds each version's file among the session's files (an agent's newest file with
- * that name; indexing can lag a few seconds behind the save, so it looks again before giving up)
- * and shows the side-by-side card. Missing or unsupported files go back to Baba to fix.
+ * that name; Claude lists a file a few seconds after it's saved, 4.3 s seen live, so it looks again
+ * until all are listed, for up to outputTimings.waitMs) and shows the side-by-side card. Missing or
+ * unsupported files go back to Baba to fix.
  */
 async function showChoices(toolUseId: string, sessionId: string, emit: (event: BabaStreamEvent) => void, input: Input) {
   const read = readChoices(input);
@@ -338,17 +340,15 @@ async function showChoices(toolUseId: string, sessionId: string, emit: (event: B
     return;
   }
   const wanted = read.options.filter((o) => o.fileName).map((o) => o.fileName as string);
-  let files: Awaited<ReturnType<typeof listSessionFiles>> = [];
-  for (let attempt = 0; attempt < 4; attempt++) {
-    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1500));
-    try {
-      files = await listSessionFiles(sessionId);
-    } catch (error) {
-      console.error("[baba/show_choices]", error);
-      continue;
-    }
-    if (wanted.every((name) => files.some((f) => f.filename === name))) break;
-  }
+  const files = await pollOutputs(
+    () =>
+      listSessionFiles(sessionId).catch((error) => {
+        console.error("[baba/show_choices]", error);
+        return [] as Awaited<ReturnType<typeof listSessionFiles>>;
+      }),
+    (list) => wanted.every((name) => list.some((f) => f.filename === name)),
+    { tries: 1, waitMs: wanted.length ? outputTimings.waitMs : 0 },
+  );
   const missing = wanted.filter((name) => !files.some((f) => f.filename === name));
   if (missing.length) {
     await sendResult(

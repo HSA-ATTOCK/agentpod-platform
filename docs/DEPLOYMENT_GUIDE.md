@@ -348,7 +348,7 @@ Notes:
 3. Deploy. No new settings: replay links and HeyReach notices use `SUPABASE_SECRET_KEY`, which is already set.
 
 Notes:
-- `show_choices`: Baba saves 2 to 4 versions in `/mnt/session/outputs` and calls the tool; the server checks the files exist (it retries for a few seconds) and sends a `choices` event. The browser shows images with `?inline=1`, and fetches SVG and HTML as plain text with `?text=1` (SVG/HTML only, up to 2 MB, served as `text/plain` with `nosniff` and `default-src 'none'`). SVGs are drawn as `<img>` (scripts never run) and HTML in a sandboxed frame with its own Content-Security-Policy.
+- `show_choices`: Baba saves 2 to 4 versions in `/mnt/session/outputs` and calls the tool; the server checks the files exist (Claude lists a saved file a few seconds after it's saved, so it looks again for up to 20 seconds) and sends a `choices` event. The browser shows images with `?inline=1`, and fetches SVG and HTML as plain text with `?text=1` (SVG/HTML only, up to 2 MB, served as `text/plain` with `nosniff` and `default-src 'none'`). SVGs are drawn as `<img>` (scripts never run) and HTML in a sandboxed frame with its own Content-Security-Policy.
 - Estimates: `GET /api/baba/estimate` uses the workspace's finished tasks from the last 180 days (`src/lib/estimate.ts`). No AI call.
 - Notices: `GET /api/baba/notices` (`src/lib/notices.ts`). Read-only; viewers get none.
 - Replay: `/api/baba/share` (GET, POST, DELETE) and the public page `/replay/[token]`. What's left out is decided in `src/lib/replay.ts` (unit-tested). The page is `noindex` and sends no referrer. An unknown or stopped link shows the not-found page, but with HTTP status 200, because the page streams.

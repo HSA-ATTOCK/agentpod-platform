@@ -6,6 +6,7 @@ import type {
 import type { BabaStreamEvent } from "./protocol";
 import type { CustomToolHandler } from "./custom-tools";
 import { canDownload, type FileInfo } from "./files";
+import { createOutputTracker, outputTimings, pollOutputs } from "./output-files";
 import { followThreadFiles } from "./live-site";
 import { createProblemFinder, createProblemLog, finishedThread, type RunEvent, type RunProblem } from "./run-problems";
 import { errorMessage, getClaude, listSessionFiles } from "./server";
@@ -153,6 +154,8 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     let finished: Finished | undefined;
     /** Claude events already handled (a reconnect replays the turn and skips these). */
     const seen = new Set<string>();
+    /** Files Baba's own steps saved for download in this task (waited for at the end). */
+    const outputs = createOutputTracker();
     /** The latest error Claude reported in this turn (decides whether to carry on automatically). */
     let lastError: { type: string; message: string } | undefined;
     let autoContinues = 0;
@@ -207,6 +210,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
 
     const handle = async (event: BetaManagedAgentsStreamSessionEvents, isNew: boolean, runTools: boolean) => {
       if (event.type === "session.error") lastError = { type: event.error.type, message: event.error.message };
+      outputs.note(event as { type: string; name?: string; input?: unknown });
       if (isNew && event.type === "session.thread_created") followSpecialistFiles(event.session_thread_id, event.agent_name, event.processed_at);
       // Running again: any approval it waited for has been answered
       if (event.type === "session.status_running") awaitingApproval = false;
@@ -370,16 +374,21 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     }
     if (!finished || signal?.aborted) return;
 
-    // Files the agents saved to /mnt/session/outputs/ during this task (indexing can lag a moment)
-    for (let tries = 0; tries < 3; tries++) {
-      const files = filesToOffer(await listSessionFiles(sessionId), turnStartedAt, replies);
-      if (files.length > 0) {
-        emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
-        break;
-      }
-      if (finished.reason === "budget_reached" || finished.reason === "needs_approval") break; // don't wait on a paused task
-      await new Promise((resolve) => setTimeout(resolve, 1500));
-    }
+    // Files the agents saved to /mnt/session/outputs/ during this task. Claude lists them a few seconds
+    // after the task ends: three quick looks, and when Baba saved files itself, until they're all
+    // listed (up to outputTimings.waitMs). A paused task isn't waited on: its files come when it ends.
+    const paused = finished.reason === "budget_reached" || finished.reason === "needs_approval";
+    const { files } = await pollOutputs(
+      async () => {
+        const all = await listSessionFiles(sessionId);
+        const made = new Set(newFilesSince(all.filter((f) => canDownload(f)), turnStartedAt).map((f) => f.filename));
+        return { files: filesToOffer(all, turnStartedAt, replies), made };
+      },
+      ({ files, made }) => paused || (files.length > 0 && outputs.complete(made)),
+      { tries: 3, waitMs: outputs.expecting ? outputTimings.waitMs : 0, signal },
+    );
+    if (signal?.aborted) return;
+    if (files.length > 0) emit({ type: "files", files: files.map((f) => ({ id: f.id, name: f.filename, sizeBytes: f.size_bytes })) });
     await track?.finish(finished.reason, finished.at).catch((error) => console.error(`[${logName}] track`, error));
     emit({ ...finished, startedAt: turnStartedAt });
   } catch (error) {

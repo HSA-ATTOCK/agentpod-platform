@@ -2,7 +2,8 @@
  * Following a task on the server (src/lib/baba/stream-turn.ts) against a fake Claude API over real HTTP:
  * - Claude's event stream closes mid-task: it reconnects and catches up on what it missed, once each;
  * - a temporary error stops the task: it tells Baba to carry on from where it stopped;
- * - an error that a retry can't fix (no credit), or an old failure found later, isn't carried on.
+ * - an error that a retry can't fix (no credit), or an old failure found later, isn't carried on;
+ * - a file Baba saved is offered even when Claude lists it several seconds after the task ends.
  */
 import assert from "node:assert/strict";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
@@ -20,6 +21,9 @@ const state = {
   sent: [] as Ev[],
   /** Runs when Baba's server sends events (e.g. the automatic carry-on): what happens next on Claude's side. */
   onSend: (() => {}) as (events: Ev[]) => void,
+  /** The session's saved files on each look (1 = the first), and how many looks there were. */
+  files: undefined as ((look: number) => Record<string, unknown>[]) | undefined,
+  fileLooks: 0,
 };
 
 let n = 0;
@@ -63,7 +67,9 @@ const server = createServer(async (req, res) => {
   if (url.pathname.endsWith("/events")) return json(res, { data: state.history, next_page: null });
   if (url.pathname.startsWith("/v1/sessions/")) return json(res, { id: "sess_1", type: "session", status: "running" });
   if (url.pathname.startsWith("/v1/files")) {
-    return json(res, { data: [{ id: "file_1", type: "file", filename: "out.txt", size_bytes: 3, created_at: at(), mime_type: "text/plain" }], has_more: false, first_id: "file_1", last_id: "file_1" });
+    const look = ++state.fileLooks;
+    const data = state.files ? state.files(look) : [{ id: "file_1", type: "file", filename: "out.txt", size_bytes: 3, created_at: at(), mime_type: "text/plain" }];
+    return json(res, { data, has_more: false, first_id: data[0]?.id ?? null, last_id: data.at(-1)?.id ?? null });
   }
   res.writeHead(404).end();
 });
@@ -81,6 +87,9 @@ before(async () => {
   mod.turnTimings.autoContinueDelaysMs = [5, 5];
   mod.turnTimings.reconnectBaseMs = 5;
   mod.turnTimings.reconnectMaxMs = 20;
+  const outputs = await import("../../src/lib/baba/output-files");
+  outputs.outputTimings.checkMs = 5;
+  outputs.outputTimings.waitMs = 400;
 });
 
 after(() => {
@@ -94,6 +103,8 @@ beforeEach(() => {
   state.connections = 0;
   state.sent = [];
   state.onSend = () => {};
+  state.files = undefined;
+  state.fileLooks = 0;
 });
 
 async function run(catchUp = false) {
@@ -206,4 +217,47 @@ test("a task carried on earlier counts from the person's own message, not the au
   const { messages, finishes } = await run(true);
   assert.deepEqual(messages, ["Started", "Carried on"]);
   assert.deepEqual(finishes, ["end_turn"]);
+});
+
+const savedFile = (name: string, id = `file_${name}`) => ({ id, type: "file", filename: name, size_bytes: 11, created_at: at(), mime_type: "text/plain", downloadable: true });
+const write = (path: string) => ev("agent.tool_use", { name: "write", input: { file_path: path, content: "x" } });
+const offered = (events: BabaStreamEvent[]) => events.flatMap((e) => (e.type === "files" ? e.files.map((f) => f.name) : []));
+
+test("a file Baba saved is offered even when Claude lists it several seconds after the task ends (the live smoke test's missing file)", async () => {
+  // As on 11 December: written, task over, listed 4.3 s later (here: on the fifth look)
+  state.history = [userMessage("Make a text file"), write("/mnt/session/outputs/smoke.txt"), agentMessage("saved"), idle("end_turn")];
+  state.files = (look) => (look >= 5 ? [savedFile("smoke.txt")] : []);
+  const { events, finishes } = await run(true);
+  assert.deepEqual(offered(events), ["smoke.txt"]);
+  assert.ok(state.fileLooks >= 5);
+  assert.equal(events.at(-1)?.type, "done");
+  assert.deepEqual(finishes, ["end_turn"]);
+});
+
+test("every file Baba saved is offered, not just the first one listed", async () => {
+  state.history = [userMessage("Make two files"), write("/mnt/session/outputs/a.txt"), write("/mnt/session/outputs/b.txt"), agentMessage("Both saved"), idle("end_turn")];
+  state.files = (look) => (look >= 4 ? [savedFile("b.txt"), savedFile("a.txt")] : [savedFile("a.txt")]);
+  const { events } = await run(true);
+  assert.deepEqual(offered(events).sort(), ["a.txt", "b.txt"]);
+});
+
+test("a reply that saved nothing isn't kept waiting: three quick looks, as before", async () => {
+  state.history = [userMessage("What is 6 times 7?"), agentMessage("42"), idle("end_turn")];
+  state.files = () => [];
+  const started = Date.now();
+  const { events, finishes } = await run(true);
+  assert.equal(state.fileLooks, 3);
+  assert.ok(Date.now() - started < 300, "didn't wait for files");
+  assert.deepEqual(offered(events), []);
+  assert.deepEqual(finishes, ["end_turn"]);
+});
+
+test("a saved file that never shows up: it stops looking after the wait and still finishes", async () => {
+  state.history = [userMessage("Make a file"), write("/mnt/session/outputs/lost.txt"), agentMessage("saved"), idle("end_turn")];
+  state.files = () => [];
+  const { events, finishes } = await run(true);
+  assert.deepEqual(offered(events), []);
+  assert.equal(events.at(-1)?.type, "done");
+  assert.deepEqual(finishes, ["end_turn"]);
+  assert.equal(events.filter((e) => e.type === "error").length, 0);
 });
