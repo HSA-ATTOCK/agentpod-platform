@@ -312,3 +312,12 @@ test("live run on Haiku: the toolkit comes before the by-hand checks", async () 
   // Lengths are counted with check_text
   assert.match(find("sales_outreach"), /within its length limit \(counted with check_text\)/);
 });
+
+test("live re-run: every report lists the toolkit checks it ran, by name, with their RESULT lines", async () => {
+  const { specialists } = await load();
+  // The finance analyst ran check_xlsx three times but its report never said so (2026-12-11)
+  for (const s of specialists) {
+    if (s.system.includes("Report honestly")) assert.match(s.system, /a short 'Checks run' list naming each toolkit check you ran \(for example check_xlsx\) with its RESULT line/, s.key);
+  }
+  assert.match(specialists.find((s) => s.key === "finance_analyst")!.system, /'Checks run' list/);
+});
