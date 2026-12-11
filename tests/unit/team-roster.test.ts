@@ -321,3 +321,14 @@ test("live re-run: every report lists the toolkit checks it ran, by name, with t
   }
   assert.match(specialists.find((s) => s.key === "finance_analyst")!.system, /'Checks run' list/);
 });
+
+test("team live run: Baba gives the specialist's checked figures, never sums done in its head", async () => {
+  const { baba } = await load();
+  // Baba's own table had January's costs as £26,030 (really £25,230), and it repeated that table
+  // after the Finance Analyst had built and checked the workbook (2026-12-11)
+  assert.match(baba.system, /FIGURES: never do sums in your head/);
+  assert.match(baba.system, /calculate with code \(python3 in bash\)/);
+  assert.match(baba.system, /While a specialist works on figures, say what it is doing, not what the numbers will be/);
+  assert.match(baba.system, /give the figures from its report or the file it checked/);
+  assert.match(baba.system, /If they differ from a figure you gave earlier, say so and give the right one/);
+});
