@@ -1,9 +1,10 @@
 # Offline checks with a fake AWS (no account needed): terraform init -backend=false && terraform test
-# Covers the "no domain yet" setup (CloudFront address, live websites off) and the normal domain setup.
+# Covers the "no domain yet" setup (CloudFront address, live websites off), the normal domain setup and the AWS bill alert.
 mock_provider "aws" {
   mock_resource "aws_iam_policy" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_iam_policy/x" } }
   mock_resource "aws_lb" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb/x" } }
   mock_resource "aws_lb_target_group" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb_target_group/x" } }
+  mock_resource "aws_lb_listener" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb_listener/x" } }
   mock_resource "aws_cloudfront_function" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_cloudfront_function/x" } }
   mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_iam_role/x" } }
   mock_resource "aws_secretsmanager_secret" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_secretsmanager_secret/x" } }
@@ -27,6 +28,7 @@ mock_provider "aws" {
   mock_resource "aws_iam_policy" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_iam_policy/x" } }
   mock_resource "aws_lb" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb/x" } }
   mock_resource "aws_lb_target_group" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb_target_group/x" } }
+  mock_resource "aws_lb_listener" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_lb_listener/x" } }
   mock_resource "aws_cloudfront_function" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_cloudfront_function/x" } }
   mock_resource "aws_iam_role" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_iam_role/x" } }
   mock_resource "aws_secretsmanager_secret" { defaults = { arn = "arn:aws:service:us-east-1:123456789012:aws_secretsmanager_secret/x" } }
@@ -74,7 +76,7 @@ run "no_domain" {
     error_message = "live websites must be off"
   }
   assert {
-    condition     = length([for r in aws_security_group.alb.ingress : r if length(r.cidr_blocks) > 0]) == 0 && length(aws_security_group.alb.ingress) == 1
+    condition     = length([for r in aws_security_group.alb.ingress : r if try(length(r.cidr_blocks), 0) > 0]) == 0 && length(aws_security_group.alb.ingress) == 1
     error_message = "without a domain only CloudFront may reach the load balancer"
   }
   assert {
@@ -117,4 +119,54 @@ run "with_domain" {
     condition     = length(aws_security_group.alb.ingress) == 2 && length(aws_lb_listener_rule.from_cloudfront) == 0
     error_message = "with a domain, visitors reach the load balancer directly on 443 and 80"
   }
+}
+run "bill_alert" {
+  command = apply
+  variables {
+    budget_monthly_usd  = 150
+    budget_alert_emails = ["owner@example.com"]
+  }
+  assert {
+    condition     = length(aws_budgets_budget.monthly) == 1 && aws_budgets_budget.monthly[0].limit_amount == "150" && aws_budgets_budget.monthly[0].limit_unit == "USD" && aws_budgets_budget.monthly[0].time_unit == "MONTHLY" && aws_budgets_budget.monthly[0].budget_type == "COST"
+    error_message = "a monthly cost budget of $150 expected"
+  }
+  assert {
+    condition     = toset([for n in aws_budgets_budget.monthly[0].notification : "${n.notification_type} ${n.threshold}"]) == toset(["ACTUAL 80", "ACTUAL 100", "FORECASTED 100"])
+    error_message = "emails at 80% and 100% spent, and when the month is forecast to go over"
+  }
+  assert {
+    condition     = alltrue([for n in aws_budgets_budget.monthly[0].notification : n.subscriber_email_addresses == toset(["owner@example.com"]) && n.threshold_type == "PERCENTAGE" && n.comparison_operator == "GREATER_THAN"])
+    error_message = "every alert goes to the given email"
+  }
+  assert {
+    condition     = output.bill_alert == "Emails owner@example.com when the AWS bill passes 80% or 100% of $150 a month, or is forecast to go over."
+    error_message = "the setup says what the alert does"
+  }
+}
+run "no_bill_alert" {
+  command = apply
+  variables {
+    budget_monthly_usd  = 0
+    budget_alert_emails = ["owner@example.com"]
+  }
+  assert {
+    condition     = length(aws_budgets_budget.monthly) == 0 && output.bill_alert == "Off."
+    error_message = "a budget of 0 turns the alert off"
+  }
+}
+run "bill_alert_needs_an_email" {
+  command = plan
+  variables {
+    budget_monthly_usd  = 150
+    budget_alert_emails = []
+  }
+  expect_failures = [aws_budgets_budget.monthly]
+}
+run "bill_alert_checks_the_email" {
+  command = plan
+  variables {
+    budget_monthly_usd  = 150
+    budget_alert_emails = ["not an email"]
+  }
+  expect_failures = [var.budget_alert_emails]
 }

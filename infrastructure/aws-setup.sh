@@ -7,12 +7,15 @@
 #                                                     shows the records to add there and waits for them)
 #   Add --app-name baba to put Baba at baba.yourdomain.com instead of app.yourdomain.com, and
 #   --sites-name web for customer websites at <name>.web.yourdomain.com instead of <name>.sites.…
+#   AWS bill alert: an email when the month's AWS bill passes 80% or 100% of an amount, or is forecast
+#   to go over. On at $100 a month, to ERROR_ALERT_EMAIL (or the Gmail Baba sends from); change it with
+#   --budget 150 and --budget-email you@example.com, or turn it off with --budget 0. Later runs keep it.
 # Needs: an AWS login in this terminal (`aws configure`).
 # Safe to run again: it reuses what already exists. Run it again the same way as the first time: once there's
 # a domain, a run without it (or with another one) stops before changing anything, unless you add --change-domain.
 set -euo pipefail
 
-DOMAIN=""; DNS_ELSEWHERE=false; APP_NAME="app"; SITES_NAME="sites"; CHANGE_DOMAIN=false
+DOMAIN=""; DNS_ELSEWHERE=false; APP_NAME="app"; SITES_NAME="sites"; CHANGE_DOMAIN=false; BUDGET=""; BUDGET_EMAIL=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --dns-elsewhere|--cloudflare) DNS_ELSEWHERE=true ;;
@@ -21,6 +24,10 @@ while [ $# -gt 0 ]; do
     --app-name) APP_NAME="${2:-}"; shift ;;
     --sites-name=*) SITES_NAME="${1#*=}" ;;
     --sites-name) SITES_NAME="${2:-}"; shift ;;
+    --budget=*) BUDGET="${1#*=}" ;;
+    --budget) BUDGET="${2:-}"; shift ;;
+    --budget-email=*) BUDGET_EMAIL="${1#*=}" ;;
+    --budget-email) BUDGET_EMAIL="${2:-}"; shift ;;
     -*) printf 'Unknown option %s\n' "$1" >&2; exit 1 ;;
     *) DOMAIN="$1" ;;
   esac
@@ -31,6 +38,12 @@ for n in "$APP_NAME" "$SITES_NAME"; do
     || { printf 'The app/sites name must be one word of letters, numbers or dashes (like baba), not "%s"\n' "$n" >&2; exit 1; }
 done
 [ "$APP_NAME" != "$SITES_NAME" ] || { echo "The app and sites names must differ" >&2; exit 1; }
+# One plain email address (no spaces, quotes or backslashes: it goes into the settings file)
+EMAIL_RE='^[^@[:space:]"\\]+@[^@[:space:]"\\]+\.[^@[:space:]"\\]+$'
+[ -z "$BUDGET" ] || [[ "$BUDGET" =~ ^[0-9]+(\.[0-9]{1,2})?$ ]] \
+  || { printf 'The --budget amount must be a number of US dollars a month, like 150 (0 turns the bill alert off), not "%s"\n' "$BUDGET" >&2; exit 1; }
+[ -z "$BUDGET_EMAIL" ] || [[ "$BUDGET_EMAIL" =~ $EMAIL_RE ]] \
+  || { printf 'The --budget-email must be one email address, not "%s"\n' "$BUDGET_EMAIL" >&2; exit 1; }
 REGION="us-east-1"
 TF_VERSION="1.9.8"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -136,13 +149,13 @@ terraform init -input=false -reconfigure \
 
 # The domain the setup on AWS uses now, from Terraform's records. A run without it (or with another one)
 # would take Baba's address and the live websites off it, so that needs --change-domain.
-read -r OLD_APP OLD_SITES OLD_ROUTE53 < <(terraform show -json | python3 -c '
+read -r OLD_APP OLD_SITES OLD_ROUTE53 OLD_BUDGET OLD_BUDGET_EMAIL < <(terraform show -json | python3 -c '
 import json, sys
 try:
     resources = json.load(sys.stdin).get("values", {}).get("root_module", {}).get("resources", [])
 except ValueError:
     resources = []
-app, sites, route53 = "-", "-", "no"
+app, sites, route53, budget, email = "-", "-", "no", "-", "-"
 for r in resources:
     v = r.get("values") or {}
     if r.get("type") == "aws_acm_certificate" and r.get("name") == "app":
@@ -152,10 +165,21 @@ for r in resources:
         sites = d[2:] if d.startswith("*.") else d
     elif r.get("type") == "aws_route53_record":
         route53 = "yes"
-print(app, sites, route53)
+    elif r.get("type") == "aws_budgets_budget" and r.get("name") == "monthly":
+        try:
+            budget = "%g" % float(v.get("limit_amount"))
+        except (TypeError, ValueError):
+            pass
+        for n in v.get("notification") or []:
+            for e in n.get("subscriber_email_addresses") or []:
+                if email == "-" and e and " " not in e:
+                    email = e
+print(app, sites, route53, budget, email)
 ')
 [ "$OLD_APP" = - ] && OLD_APP=""
 [ "$OLD_SITES" = - ] && OLD_SITES=""
+[ "$OLD_BUDGET" = - ] && OLD_BUDGET=""
+[ "$OLD_BUDGET_EMAIL" = - ] && OLD_BUDGET_EMAIL=""
 CHANGES=""
 if [ -n "$OLD_APP" ] && [ "$OLD_APP" != "$APP_DOMAIN" ]; then
   CHANGES="$CHANGES
@@ -186,6 +210,25 @@ fi
 OIDC_EXISTS=false
 aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text \
   | grep -q "token.actions.githubusercontent.com" && OIDC_EXISTS=true
+# AWS bill alert: what this run asks for, else what's set up already, else $100 to the first email found
+BUDGET="${BUDGET:-${OLD_BUDGET:-100}}"
+if [ -z "$BUDGET_EMAIL" ] && [[ "$OLD_BUDGET_EMAIL" =~ $EMAIL_RE ]]; then BUDGET_EMAIL="$OLD_BUDGET_EMAIL"; fi
+for k in ERROR_ALERT_EMAIL CONTACT_EMAIL GMAIL_USER; do
+  [ -z "$BUDGET_EMAIL" ] || break
+  v="$(read_env "$k")"
+  if [[ "$v" =~ $EMAIL_RE ]]; then BUDGET_EMAIL="$v"; fi
+done
+if [[ "$BUDGET" =~ ^0+(\.0+)?$ ]]; then
+  BUDGET=0
+  echo "AWS bill alert: off (turn it on with --budget 150 --budget-email you@example.com)."
+elif [ -z "$BUDGET_EMAIL" ]; then
+  BUDGET=0
+  echo "AWS bill alert: off, because there's no email address to send it to. Add --budget-email you@example.com to turn it on."
+else
+  echo "AWS bill alert: emails $BUDGET_EMAIL when the AWS bill passes 80% or 100% of \$$BUDGET a month, or is forecast to go over (change it with --budget and --budget-email; --budget 0 turns it off)."
+fi
+if [ "$BUDGET" = 0 ]; then BUDGET_EMAILS="[]"; else BUDGET_EMAILS="[\"$BUDGET_EMAIL\"]"; fi
+
 cat > terraform.tfvars <<EOF
 # Written by infrastructure/aws-setup.sh (it rewrites this file each run)
 region          = "$REGION"
@@ -199,6 +242,9 @@ optional_secret_keys = [${OPTIONAL_PRESENT# }]
 
 github_repository           = "HSA-ATTOCK/agentpod-platform"
 create_github_oidc_provider = $([ "$OIDC_EXISTS" = true ] && echo false || echo true)
+
+budget_monthly_usd  = $BUDGET
+budget_alert_emails = $BUDGET_EMAILS
 EOF
 echo "Wrote terraform.tfvars"
 

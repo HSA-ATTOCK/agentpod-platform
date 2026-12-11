@@ -115,6 +115,7 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Health endpoint; structured error logs; alert webhook; CloudWatch alarms | VERIFIED (health); IMPLEMENTED (alerts) |
 | Docker image (standalone server, non-root, health check) | PARTIAL: the standalone server was built and run and its health check passed; the full image build was blocked here by registry rate limits |
 | Terraform for AWS (ECS Fargate, ALB + HTTPS, ECR, Secrets Manager, S3 + CloudFront, IAM, alarms) | IMPLEMENTED (`terraform validate` passes) |
+| AWS bill alert (AWS Budgets: emails at 80% and 100% of a monthly amount, and when forecast to go over; set by the setup script, kept on later runs) | PARTIAL: tested offline with `terraform test` against a fake AWS and the setup script against fake commands; not yet applied to a real AWS account |
 | CI on every push; manual deploy workflow (OIDC, automatic rollback) | VERIFIED (CI); IMPLEMENTED (deploy) |
 | Deploy workflow: checks first, confirms the new version answers, optional auto-deploy (`AUTO_DEPLOY_BRANCH`), smoke test after deploying | IMPLEMENTED (`actionlint` passes; not yet run on GitHub) |
 | Admin → System health: live version and the branch's updates not yet live | VERIFIED against a test server with real GitHub data; needs `BABA_GITHUB_TOKEN` in production (private repository) |

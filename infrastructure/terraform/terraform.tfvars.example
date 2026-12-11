@@ -11,3 +11,8 @@ optional_secret_keys = []
 
 github_repository = "HSA-ATTOCK/agentpod-platform"
 # create_github_oidc_provider = false  # only if this AWS account already has GitHub's OIDC provider
+
+# AWS bill alert: an email when this month's AWS bill passes 80% or 100% of the amount, or is forecast
+# to go over (covers the whole AWS account). 0 = off.
+budget_monthly_usd  = 100
+budget_alert_emails = ["you@example.com"]

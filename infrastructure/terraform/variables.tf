@@ -72,3 +72,23 @@ variable "excluded_az_ids" {
   type        = list(string)
   default     = ["use1-az3"]
 }
+
+variable "budget_monthly_usd" {
+  description = "AWS bill alert: an amount in US dollars a month. You get an email when this month's AWS bill passes 80% or 100% of it, or is forecast to go over. Covers everything in this AWS account. 0 turns it off."
+  type        = number
+  default     = 0
+  validation {
+    condition     = var.budget_monthly_usd >= 0
+    error_message = "The monthly amount for the AWS bill alert can't be negative."
+  }
+}
+
+variable "budget_alert_emails" {
+  description = "Who gets the AWS bill alert emails"
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = alltrue([for e in var.budget_alert_emails : can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", e))])
+    error_message = "Each AWS bill alert address must be an email address."
+  }
+}

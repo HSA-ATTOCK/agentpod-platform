@@ -63,3 +63,8 @@ output "github_variables" {
     APP_URL            = local.app_url
   }
 }
+
+output "bill_alert" {
+  description = "What the AWS bill alert does"
+  value       = length(aws_budgets_budget.monthly) == 0 ? "Off." : format("Emails %s when the AWS bill passes 80%% or 100%% of $%v a month, or is forecast to go over.", join(", ", var.budget_alert_emails), var.budget_monthly_usd)
+}

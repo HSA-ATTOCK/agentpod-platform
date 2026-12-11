@@ -22,13 +22,15 @@ const cert = (name: "app" | "sites", domain: string): Resource => ({
 });
 const route53 = (name: string): Resource => ({ type: "aws_route53_record", name, values: { zone_id: "Z123" } });
 
-function run(args: string[], resources: Resource[] | null) {
+function run(args: string[], resources: Resource[] | null, settings: Record<string, string> = {}) {
   const root = mkdtempSync(join(tmpdir(), "aws-setup-"));
   try {
     mkdirSync(join(root, "infrastructure/terraform"), { recursive: true });
     copyFileSync("infrastructure/aws-setup.sh", join(root, "infrastructure/aws-setup.sh"));
     const env = ["SUPABASE_SECRET_KEY", "ANTHROPIC_API_KEY", "BABA_AGENT_ID", "BABA_ENVIRONMENT_ID", "INTEGRATIONS_ENCRYPTION_KEY", "GMAIL_USER", "GMAIL_APP_PASSWORD", "VAPID_PUBLIC_KEY", "VAPID_PRIVATE_KEY"];
-    writeFileSync(join(root, ".env.local"), env.map((k) => `${k}=dummy-${k.toLowerCase()}`).join("\n") + "\n");
+    // Later lines win (as in the script's reader), so `settings` can replace a dummy value
+    const lines = [...env.map((k) => `${k}=dummy-${k.toLowerCase()}`), ...Object.entries(settings).map(([k, v]) => `${k}=${v}`)];
+    writeFileSync(join(root, ".env.local"), lines.join("\n") + "\n");
     const state = resources === null ? { format_version: "1.0" } : { format_version: "1.0", values: { root_module: { resources: resources.map((r) => ({ ...r, address: `${r.type}.${r.name}`, mode: "managed" })) } } };
     writeFileSync(join(root, "state.json"), JSON.stringify(state));
     const bin = join(root, "bin");
@@ -138,4 +140,61 @@ test("a Route 53 setup's suggested command has no --dns-elsewhere", () => {
   assert.notEqual(r.code, 0, r.out);
   assert.match(r.out, /bash infrastructure\/aws-setup\.sh smartbaba\.com --app-name baba\b/);
   assert.doesNotMatch(r.out, /aws-setup\.sh smartbaba\.com --dns-elsewhere/);
+});
+
+// ---- AWS bill alert ----
+
+const budget = (amount: string, email: string): Resource => ({
+  type: "aws_budgets_budget",
+  name: "monthly",
+  values: { limit_amount: amount, limit_unit: "USD", notification: [{ notification_type: "ACTUAL", threshold: 80, subscriber_email_addresses: [email] }] },
+});
+const budgetLines = (tfvars: string) => ({
+  amount: /budget_monthly_usd\s*=\s*([0-9.]+)/.exec(tfvars)?.[1],
+  emails: /budget_alert_emails\s*=\s*(\[.*\])/.exec(tfvars)?.[1],
+});
+
+test("bill alert: a first setup turns it on at $100 a month, to the error-alert email", () => {
+  const r = run([], null, { ERROR_ALERT_EMAIL: "owner@example.com" });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(budgetLines(r.tfvars), { amount: "100", emails: '["owner@example.com"]' });
+  assert.match(r.out, /AWS bill alert: emails owner@example\.com .*\$100 a month/);
+});
+
+test("bill alert: with no error-alert email it goes to the Gmail account Baba sends from", () => {
+  const r = run([], null, { GMAIL_USER: "sender@gmail.com" });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(budgetLines(r.tfvars), { amount: "100", emails: '["sender@gmail.com"]' });
+});
+
+test("bill alert: --budget and --budget-email set it, --budget 0 turns it off", () => {
+  const set = run(["--budget", "250", "--budget-email=boss@example.com"], null, { ERROR_ALERT_EMAIL: "owner@example.com" });
+  assert.equal(set.code, 0, set.out);
+  assert.deepEqual(budgetLines(set.tfvars), { amount: "250", emails: '["boss@example.com"]' });
+  const off = run(["--budget=0"], null, { ERROR_ALERT_EMAIL: "owner@example.com" });
+  assert.equal(off.code, 0, off.out);
+  assert.equal(budgetLines(off.tfvars).amount, "0");
+  assert.match(off.out, /AWS bill alert: off/);
+});
+
+test("bill alert: running again keeps the amount and email chosen before", () => {
+  const r = run([], [budget("250.0", "boss@example.com")], { ERROR_ALERT_EMAIL: "owner@example.com" });
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(budgetLines(r.tfvars), { amount: "250", emails: '["boss@example.com"]' });
+});
+
+test("bill alert: a wrong amount or email stops before anything changes", () => {
+  for (const args of [["--budget", "lots"], ["--budget", "-5"], ["--budget-email", "not-an-email"], ["--budget-email", 'x@y.com"]']]) {
+    const r = run(args, null);
+    assert.notEqual(r.code, 0, `${args.join(" ")}: ${r.out}`);
+    assert.equal(r.applied, false);
+    assert.equal(r.tfvars, "", "the settings file isn't written");
+  }
+});
+
+test("bill alert: no email address anywhere turns it off and says how to add one", () => {
+  const r = run([], null);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(budgetLines(r.tfvars).amount, "0");
+  assert.match(r.out, /AWS bill alert: off.*--budget-email/s);
 });
