@@ -200,3 +200,11 @@ test("live toolkit test refuses anything but Haiku 5.5 at low effort", async () 
   const pricey = { ...team, specialists: [{ ...team.specialists[0], model: { id: "claude-sonnet-5-5", effort: "medium" } }] };
   assert.throws(() => live.assertCheapModels(pricey), /not claude-haiku-5-5 at low effort/);
 });
+
+test("the live test reads the key from BABA_TEST_CLAUDE_KEY first, because cloud sessions hold back ANTHROPIC_API_KEY", async () => {
+  const live = (await import("../../tests/live/toolkit-live.mjs")) as unknown as { liveApiKey: (env: Record<string, string | undefined>) => string };
+  assert.equal(live.liveApiKey({ BABA_TEST_CLAUDE_KEY: "from-baba", ANTHROPIC_API_KEY: "from-anthropic" }), "from-baba");
+  assert.equal(live.liveApiKey({ ANTHROPIC_API_KEY: "from-anthropic" }), "from-anthropic");
+  assert.equal(live.liveApiKey({ BABA_TEST_CLAUDE_KEY: "  ", ANTHROPIC_API_KEY: "" }), "");
+  assert.equal(live.liveApiKey({}), "");
+});

@@ -1,5 +1,7 @@
 /**
- * npm run test:toolkit-live: real agents use the toolkit (needs ANTHROPIC_API_KEY; costs real money).
+ * npm run test:toolkit-live: real agents use the toolkit (costs real money). Needs a Claude API key in
+ * BABA_TEST_CLAUDE_KEY or ANTHROPIC_API_KEY: cloud sessions hold back ANTHROPIC_API_KEY, so there the
+ * key goes in BABA_TEST_CLAUDE_KEY.
  *
  * Everything runs on TEST COPIES, never on the agents in baba.lock.json:
  *   - the skill "baba-toolkit-test", the environment "Baba toolkit test", and agents named
@@ -27,6 +29,11 @@ export const AGENT_PREFIX = "TEST toolkit – ";
 export const SESSION_BUDGET_USD = 0.5;
 export const TOTAL_BUDGET_USD = 5;
 export const SESSION_TIMEOUT_MS = 15 * 60 * 1000;
+
+/** The key for the live test: BABA_TEST_CLAUDE_KEY first (cloud sessions hold back ANTHROPIC_API_KEY), then ANTHROPIC_API_KEY. */
+export function liveApiKey(env) {
+  return (env.BABA_TEST_CLAUDE_KEY || "").trim() || (env.ANTHROPIC_API_KEY || "").trim();
+}
 
 /** Spec "What changes in the agents' instructions": the tools that fit each agent's work. */
 export const FITTING = {
@@ -250,8 +257,9 @@ export async function runLive({ client, team, checksDir, only = [], log = consol
 }
 
 async function main() {
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log("ANTHROPIC_API_KEY isn't set: this test runs real agents and needs a key in the environment.");
+  const apiKey = liveApiKey(process.env);
+  if (!apiKey) {
+    console.log("No Claude API key: this test runs real agents and needs one in BABA_TEST_CLAUDE_KEY (or ANTHROPIC_API_KEY).");
     process.exitCode = 1;
     return;
   }
@@ -261,7 +269,7 @@ async function main() {
   const onlyAt = process.argv.indexOf("--only");
   const only = onlyAt === -1 ? [] : process.argv.slice(onlyAt + 1);
   const checksDir = process.env.BABA_CHECKS_DIR || "/tmp/baba-work/checks/";
-  const result = await runLive({ client: new Anthropic(), team, checksDir, only });
+  const result = await runLive({ client: new Anthropic({ apiKey }), team, checksDir, only });
   console.log(`\nTotal cost: $${result.total.toFixed(2)}. Report: ${join(checksDir, "live-report.md")}`);
   if (result.left.length || result.listed.length) console.log(`LEFT BEHIND (remove by hand): ${[...result.left, ...result.listed].join("; ")}`);
   console.log(result.pass ? "PASS: every scenario ran a fitting toolkit check and named it in its report." : "FAIL: see the report.");
