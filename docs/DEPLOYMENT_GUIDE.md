@@ -10,7 +10,7 @@ Three ways to run Baba, from simplest to fullest. All use your existing Supabase
 
 Before any of them:
 
-1. Apply the database migrations (`supabase/migrations/`, in order) to your Supabase project. They are already applied to the current project.
+1. Apply the database migrations (`supabase/migrations/`, in order) to your Supabase project. They are already applied to the current project. Deploys never run them: when an update adds one, run it yourself (each section below says which). If one is forgotten, Admin → System health → **Database tables** names each missing table and the migration file to run, and the AWS deploy warns about it on its run.
 2. Fill in the server settings (copy `.env.example`). Required: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`, `ANTHROPIC_API_KEY`, `NEXT_PUBLIC_SITE_URL`, a long random `INTEGRATIONS_ENCRYPTION_KEY`, Gmail settings for email.
 3. Run `npm run baba:setup` once (creates or updates the agents on Claude; prints `BABA_AGENT_ID` and `BABA_ENVIRONMENT_ID`).
 4. Make yourself master admin: `npm run admin:bootstrap -- you@example.com` (after signing up).
@@ -119,7 +119,7 @@ One-time GitHub setup (GitHub → the repository → Settings → Secrets and va
 - Secret `AWS_DEPLOY_ROLE_ARN` = the `github_deploy_role_arn` output. Terraform created this role: GitHub signs in through OIDC, and the role can only push the app image and restart the app service. No AWS keys are stored in GitHub.
 - Variables: the four in the `github_variables` output (`AWS_REGION`, `ECR_REPOSITORY_URL`, `ECS_CLUSTER`, `APP_URL`), plus `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` from `.env.local`.
 
-Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the code you want live, environment `production`). It runs the checks (type check, lint, unit tests), builds the image, pushes it, rolls out, waits until healthy, and then checks that `/api/health` answers with the **new** version (if the new version fails to start, AWS quietly keeps the old one; the run then fails and says so). The first run takes about 10 minutes.
+Then: GitHub → Actions → **Deploy to AWS** → Run workflow (branch with the code you want live, environment `production`). It runs the checks (type check, lint, unit tests), builds the image, pushes it, rolls out, waits until healthy, and then checks that `/api/health` answers with the **new** version (if the new version fails to start, AWS quietly keeps the old one; the run then fails and says so). Then it asks the new version which database tables it needs that aren't there: if a migration hasn't been run, the run shows a **Database migrations not run** warning (and its summary lists the files to run in the Supabase SQL editor, in order). That warning doesn't fail the deploy. The first run takes about 10 minutes.
 
 **Which version is live:** Admin → System health → *Live version* shows the commit, branch and build time, and lists the branch's updates that aren't live yet ("3 updates aren't live yet", with a **Deploy now** link). The admin overview shows a short notice whenever something isn't live. For a private repository this needs `BABA_GITHUB_TOKEN` (C2).
 
@@ -493,7 +493,7 @@ How it works:
 
 ## Health and monitoring
 
-- `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).
+- `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from). `GET /api/health?tables=1` also lists the migrations not run yet (`tables.missing`: each file with its missing tables); the answer is reused for a minute, and a missing table never changes the status code.
 - Server errors are logged as one JSON line each (`"level":"error"`); CloudWatch counts them and alarms above 10 in 5 minutes. Set `ALERT_WEBHOOK_URL` (e.g. a Slack incoming webhook) to get a message for each error.
 - Error emails: every server error, browser error, error or warning the app catches and logs, refused database write from a page, failed Baba task, and problem inside a task that carried on (a tool or website the agent couldn't use, a specialist's failed step, an error Claude reported) is recorded in **Admin → Errors** and emailed to `ERROR_ALERT_EMAIL` (or `GMAIL_USER`) with what happened, the page, the user and workspace, the browser, the time, the app version and the stack trace. Repeats are grouped (one email per error every 30 minutes, at most 30 an hour). Secrets in addresses and messages are hidden. Code: `src/lib/monitoring/`, `src/instrumentation.ts`, `src/instrumentation-client.ts`, `/api/errors`.
 - Admin → System health shows the state of every dependency, and which version is live (see C3).

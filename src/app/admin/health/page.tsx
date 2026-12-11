@@ -18,11 +18,20 @@ async function Content() {
     <div className="space-y-8">
       <div className="grid gap-3 sm:grid-cols-2">
         {checks.map((c) => (
-          <div key={c.name} className="flex items-start gap-3 rounded-card border border-border bg-surface p-4">
-            {c.ok ? <CircleCheck aria-hidden="true" className="mt-0.5 size-5 text-success" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-5 text-warning" />}
-            <div>
+          <div key={c.name} className={`flex items-start gap-3 rounded-card border p-4 ${c.items?.length ? "border-warning/40 bg-warning/5 sm:col-span-2" : "border-border bg-surface"}`}>
+            {c.ok ? <CircleCheck aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-success" /> : <CircleAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0 text-warning" />}
+            <div className="min-w-0">
               <p className="text-sm font-medium text-foreground">{c.name}</p>
               <p className="text-xs text-muted">{c.detail}</p>
+              {c.items?.length ? (
+                <ul className="mt-2 space-y-1 text-xs text-foreground">
+                  {c.items.map((item) => (
+                    <li key={item} className="break-words font-mono">
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
           </div>
         ))}

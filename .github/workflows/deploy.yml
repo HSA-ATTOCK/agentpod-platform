@@ -101,14 +101,19 @@ jobs:
           aws ecs wait services-stable --cluster "${{ vars.ECS_CLUSTER }}" --services web
 
       # "Stable" is also what AWS says after rolling back to the old version, so check which
-      # version actually answers.
+      # version actually answers. Then, as deploys don't run database migrations, warn about any this
+      # version needs that haven't been run (a warning on this run, never a failure).
       - name: Check the new version is live
         run: |
           TAG="${GITHUB_SHA::12}"
           for _ in $(seq 1 24); do
             BODY="$(curl -fsS "${{ vars.APP_URL }}/api/health" || true)"
             LIVE="$(printf '%s' "$BODY" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("version") or "")' 2>/dev/null || true)"
-            if [ "$LIVE" = "$TAG" ]; then echo "Live: $TAG ($BODY)"; exit 0; fi
+            if [ "$LIVE" = "$TAG" ]; then
+              echo "Live: $TAG ($BODY)"
+              { curl -fsS "${{ vars.APP_URL }}/api/health?tables=1" || true; } | node scripts/deploy-check-tables.mjs || true
+              exit 0
+            fi
             echo "Waiting for $TAG to answer (now: ${LIVE:-no answer})"
             sleep 5
           done

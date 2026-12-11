@@ -6,6 +6,7 @@ import { isEmailConfigured } from "@/lib/email/mailer";
 import { isGoogleConfigured } from "@/lib/integrations/google/oauth";
 import type { AccountStatus } from "./account";
 import type { AdminContext } from "./admin";
+import { checkTables, missingByMigration, type TableReader } from "./database-tables";
 
 /** Read-only queries for the admin dashboard. All take an AdminContext (secret-key client). */
 
@@ -258,7 +259,33 @@ export async function listFailedTasks(ctx: AdminContext) {
   return data ?? [];
 }
 
-export type HealthCheck = { name: string; ok: boolean; detail: string };
+/** `items`: a list shown under the detail (e.g. the migrations to run). */
+export type HealthCheck = { name: string; ok: boolean; detail: string; items?: string[] };
+
+/**
+ * Whether the database has every table this version needs (src/lib/platform/database-tables.ts).
+ * Deploys don't run migrations, so a forgotten one shows here, with the file to run for each table.
+ */
+export async function databaseTablesCheck(ctx: AdminContext): Promise<HealthCheck> {
+  const name = "Database tables";
+  const { checked, missing, failed } = await checkTables(ctx.db as unknown as TableReader);
+  const notChecked = failed.length
+    ? `Couldn't check ${failed.length} table${failed.length === 1 ? "" : "s"}: ${failed
+        .slice(0, 3)
+        .map((f) => `${f.table} (${f.error})`)
+        .join(", ")}${failed.length > 3 ? ", …" : ""}`
+    : "";
+  if (missing.length) {
+    return {
+      name,
+      ok: false,
+      detail: `${missing.length} of ${checked} tables this version needs aren't in the database, so the features that use them fail. Deploys don't run migrations: run these in the Supabase SQL editor, in this order.${notChecked ? ` ${notChecked}.` : ""}`,
+      items: missingByMigration(missing).map((m) => `${m.migration}: ${m.tables.join(", ")}`),
+    };
+  }
+  if (failed.length) return { name, ok: false, detail: notChecked };
+  return { name, ok: true, detail: `All ${checked} tables are there` };
+}
 
 /**
  * Whether the agents on Claude have this version's instructions. They live on Claude, not in the
@@ -291,6 +318,7 @@ export async function healthChecks(ctx: AdminContext): Promise<HealthCheck[]> {
   const started = Date.now();
   const { error } = await ctx.db.from("platform_settings").select("id").eq("id", 1).single();
   checks.push({ name: "Database", ok: !error, detail: error ? error.message : `Responding (${Date.now() - started} ms)` });
+  checks.push(error ? { name: "Database tables", ok: false, detail: "Not checked: the database didn't answer" } : await databaseTablesCheck(ctx));
   checks.push({
     name: "Claude (Anthropic API)",
     ok: Boolean(process.env.ANTHROPIC_API_KEY && process.env.BABA_AGENT_ID && process.env.BABA_ENVIRONMENT_ID),

@@ -1,6 +1,7 @@
 # Changelog
 
 ## 2027-01-06
+- **New: Admin → System health shows database migrations that haven't been run.** Deploys don't run migrations (each is run by hand in the Supabase SQL editor), so a forgotten one used to show up only as errors, or not at all where a feature ignores them. The new **Database tables** check asks the database for every table the app needs and names each missing one with the migration file that creates it, in the order to run them. Each deploy also warns on its GitHub run (**Database migrations not run**, with the same list) as soon as the new version answers; the deploy itself doesn't fail. A unit test keeps the list of tables in step with `supabase/migrations/`.
 - **New: online booking for your websites.** Customers can pick a free time and book straight from a website Baba made, without phoning or emailing you. Say "set up online booking for my website" and Baba asks for your services (name and length), opening hours and time zone, then turns it on and updates the website's "Book" buttons.
   - The booking page shows only times that are really free: inside your hours, not on closed days, and (if you connect your Google or Microsoft calendar) not when your calendar is busy. Two people can't book the same time.
   - The customer gets a confirmation email with a link to cancel. Each booking is added to your calendar.
