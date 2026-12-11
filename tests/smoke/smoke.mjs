@@ -41,6 +41,19 @@ export function secondModelFrom(env) {
 }
 
 /**
+ * A failed step's message: the first line, and for a Playwright timeout what it was waiting for
+ * (two waits in one step otherwise read the same), and whether the thing was there all along.
+ */
+export function stepFailure(error) {
+  if (!(error instanceof Error)) return String(error);
+  const [first, ...rest] = error.message.split("\n");
+  const waiting = rest.map((line) => line.trim().match(/^- (waiting for .+)$/)?.[1]).find(Boolean);
+  if (!waiting) return first;
+  const stillThere = / to be (detached|hidden)$/.test(waiting) && rest.some((line) => /locator resolved to visible/.test(line));
+  return `${first} (${waiting}${stillThere ? "; it was still there" : ""})`;
+}
+
+/**
  * Runs the smoke test. Returns { ok, steps, cost }. Never throws.
  * For tests of this script: `setupContext(context)` runs before the page opens, `signedIn` skips
  * signing in (the context already has a session), `checkWorkspaceName` / `checkHealth: false` skip those checks.
@@ -80,7 +93,7 @@ export async function smoke({
       log(`  ✓ ${name} (${seconds}s)${detail ? `: ${detail}` : ""}`);
     } catch (error) {
       const seconds = ((Date.now() - started) / 1000).toFixed(1);
-      const message = error instanceof Error ? error.message.split("\n")[0] : String(error);
+      const message = stepFailure(error);
       steps.push({ name, ok: false, seconds, detail: message });
       log(`  ✗ ${name} (${seconds}s): ${message}`);
       throw error;
