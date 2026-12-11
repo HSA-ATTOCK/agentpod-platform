@@ -1,10 +1,12 @@
-// Visual check: node check_site.mjs <base-url> /about /menu ...  (screenshots in ./qa-shots/)
+// Visual check: node check_site.mjs <base-url> /about /menu ...  (screenshots in qa-shots/ next to this file; it prints their full paths)
 import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import chromium from "@sparticuz/chromium";
 import puppeteer from "puppeteer-core";
 const [base, ...rest] = process.argv.slice(2);
 const pages = ["/", ...rest];
-mkdirSync("qa-shots", { recursive: true });
+const SHOTS = fileURLToPath(new URL("./qa-shots/", import.meta.url));
+mkdirSync(SHOTS, { recursive: true });
 const browser = await puppeteer.launch({ args: chromium.args, executablePath: await chromium.executablePath(), headless: true });
 let problems = 0;
 for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]]) {
@@ -15,6 +17,11 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
     page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
     page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
     await page.goto(base.replace(/\/$/, "") + (path === "/" ? "" : path), { waitUntil: "networkidle0" });
+    // Lazy images (next/image) only load near the screen: load them all, so they can be checked and show in the screenshots
+    await page.evaluate(() => Promise.all([...document.images].map((img) => {
+      if (img.loading === "lazy") img.loading = "eager";
+      return img.complete ? null : new Promise((done) => { img.addEventListener("load", done, { once: true }); img.addEventListener("error", done, { once: true }); setTimeout(done, 10000); });
+    })));
     const found = await page.evaluate(() => {
       const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
       const rgba = (c) => { ctx.clearRect(0, 0, 1, 1); ctx.fillStyle = "#000"; ctx.fillStyle = c; ctx.fillRect(0, 0, 1, 1); const d = ctx.getImageData(0, 0, 1, 1).data; return [d[0], d[1], d[2], d[3] / 255]; };
@@ -32,7 +39,7 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
       }
       if (document.documentElement.scrollWidth > innerWidth + 1) out.push("page scrolls sideways (something is too wide)");
       if (document.querySelectorAll("h1").length !== 1) out.push(`${document.querySelectorAll("h1").length} h1 headings (should be 1)`);
-      for (const img of document.querySelectorAll("img")) { if (!img.hasAttribute("alt")) out.push(`image without alt: ${img.src}`); if (!img.naturalWidth) out.push(`image doesn't load: ${img.src}`); }
+      for (const img of document.querySelectorAll("img")) { if (!img.hasAttribute("alt")) out.push(`image without alt: ${img.src}`); if (!img.complete) out.push(`image still loading after 10 seconds (too big or too slow?): ${img.src}`); else if (!img.naturalWidth) out.push(`image doesn't load: ${img.src}`); }
       for (const r of performance.getEntriesByType("resource")) if (r.initiatorType === "img" && r.encodedBodySize > 600000) out.push(`heavy image (${Math.round(r.encodedBodySize / 1024)} KB, resize it): ${r.name}`);
       for (const f of document.querySelectorAll("iframe")) out.push(`embedded frame (Baba's hosting blocks it; use a link instead): ${f.src || "(no src)"}`);
       for (const form of document.querySelectorAll("form")) if (form.method === "post" && !/__BABA_FORM_ENDPOINT__/.test(form.getAttribute("action") || "")) out.push(`form not sent through Baba (action="${form.getAttribute("action") || ""}")`);
@@ -41,19 +48,20 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
       if (unfinished) out.push("visible unfinished text: " + [...new Set(unfinished.map((t) => t.trim()))].slice(0, 4).join(" | "));
       return out;
     });
-    const name = `${size}${path === "/" ? "-home" : path.replace(/\//g, "-")}`;
-    await page.screenshot({ path: `qa-shots/${name}.png`, fullPage: true });
+    const name = `${size}-${path.replace(/^\/+|\/+$/g, "").replace(/\//g, "-") || "home"}`;
+    const whole = `${SHOTS}${name}.png`;
+    await page.screenshot({ path: whole, fullPage: true });
     // A tall full-page image is shrunk a lot before you see it, so also save screen-sized parts that stay sharp
     const total = await page.evaluate(() => document.documentElement.scrollHeight);
     const parts = [];
     for (let y = 0, n = 1; y < total && n <= 12; y += height, n++) {
-      const part = `qa-shots/${name}-part${n}.png`;
+      const part = `${SHOTS}${name}-part${n}.png`;
       await page.screenshot({ path: part, clip: { x: 0, y, width, height: Math.min(height, total - y) }, captureBeyondViewport: true });
       parts.push(part);
     }
     const all = [...new Set([...found, ...errors])];
     problems += all.length;
-    console.log(`${all.length ? "PROBLEMS" : "OK"}  ${size} ${path}  look at: ${parts.join(" ")}  (whole page: qa-shots/${name}.png)${all.map((p) => `\n  - ${p}`).join("")}`);
+    console.log(`${all.length ? "PROBLEMS" : "OK"}  ${size} ${path}  look at: ${parts.join(" ")}  (whole page: ${whole})${all.map((p) => `\n  - ${p}`).join("")}`);
     await page.close();
   }
 }

@@ -348,3 +348,17 @@ test("team live run: Baba gives the specialist's checked figures, never sums don
   assert.match(baba.system, /give the figures from its report or the file it checked/);
   assert.match(baba.system, /If they differ from a figure you gave earlier, say so and give the right one/);
 });
+
+test("agents don't turn a count of 0 into a failed step, and open only the screenshot paths check_site printed (Admin → Errors, 2026-12-10)", async () => {
+  const { specialists, baba } = await load();
+  // Every agent gets FILE_RULE, so check the rule in each one's instructions
+  for (const a of [...specialists, baba]) {
+    assert.match(a.system, /grep -c[^.]*\|\| true/, `${a.name}: grep -c that may count 0 needs || true`);
+  }
+  const qa = specialists.filter((a) => a.system.includes("check_site.mjs"));
+  assert.ok(qa.length >= 2, "the Website Builder and QA Reviewer get the QA tools");
+  for (const a of qa) {
+    assert.match(a.system, /copy (each|the) full path[^.]*exactly/i, `${a.name}: read screenshots by the paths check_site printed`);
+    assert.match(a.system, /never (type|guess) a screenshot (name|path)/i, a.name);
+  }
+});

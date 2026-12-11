@@ -96,3 +96,28 @@ test("each problem is reported once, and old ones (an old chat opened again) not
   log.take({ id: "d" });
   assert.equal(log.take({ id: "a", at: now }), true, "forgotten once the log is full");
 });
+
+test("a command that ends by counting matches (grep -c) and counts 0 is an answer, not a failed step", () => {
+  // grep -c prints 0 and exits 1 when nothing matches, so bash reports the step as failed (Admin → Errors, 2026-12-10)
+  const bash = (id: string, command: string, output: string) => [
+    { id: `${id}u`, type: "agent.tool_use", name: "bash", input: { command } },
+    { id: `${id}r`, type: "agent.tool_result", tool_use_id: `${id}u`, is_error: true, content: [{ type: "text", text: output }] },
+  ];
+  const problems = run([
+    ...bash("a", "cd /tmp/baba-work/qa && sleep 5; tail -5 imgs.log; grep -c BROKEN imgs.log", "0"),
+    ...bash("b", "node dbg3.mjs; grep -c 'In short: Stanza Cleans in JLT' out/areas/jlt/index.html", "H1: Deep cleaning in JLT\nH2: Prices\n0"),
+    ...bash("c", "grep '^ - ' site-check.log | sort | uniq -c; echo ---IMGS; grep -ci broken imgs.log\n", "109 problem(s) found\n---IMGS\n0\n"),
+    ...bash("d", "grep --count BROKEN imgs.log", "0"),
+    ...bash("e", "node check.mjs 2>&1 | tail -3; grep -c 'a;b|c' out/index.html 2>&1", "OK\n0"),
+  ]);
+  assert.deepEqual(problems, []);
+
+  // Still problems: grep couldn't read the file, a count that wasn't the last command, a real failure after it
+  const real = run([
+    ...bash("e", "grep -c BROKEN imgs.log", "grep: imgs.log: No such file or directory"),
+    ...bash("f", "grep -c BROKEN imgs.log; npm run build", "0\nBuild failed\n0"),
+    ...bash("g", "grep -c BROKEN imgs.log && echo done", "0"),
+    ...bash("h", "grep BROKEN imgs.log", "0"),
+  ]);
+  assert.deepEqual(real.map((p) => p.extra.Command), ["grep -c BROKEN imgs.log", "grep -c BROKEN imgs.log; npm run build", "grep -c BROKEN imgs.log && echo done", "grep BROKEN imgs.log"]);
+});

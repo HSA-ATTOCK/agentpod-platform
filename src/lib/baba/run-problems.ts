@@ -91,6 +91,40 @@ function isExpected(message: string) {
   return /^The user declined this action|^Stopped by the user|interrupted by the user/i.test(message);
 }
 
+/** The last command of a shell line (after ; && || | & or a new line, outside quotes): it sets the exit code. */
+function lastCommand(command: string) {
+  let quote = "";
+  let start = 0;
+  let last = "";
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (quote) {
+      if (c === quote) quote = "";
+      else if (c === "\\" && quote === '"') i++;
+    } else if (c === "'" || c === '"') quote = c;
+    else if (c === "\\") i++;
+    else if (c === "&" && (command[i - 1] === ">" || command[i - 1] === "<" || command[i + 1] === ">")) continue; // 2>&1, &>file
+    else if (c === ";" || c === "\n" || c === "&" || c === "|") {
+      const part = command.slice(start, i).trim();
+      if (part) last = part;
+      start = i + 1;
+    }
+  }
+  return command.slice(start).trim() || last;
+}
+
+/**
+ * grep -c prints 0 and exits 1 when nothing matches, so a command that ends with it "fails" with
+ * the answer 0. That is a result, not a broken step. (grep that couldn't read a file prints an error instead.)
+ */
+function countedNothing(command: string | undefined, output: string) {
+  const words = command ? lastCommand(command).split(/\s+/) : [];
+  if (!/^(e|f)?grep$/.test(words[0] ?? "")) return false;
+  if (!words.some((w) => w === "--count" || /^-[a-zA-Z]*c[a-zA-Z]*$/.test(w))) return false;
+  const lines = output.trim().split("\n");
+  return /(^|:)0$/.test(lines[lines.length - 1].trim());
+}
+
 const RETRY: Record<string, string> = {
   retrying: "Claude is retrying it by itself",
   exhausted: "Claude retried it and gave up",
@@ -141,6 +175,7 @@ export function createProblemFinder(agent = "Baba", otherThreads = "A specialist
         const call = calls.get(callId);
         const said = text(event.content) || "The tool reported an error without saying why.";
         if (isExpected(said)) return [];
+        if (call?.name === "bash" && countedNothing(inputValue(call.input, "command"), said)) return [];
         const { message, urls } = splitUrls(clip(said));
         const toolName = call?.name ?? "a tool";
         const extra: Record<string, string> = {
