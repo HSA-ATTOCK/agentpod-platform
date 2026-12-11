@@ -264,7 +264,9 @@ http
           const order = url.searchParams.get("order");
           if (order) {
             const [col, dir] = order.split(",")[0].split(".");
-            out = [...out].sort((a, b) => (String(a[col]) < String(b[col]) ? -1 : 1) * (dir === "desc" ? -1 : 1));
+            // Numbers as numbers (like the real database): position 10 comes after 9
+            const before = (x, y) => (typeof x === "number" && typeof y === "number" ? x < y : String(x) < String(y));
+            out = [...out].sort((a, b) => (before(a[col], b[col]) ? -1 : 1) * (dir === "desc" ? -1 : 1));
           }
           const total = out.length;
           const offset = Number(url.searchParams.get("offset") || 0);

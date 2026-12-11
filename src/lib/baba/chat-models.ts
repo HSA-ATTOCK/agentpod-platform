@@ -67,6 +67,14 @@ export function sameChoice(a: ChatModelChoice | null | undefined, b: ChatModelCh
   return a === b || (a != null && b != null && a.model === b.model && a.effort === b.effort);
 }
 
+/**
+ * The model a chat runs on: the one on its last message that set one (the message that started it,
+ * or that switched it to another model). null: Baba's usual setting.
+ */
+export function chatModelOf(items: readonly { type: string; model?: ChatModelChoice | null }[]): ChatModelChoice | null {
+  return items.findLast((i) => i.type === "user" && i.model !== undefined)?.model ?? null;
+}
+
 /** "Sonnet 5.5 · Medium" */
 export function chatModelLabel(choice: ChatModelChoice) {
   const m = CHAT_MODELS.find((x) => x.id === choice.model)?.label ?? choice.model;

@@ -22,7 +22,7 @@ import {
 } from "@/lib/baba/client";
 import type { BabaStreamEvent } from "@/lib/baba/protocol";
 import { applySiteFile, EMPTY_SITE, pagesOf, type LiveSite } from "@/lib/live-preview";
-import { parseChatModel, sameChoice, type ChatModelChoice, type ModelPicks } from "@/lib/baba/chat-models";
+import { chatModelOf, parseChatModel, sameChoice, type ChatModelChoice, type ModelPicks } from "@/lib/baba/chat-models";
 import {
   createConversation,
   deleteConversation,
@@ -363,15 +363,14 @@ export function AskBaba({
   }, [canWrite, allIdle, workspaceId]);
   const typed = useDeferredValue(draft);
   const estimate = useMemo(() => (canWrite && !working ? estimateTask(typed, pastTasks) : null), [canWrite, working, typed, pastTasks]);
-  // A chat that has started (or is starting) runs on the model of its last message that set one
-  // (null: Baba's usual setting). A model picked for it here is used from its next message.
-  const chatModel = active
-    ? ((([...active.items].reverse().find((i) => i.type === "user" && i.model !== undefined) as { model?: ChatModelChoice | null } | undefined)?.model) ?? null)
-    : null;
-  const chatStarted = active && (active.sessionId || working) ? { choice: chatModel, next: active.id in nextModel ? nextModel[active.id] : undefined } : null;
   // While a chat's messages load, this device's copy of them (read-only until the real ones arrive)
   const preview = active && !active.loaded ? previews.get(active.id) : undefined;
   const shownItems = active ? (preview ? [...preview, ...active.items] : active.items) : [];
+  // A chat that has started (or is starting) runs on the model of its last message that set one
+  // (null: Baba's usual setting), read from the messages on screen, so the model button is right
+  // while they load too. A model picked for it here is used from its next message.
+  const chatModel = active ? chatModelOf(shownItems) : null;
+  const chatStarted = active && (active.sessionId || working) ? { choice: chatModel, next: active.id in nextModel ? nextModel[active.id] : undefined } : null;
 
   // A chat paused at its spending cap always shows the card with Continue, however it got paused
   // (e.g. while the app was closed, when only Baba's server was following the task)
