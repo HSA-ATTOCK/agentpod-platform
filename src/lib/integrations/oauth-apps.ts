@@ -3,10 +3,11 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
-import { likeExact } from "@/lib/utils";
+import { createLinkedInApi, createMetaApi, META_GRAPH } from "./social-api";
 
 /**
- * Sign-in ("OAuth") connections other than Google: Slack, HubSpot and Microsoft 365.
+ * Sign-in ("OAuth") connections other than Google: Slack, HubSpot, Microsoft 365, QuickBooks, Xero,
+ * Shopify, Facebook (with Instagram) and LinkedIn.
  * Same model as Google:
  * - each workspace registers its own app with the provider and saves the Client ID + secret
  *   through a secure card (never in the chat);
@@ -14,13 +15,17 @@ import { likeExact } from "@/lib/utils";
  * - nothing here is ever shown to Claude.
  */
 
-export type OAuthProvider = "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify";
+export type OAuthProvider = "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify" | "meta" | "linkedin";
 
 type ProviderConfig = {
   name: string;
   authorizeUrl: string;
   tokenUrl: string;
   scopes: string[];
+  /** How scopes are joined in the sign-in address (default: a space). */
+  scopeSeparator?: string;
+  /** More permissions asked for only when the sign-in asks for them (?access=pages). */
+  optionalScopes?: Record<string, string[]>;
   /** Slack puts bot scopes in "scope" and user scopes in "user_scope". */
   scopeParam?: string;
   extraAuthorize?: Record<string, string>;
@@ -46,6 +51,7 @@ export const PROVIDERS: Record<OAuthProvider, ProviderConfig> = {
     authorizeUrl: "https://slack.com/oauth/v2/authorize",
     tokenUrl: "https://slack.com/api/oauth.v2.access",
     scopes: ["channels:read", "channels:history", "groups:read", "groups:history", "chat:write", "users:read"],
+    scopeSeparator: ",",
     setup: {
       consoleUrl: "https://api.slack.com/apps",
       steps: [
@@ -147,6 +153,42 @@ export const PROVIDERS: Record<OAuthProvider, ProviderConfig> = {
     },
     clientIdPattern: /^[a-f0-9]{32}$/i,
   },
+  meta: {
+    name: "Facebook and Instagram",
+    authorizeUrl: "https://www.facebook.com/v24.0/dialog/oauth",
+    tokenUrl: `${META_GRAPH}/oauth/access_token`,
+    scopes: ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "instagram_basic", "instagram_content_publish", "business_management"],
+    scopeSeparator: ",",
+    setup: {
+      consoleUrl: "https://developers.facebook.com/apps/",
+      steps: [
+        'Open developers.facebook.com/apps and click Create app. Name it "Baba". For the use case choose "Manage everything on your Page"; to post on Instagram too, also add "Manage messaging & content on Instagram" and pick its Facebook Login setup.',
+        "In each use case's Customize page, add the permissions pages_show_list, pages_read_engagement, pages_manage_posts and business_management, plus instagram_basic and instagram_content_publish for Instagram.",
+        "Under Facebook Login → Settings, add the address below to Valid OAuth Redirect URIs and save.",
+        "Open App settings → Basic and copy the App ID and App secret into the boxes below.",
+        "Leave the app in Development mode: you (and anyone you add under App roles) can then connect Pages you manage, without Meta's App Review. Instagram must be a professional account linked to the Facebook Page.",
+      ],
+    },
+    clientIdPattern: /^\d{10,20}$/,
+  },
+  linkedin: {
+    name: "LinkedIn",
+    authorizeUrl: "https://www.linkedin.com/oauth/v2/authorization",
+    tokenUrl: "https://www.linkedin.com/oauth/v2/accessToken",
+    scopes: ["openid", "profile", "w_member_social"],
+    optionalScopes: { pages: ["w_organization_social", "rw_organization_admin"] },
+    setup: {
+      consoleUrl: "https://www.linkedin.com/developers/apps",
+      steps: [
+        'Open linkedin.com/developers/apps and click Create app. Name it "Baba", choose your company\'s LinkedIn Page (LinkedIn asks for one) and add a logo.',
+        'In the Products tab, add "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn".',
+        "In the Auth tab, add the address below under Authorized redirect URLs.",
+        "Copy the Client ID and Primary Client Secret from the Auth tab into the boxes below.",
+        'To post as a company page as well, request LinkedIn\'s "Community Management API" for the app (LinkedIn reviews it), then use "Connect with company pages". LinkedIn sign-ins last 60 days; reconnect when Baba asks.',
+      ],
+    },
+    clientIdPattern: /^[A-Za-z0-9]{10,30}$/,
+  },
 };
 
 export const isOAuthProvider = (value: unknown): value is OAuthProvider => typeof value === "string" && value in PROVIDERS;
@@ -210,14 +252,16 @@ export async function removeOAuthApp(workspaceId: string, p: OAuthProvider) {
 // Sign-in and tokens
 // ---------------------------------------------------------------------------
 
-export function oauthAuthorizeUrl(origin: string, p: OAuthProvider, state: string, client: OAuthClient, shop?: string) {
+/** `access`: optional extra permissions by name (LinkedIn: "pages"); unknown names are ignored. */
+export function oauthAuthorizeUrl(origin: string, p: OAuthProvider, state: string, client: OAuthClient, shop?: string, access: string[] = []) {
   const cfg = PROVIDERS[p];
+  const extra = access.flatMap((name) => (cfg.optionalScopes && Object.prototype.hasOwnProperty.call(cfg.optionalScopes, name) ? cfg.optionalScopes[name] : []));
   if (cfg.perShop && !shop) throw new Error("Enter your store address.");
   const url = new URL(cfg.authorizeUrl.replace("{shop}", shop ?? ""));
   url.searchParams.set("client_id", client.id);
   url.searchParams.set("redirect_uri", oauthRedirectUri(origin, p));
   url.searchParams.set("response_type", "code");
-  url.searchParams.set(cfg.scopeParam ?? "scope", cfg.scopes.join(p === "slack" ? "," : " "));
+  url.searchParams.set(cfg.scopeParam ?? "scope", [...new Set([...cfg.scopes, ...extra])].join(cfg.scopeSeparator ?? " "));
   url.searchParams.set("state", state);
   for (const [k, v] of Object.entries(cfg.extraAuthorize ?? {})) url.searchParams.set(k, v);
   return url.toString();
@@ -225,8 +269,11 @@ export function oauthAuthorizeUrl(origin: string, p: OAuthProvider, state: strin
 
 type TokenResponse = {
   ok?: boolean;
-  error?: string;
+  /** Facebook sends an object */
+  error?: string | { message?: string };
   error_description?: string;
+  /** What was allowed (LinkedIn: comma-separated) */
+  scope?: string;
   access_token?: string;
   refresh_token?: string;
   expires_in?: number;
@@ -248,7 +295,8 @@ async function tokenRequest(p: OAuthProvider, client: OAuthClient, params: Recor
   });
   const data = (await res.json().catch(() => ({}))) as TokenResponse;
   if (!res.ok || data.ok === false || !data.access_token) {
-    throw new Error(data.error_description || data.error || `${PROVIDERS[p].name} sign-in failed (${res.status}).`);
+    const said = data.error_description || (typeof data.error === "string" ? data.error : data.error?.message);
+    throw new Error(said || `${PROVIDERS[p].name} sign-in failed (${res.status}).`);
   }
   return data;
 }
@@ -271,9 +319,14 @@ async function accountInfo(p: OAuthProvider, token: TokenResponse, extra: Record
       return { label: tenants[0].tenantName, config: { tenantId: tenants[0].tenantId } };
     }
     if (p === "shopify") return { label: extra.shop, config: { shop: extra.shop } };
+    if (p === "linkedin") {
+      // Who signed in (posts go out as them), and whether company pages were allowed
+      const me = await createLinkedInApi(token.access_token!, { linkedInVersion: process.env.LINKEDIN_API_VERSION?.trim() || undefined }).me();
+      return { label: me.name, config: { personUrn: me.personUrn, ...(grantedScopes(p, token).includes("w_organization_social") ? { companyPages: "true" } : {}) } };
+    }
     return { label: await accountLabel(p, token), config: {} };
   } catch (error) {
-    if (p === "quickbooks" || p === "xero" || p === "shopify") throw error;
+    if (p === "quickbooks" || p === "xero" || p === "shopify" || p === "linkedin") throw error;
     return { label: PROVIDERS[p].name, config: {} };
   }
 }
@@ -290,6 +343,73 @@ async function accountLabel(p: OAuthProvider, token: TokenResponse) {
   } catch {
     return PROVIDERS[p].name;
   }
+}
+
+/** The permissions the person allowed (LinkedIn says; others: what was asked for). */
+function grantedScopes(p: OAuthProvider, token: TokenResponse) {
+  if (p === "linkedin" && token.scope) return token.scope.split(/[\s,]+/).filter(Boolean);
+  return PROVIDERS[p].scopes;
+}
+
+type Owner = { provider: OAuthProvider; workspaceId: string; userId: string };
+
+/** Saves one connected account (a new row, or updates `existingId`) and its encrypted keys. */
+async function saveAccount(
+  owner: Owner,
+  existingId: string | null,
+  account: { label: string; config: Record<string, string>; scopes: string[]; isDefault: boolean },
+  keys: { secret: string; access: string; expiresIn?: number },
+) {
+  const db = getSupabaseAdmin();
+  const values = {
+    workspace_id: owner.workspaceId,
+    provider: owner.provider,
+    label: account.label,
+    account_email: owner.provider === "microsoft" ? account.label : null,
+    status: "connected",
+    connected_by: owner.userId,
+    is_default: account.isDefault,
+    scopes: account.scopes,
+    config: account.config as unknown as Json,
+  };
+  const { data: row, error } = existingId
+    ? await db.from("integrations").update({ ...values, is_default: undefined }).eq("id", existingId).select("id").single()
+    : await db.from("integrations").insert(values).select("id").single();
+  if (error || !row) throw new Error(error?.code === "P0001" ? error.message : `Couldn't save the connection: ${error?.message ?? "unknown"}`);
+  const { error: keyError } = await db.from("integration_credentials").upsert({
+    integration_id: row.id,
+    workspace_id: owner.workspaceId,
+    secret_enc: encrypt(keys.secret),
+    access_token_enc: encrypt(keys.access),
+    access_token_expires_at: keys.expiresIn ? new Date(Date.now() + (keys.expiresIn - 60) * 1000).toISOString() : null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "integration_id" });
+  if (keyError) throw new Error(`Couldn't save the connection: ${keyError.message}`);
+}
+
+/**
+ * Facebook: each Page is its own connection with its own key (Instagram accounts belong to a
+ * Page). The person's own sign-in is only used here to find the Pages, and isn't kept.
+ */
+async function saveFacebookPages(owner: Owner, client: OAuthClient, token: TokenResponse) {
+  const meta = createMetaApi();
+  const pages = await meta.pages(await meta.exchangeLongLived(client, token.access_token!));
+  if (!pages.length) {
+    throw new Error("No Facebook Pages came back. When Facebook asks, choose the Pages Baba may use (you must manage them), then connect again.");
+  }
+  const existing = await listOAuthAccounts(owner.workspaceId, "meta");
+  let hasDefault = existing.some((a) => a.isDefault);
+  for (const page of pages) {
+    const match = existing.find((a) => a.config.pageId === page.id);
+    const config: Record<string, string> = { pageId: page.id, ...(page.instagram ? { igUserId: page.instagram.id, igUsername: page.instagram.username } : {}) };
+    // Page keys made from a long sign-in don't expire
+    await saveAccount(owner, match?.id ?? null, { label: page.name.slice(0, 120), config, scopes: PROVIDERS.meta.scopes, isDefault: !match && !hasDefault }, { secret: page.token, access: page.token });
+    hasDefault = true;
+  }
+  return pages
+    .map((p) => p.name)
+    .join(", ")
+    .slice(0, 300);
 }
 
 /** Swaps the sign-in code for tokens and saves the connection (one row per account). */
@@ -311,41 +431,20 @@ export async function completeOAuthConnection(input: {
     { grant_type: "authorization_code", code: input.code, redirect_uri: oauthRedirectUri(input.origin, input.provider) },
     extra.shop,
   );
+  const owner = { provider: input.provider, workspaceId: input.workspaceId, userId: input.userId };
+  if (input.provider === "meta") return saveFacebookPages(owner, client, token);
   const info = await accountInfo(input.provider, token, extra);
   const label = info.label.slice(0, 120);
-  const db = getSupabaseAdmin();
-  const { data: existing } = await db
-    .from("integrations")
-    .select("id")
-    .eq("workspace_id", input.workspaceId)
-    .eq("provider", input.provider)
-    .ilike("label", likeExact(label))
-    .maybeSingle();
-  const { count } = await db.from("integrations").select("id", { count: "exact", head: true }).eq("workspace_id", input.workspaceId).eq("provider", input.provider);
-  const values = {
-    workspace_id: input.workspaceId,
-    provider: input.provider,
-    label,
-    account_email: input.provider === "microsoft" ? label : null,
-    status: "connected",
-    connected_by: input.userId,
-    is_default: !existing && !count,
-    scopes: PROVIDERS[input.provider].scopes,
-    config: info.config as unknown as Json,
-  };
-  const { data: row, error } = existing
-    ? await db.from("integrations").update({ ...values, is_default: undefined }).eq("id", existing.id).select("id").single()
-    : await db.from("integrations").insert(values).select("id").single();
-  if (error || !row) throw new Error(error?.code === "P0001" ? error.message : `Couldn't save the connection: ${error?.message ?? "unknown"}`);
-  await db.from("integration_credentials").upsert({
-    integration_id: row.id,
-    workspace_id: input.workspaceId,
+  const accounts = await listOAuthAccounts(input.workspaceId, input.provider);
+  // The same account again: LinkedIn by member (names change), others by name
+  const existing = accounts.find((a) => (info.config.personUrn ? a.config.personUrn === info.config.personUrn : a.label.toLowerCase() === label.toLowerCase()));
+  await saveAccount(
+    owner,
+    existing?.id ?? null,
+    { label, config: info.config, scopes: grantedScopes(input.provider, token), isDefault: !existing && !accounts.length },
     // Refresh token when there is one (HubSpot, Microsoft); Slack bot tokens don't expire
-    secret_enc: encrypt(token.refresh_token ?? token.access_token!),
-    access_token_enc: encrypt(token.access_token!),
-    access_token_expires_at: token.expires_in ? new Date(Date.now() + (token.expires_in - 60) * 1000).toISOString() : null,
-    updated_at: new Date().toISOString(),
-  });
+    { secret: token.refresh_token ?? token.access_token!, access: token.access_token!, expiresIn: token.expires_in },
+  );
   return label;
 }
 

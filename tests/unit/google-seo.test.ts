@@ -309,5 +309,5 @@ test("baba: the SEO tools are defined for Baba, read-only, and wired to the Goog
   const connect = read("src/app/api/integrations/google/connect/route.ts");
   assert.match(connect, /parseAccess\(url\.searchParams\.get\("access"\)\)/);
   const connection = read("baba/connection-tools.mjs");
-  assert.match(connection, /access: \{\s*type: "array",\s*items: \{ type: "string", enum: \["seo", "business"\] \}/);
+  assert.match(connection, /access: \{\s*type: "array",\s*items: \{ type: "string", enum: \["seo", "business", "pages"\] \}/);
 });

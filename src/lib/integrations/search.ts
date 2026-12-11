@@ -12,6 +12,7 @@ export type IntegrationCategory =
   | "crm"
   | "finance"
   | "commerce"
+  | "social"
   | "hosting"
   | "productivity"
   | "developer";
@@ -23,6 +24,7 @@ export const categoryLabels: Record<IntegrationCategory, string> = {
   crm: "Sales & CRM",
   finance: "Finance",
   commerce: "Online shop",
+  social: "Social media",
   hosting: "Websites & hosting",
   productivity: "Productivity",
   developer: "Developer",
@@ -50,6 +52,13 @@ export const pageEntries: SearchEntry[] = [
   { id: "quickbooks", name: "QuickBooks", category: "finance", keywords: ["accounting", "invoices", "bookkeeping", "finance", "reports", "intuit"] },
   { id: "xero", name: "Xero", category: "finance", keywords: ["accounting", "invoices", "bookkeeping", "finance", "reports"] },
   { id: "shopify", name: "Shopify", category: "commerce", keywords: ["shop", "store", "ecommerce", "e-commerce", "orders", "products", "inventory", "stock"] },
+  {
+    id: "meta",
+    name: "Facebook and Instagram",
+    category: "social",
+    keywords: ["facebook", "instagram", "insta", "ig", "meta", "social", "social media", "post", "posts", "page", "schedule"],
+  },
+  { id: "linkedin", name: "LinkedIn", category: "social", keywords: ["linkedin", "social", "social media", "post", "posts", "company page", "schedule"] },
   {
     id: "vercel",
     name: "Vercel",

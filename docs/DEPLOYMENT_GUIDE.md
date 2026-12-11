@@ -428,6 +428,26 @@ How it works:
 - The daily briefing adds a "Google reviews" section (new reviews in the last 24 hours, first 3 profiles) for the first Google account that has allowed Business Profile.
 - Code: `src/lib/integrations/google/business-api.ts`.
 
+### C24. Social media posting: Facebook, Instagram, LinkedIn (2027-01)
+
+1. Run the migration `supabase/migrations/20270109090000_social_posts.sql` (SQL editor, or `supabase db push`). It adds the `social_posts` table: scheduled posts waiting to go out and a record of what went out. Members can read their workspace's rows; only the server writes.
+2. Run `npm run baba:setup` (adds the four `social_*` tools and their rules to Baba, and "meta" and "linkedin" to `request_connection`).
+3. Deploy. Scheduled posts are sent by the built-in timer, checked every minute. If the timer is off (`BABA_SCHEDULER=off`), call `GET /api/cron/briefings` every 5 minutes or more often: a scheduled post goes out at the first call after its time.
+4. Optional: `LINKEDIN_API_VERSION` (YYYYMM, default `202606`). LinkedIn retires each monthly API version after about a year; if posting fails with "no longer accepts API version", set a recent month from LinkedIn's API versioning page and restart.
+
+Each workspace sets up its own apps (no server-wide keys), through the setup card in the chat or on Integrations:
+- **Meta** (Facebook and Instagram): an app at developers.facebook.com with the "Manage everything on your Page" use case, plus "Manage messaging & content on Instagram" (Facebook Login setup) for Instagram. Permissions: `pages_show_list`, `pages_read_engagement`, `pages_manage_posts`, `business_management`, `instagram_basic`, `instagram_content_publish`. Redirect URI: `<your address>/api/integrations/oauth/meta/callback`. In Development mode, people with a role on the app can connect Pages they manage without Meta's App Review; anyone else needs App Review (Advanced Access).
+- **LinkedIn**: an app at linkedin.com/developers with the products "Sign In with LinkedIn using OpenID Connect" and "Share on LinkedIn" (`openid`, `profile`, `w_member_social`). Posting as a company page also needs the "Community Management API" (`w_organization_social`, `rw_organization_admin`), which LinkedIn reviews. Redirect URI: `<your address>/api/integrations/oauth/linkedin/callback`.
+
+How it works:
+- Facebook: the sign-in is swapped for a long-lived one and used once to list the Pages. Each Page is saved as its own connection with its own Page key (these don't expire), with its linked Instagram account. The person's own Facebook sign-in isn't kept. Reconnecting updates the Pages (matched by Page id) without duplicates.
+- LinkedIn: the connection stores who signed in (member id) and whether company pages were allowed. LinkedIn sign-ins last 60 days (longer only for apps LinkedIn has given refresh tokens); after that the connection shows "reconnect".
+- Every post waits for approval, and the approval card shows exactly what goes out (text, link, photo, account, time). Posts are never "trusted actions". A post approved for a time that passed while the card waited goes out straight away if it's less than 15 minutes late; otherwise it's refused and Baba asks for a new time.
+- Scheduled posts are claimed before they are sent, so two servers never send one twice. A post interrupted mid-send (a restart) is marked failed, never re-sent. A failed post notifies the person who scheduled it (bell and push). Nothing is posted while maintenance mode is on; due posts go out once it's off.
+- Photos must be public https links. LinkedIn photos are downloaded by the server through the same public-address-only fetch as website import (8 MB at most), then uploaded to LinkedIn. Instagram fetches the photo itself (JPG only).
+- Code: `src/lib/integrations/social-api.ts` (the calls), `src/lib/integrations/social.ts` (tools and queue), `src/lib/integrations/oauth-apps.ts` (sign-in).
+- Not tried against real Facebook, Instagram or LinkedIn accounts (only fakes). Meta recommends "Facebook Login for Business" for business tools; Baba uses the standard Facebook Login with the permissions above. If Meta's sign-in rejects the permissions for your app type, the error shows on Integrations.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

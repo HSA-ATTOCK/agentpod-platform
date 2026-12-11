@@ -30,6 +30,8 @@ const SERVICES = {
   quickbooks: { name: "QuickBooks", what: "Reports, invoices and customers (read-only)", connect: "/api/integrations/oauth/quickbooks/connect" },
   xero: { name: "Xero", what: "Reports, invoices and contacts (read-only)", connect: "/api/integrations/oauth/xero/connect" },
   shopify: { name: "Shopify", what: "Orders, products, customers and stock (read-only)", connect: "/api/integrations/oauth/shopify/connect" },
+  meta: { name: "Facebook and Instagram", what: "Post on your Facebook Pages and Instagram (each post needs your approval)", connect: "/api/integrations/oauth/meta/connect" },
+  linkedin: { name: "LinkedIn", what: "Post on LinkedIn as you (each post needs your approval)", connect: "/api/integrations/oauth/linkedin/connect" },
 } as const;
 
 /** Extra Google permissions, asked for only when Baba needs them. */
@@ -44,16 +46,20 @@ export function ConnectRequestCard({ item, canManage, conversationId, onUpdate, 
   const [waiting, setWaiting] = useState(false);
   const base = SERVICES[item.service] ?? SERVICES.google;
   // Google with extra permissions (e.g. Search Console): same sign-in, asking for a bit more
-  const extras = item.service === "google" ? (item.access ?? []).filter((a) => a in GOOGLE_EXTRAS) : [];
+  const extras = item.service === "google" ? (item.access ?? []).filter((a): a is keyof typeof GOOGLE_EXTRAS => a in GOOGLE_EXTRAS) : [];
+  // LinkedIn company pages: the same sign-in, asking for a bit more
+  const pages = item.service === "linkedin" && (item.access ?? []).includes("pages");
   const service = extras.length
     ? { ...base, name: extras.map((a) => GOOGLE_EXTRAS[a].title).join(" and "), what: extras.map((a) => GOOGLE_EXTRAS[a].what).join("; ") }
-    : base;
+    : pages
+      ? { ...base, name: "LinkedIn with company pages", what: "Post on LinkedIn as you or as company pages you run (each post needs your approval)" }
+      : base;
   const verb = extras.length ? "Allow" : "Connect";
   // Shopify signs in per store
   const [shop, setShop] = useState("");
   const needsShop = item.service === "shopify";
   const connectUrl = (extra: string) =>
-    `${service.connect}?${extra}${needsShop ? `&shop=${encodeURIComponent(shop.trim())}` : ""}${extras.length ? `&access=${extras.join(",")}` : ""}`;
+    `${service.connect}?${extra}${needsShop ? `&shop=${encodeURIComponent(shop.trim())}` : ""}${extras.length ? `&access=${extras.join(",")}` : ""}${pages ? "&access=pages" : ""}`;
 
   // The sign-in window reports back with postMessage (only from our own origin)
   useEffect(() => {
@@ -515,7 +521,7 @@ export function OAuthAppCard({ item, canManage, conversationId, onUpdate, onSend
   if (item.status === "saved") {
     return (
       <ConnectRequestCard
-        item={{ id: item.id, type: "connect_request", service: item.service, reason: item.reason, status: item.connectStatus ?? "pending", account: item.account }}
+        item={{ id: item.id, type: "connect_request", service: item.service, reason: item.reason, status: item.connectStatus ?? "pending", account: item.account, access: item.access }}
         canManage={canManage}
         conversationId={conversationId}
         onUpdate={(patch) => onUpdate({ connectStatus: (patch as { status?: "pending" | "connected" }).status, account: (patch as { account?: string }).account } as Partial<ChatItem>)}

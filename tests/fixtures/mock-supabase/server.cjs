@@ -1,6 +1,7 @@
 // A stand-in Supabase (auth + PostgREST) with made-up sample data, so every signed-in screen can be
 // opened in a browser without a real database (used by npm run test:website-live). Not a real
-// database: filters are approximate. Writes are echoed, or kept in memory with STORE=1.
+// database: filters are approximate (MOCK_EXACT_FILTERS=1 makes gt/gte/lt/lte real). Writes are
+// echoed, or kept in memory with STORE=1.
 //   node tests/fixtures/mock-supabase/server.cjs     (MOCK_PORT, default 54399)
 // It also answers a few Claude API calls for screens that read costs (point ANTHROPIC_BASE_URL at it
 // only when testing without real Claude).
@@ -167,6 +168,7 @@ function embed(table, row, select) {
   return out;
 }
 
+const EXACT = process.env.MOCK_EXACT_FILTERS === "1";
 const RESERVED = new Set(["select", "order", "limit", "offset", "or", "and", "on_conflict", "columns"]);
 function applyFilters(rows, params) {
   let out = rows;
@@ -180,6 +182,17 @@ function applyFilters(rows, params) {
       if (op === "neq") return String(v) !== val;
       if (op === "in") return val.replace(/^\(|\)$/g, "").split(",").map((x) => x.replace(/^"|"$/g, "")).includes(String(v));
       if (op === "is") return val === "null" ? v === null || v === undefined : String(v) === val;
+      // MOCK_EXACT_FILTERS=1 (tests): ranges compare for real (numbers, then dates, then text)
+      if (EXACT && (op === "gte" || op === "lte" || op === "gt" || op === "lt")) {
+        if (v === null || v === undefined) return false;
+        const num = (x) => (typeof x === "number" || /^-?\d+(\.\d+)?$/.test(String(x)) ? Number(x) : NaN);
+        const day = (x) => (/^\d{4}-\d{2}-\d{2}/.test(String(x)) ? Date.parse(String(x)) : NaN);
+        let a = num(v);
+        let b = num(val);
+        if (Number.isNaN(a) || Number.isNaN(b)) [a, b] = [day(v), day(val)];
+        const cmp = Number.isNaN(a) || Number.isNaN(b) ? (String(v) < val ? -1 : String(v) > val ? 1 : 0) : a - b;
+        return op === "gte" ? cmp >= 0 : op === "lte" ? cmp <= 0 : op === "gt" ? cmp > 0 : cmp < 0;
+      }
       return true;
     };
     out = out.filter((r) => (key in r ? (not ? !test(r[key]) : test(r[key])) : true));

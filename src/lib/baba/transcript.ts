@@ -108,6 +108,7 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
             steps: event.steps,
             reason: event.reason,
             status: "pending",
+            ...(event.access ? { access: event.access } : {}),
           });
           break;
         case "db_request":

@@ -14,17 +14,17 @@ export const connectionTools = [
     type: "custom",
     name: "request_connection",
     description:
-      "Start connecting a service that signs in with OAuth. Supported: \"google\" (Gmail, Drive, Sheets, Calendar), \"slack\", \"hubspot\" (contacts, deals), \"microsoft\" (Outlook mail and calendar), \"quickbooks\" and \"xero\" (accounting, read-only) and \"shopify\" (store, read-only). Call it again to add another account. Shows a Connect button in the chat, or, if the workspace hasn't set up its Google app yet, a secure one-time setup card that becomes the Connect button. After calling it, stop and wait for the user.",
+      "Start connecting a service that signs in with OAuth. Supported: \"google\" (Gmail, Drive, Sheets, Calendar), \"slack\", \"hubspot\" (contacts, deals), \"microsoft\" (Outlook mail and calendar), \"quickbooks\" and \"xero\" (accounting, read-only), \"shopify\" (store, read-only), \"meta\" (Facebook Pages and their Instagram accounts, for posting) and \"linkedin\" (posting). Call it again to add another account. Shows a Connect button in the chat, or, if the workspace hasn't set up its Google app yet, a secure one-time setup card that becomes the Connect button. After calling it, stop and wait for the user.",
     input_schema: {
       type: "object",
       properties: {
-        service: { type: "string", enum: ["google", "slack", "hubspot", "microsoft", "quickbooks", "xero", "shopify"] },
+        service: { type: "string", enum: ["google", "slack", "hubspot", "microsoft", "quickbooks", "xero", "shopify", "meta", "linkedin"] },
         reason: { type: "string", description: "One short sentence: why you need it (shown on the button card)" },
         access: {
           type: "array",
-          items: { type: "string", enum: ["seo", "business"] },
+          items: { type: "string", enum: ["seo", "business", "pages"] },
           description:
-            "Google only: extra permissions to ask for on top of Gmail, Drive and Calendar. \"seo\": read Search Console and Google Analytics. \"business\": Google Business Profile (reviews, replies, hours, posts). The user signs in again with the same account to allow it.",
+            "Google only: extra permissions to ask for on top of Gmail, Drive and Calendar. \"seo\": read Search Console and Google Analytics. \"business\": Google Business Profile (reviews, replies, hours, posts). The user signs in again with the same account to allow it. LinkedIn only: \"pages\" to post as company pages the person runs too.",
         },
       },
       required: ["service", "reason"],
@@ -77,6 +77,9 @@ CONNECTING TOOLS FROM THE CHAT:
   * A service that uses an API key: explain in 1–2 lines what the key allows, then call request_api_key with
     clear steps for creating the key. Then use api_request to work with it.
   * Slack, HubSpot, Microsoft 365 (Outlook), QuickBooks, Xero and Shopify: call request_connection with that service.
+  * Facebook Pages and Instagram: call request_connection with service "meta" (one sign-in connects the Pages the
+    user picks, and the Instagram professional accounts linked to them). LinkedIn: service "linkedin" (add access
+    ["pages"] to post as a company page too).
   * Anything else that needs a sign-in (e.g. X/Twitter): say it isn't available yet and offer an alternative
     (an API key if the service offers one, or a file export the user can upload).
 - NEVER ask the user to paste a password, API key, token or client secret into the chat. Always use the secure

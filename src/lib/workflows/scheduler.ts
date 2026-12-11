@@ -23,6 +23,10 @@ export function startScheduler() {
     void import("@/lib/baba/follower")
       .then(({ followRunningTasks }) => followRunningTasks())
       .catch((error) => console.error("[baba/follow] check failed:", error));
+    // Scheduled social media posts that are due (checked every minute so they go out on time)
+    void import("@/lib/integrations/social")
+      .then(({ runDueSocialPosts }) => runDueSocialPosts())
+      .catch((error) => console.error("[social] check failed:", error));
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {
       lastBriefingCheck = Date.now();

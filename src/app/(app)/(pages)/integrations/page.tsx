@@ -78,6 +78,8 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
     quickbooks: "Read reports, invoices and customers (read-only)",
     xero: "Read reports, invoices and contacts (read-only)",
     shopify: "Read orders, products, customers and stock (read-only)",
+    meta: "Post on your Facebook Pages and Instagram; each post needs approval",
+    linkedin: "Post as you (or your company pages); each post needs approval",
   };
   const native: NativeService[] = admin
     ? await Promise.all(

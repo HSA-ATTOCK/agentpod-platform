@@ -295,6 +295,51 @@ export type Database = {
         Update: { user_id?: string; workspace_id?: string; enabled?: boolean; last_month?: string | null; updated_at?: string }
         Relationships: []
       }
+      social_posts: {
+        Row: {
+          id: string
+          workspace_id: string
+          network: string
+          account: string
+          payload: Json
+          publish_at: string
+          status: string
+          result: string | null
+          published_at: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          network: string
+          account: string
+          payload: Json
+          publish_at: string
+          status?: string
+          result?: string | null
+          published_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          network?: string
+          account?: string
+          payload?: Json
+          publish_at?: string
+          status?: string
+          result?: string | null
+          published_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           prefs: Json

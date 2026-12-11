@@ -795,6 +795,7 @@ export function AskBaba({
                   steps: event.steps,
                   reason: event.reason,
                   status: "pending",
+                  ...(event.access ? { access: event.access } : {}),
                 }
               : event.type === "db_request"
               ? { id: itemId, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" }

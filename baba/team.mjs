@@ -3,6 +3,7 @@ import { APP_RULES, appTools } from "./app-tools.mjs";
 import { CONNECTION_RULES, connectionTools } from "./connection-tools.mjs";
 import { GOOGLE_RULES, googleTools } from "./google-tools.mjs";
 import { NATIVE_RULES, nativeTools } from "./native-tools.mjs";
+import { SOCIAL_RULES, socialTools } from "./social-tools.mjs";
 import { CHOICE_RULES, choiceTools } from "./choice-tools.mjs";
 import { CLOUDFLARE_RULES, cloudflareTools } from "./cloudflare-tools.mjs";
 import { HEYREACH_RULES, heyreachTools } from "./heyreach-tools.mjs";
@@ -925,13 +926,14 @@ export const baba = {
     APP_RULES,
     WORKSPACE_RULES,
     NATIVE_RULES,
+    SOCIAL_RULES,
     VERCEL_RULES,
     HOSTINGER_RULES,
     CLOUDFLARE_RULES,
     HEYREACH_RULES,
     CHOICE_RULES,
   ].join("\n"),
-  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
+  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
 };
 
 /**

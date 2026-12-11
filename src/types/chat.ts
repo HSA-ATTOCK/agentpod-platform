@@ -117,12 +117,12 @@ export type ChatItem =
   | {
       id: string;
       type: "connect_request";
-      service: "google" | "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify";
+      service: "google" | "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify" | "meta" | "linkedin";
       reason: string;
       status: "pending" | "connected";
       account?: string;
-      /** Google only: extra permissions asked for (Search Console and Analytics, Business Profile). */
-      access?: ("seo" | "business")[];
+      /** Extra permissions asked for: Google (Search Console and Analytics, Business Profile), LinkedIn (company pages). */
+      access?: ("seo" | "business" | "pages")[];
     }
   /** Secure setup card for the workspace's own Google app, then its Connect button. */
   | {
@@ -151,12 +151,14 @@ export type ChatItem =
   | {
       id: string;
       type: "oauth_app_request";
-      service: "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify";
+      service: "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify" | "meta" | "linkedin";
       serviceName: string;
       redirectUri: string;
       consoleUrl: string;
       steps: string[];
       reason: string;
+      /** LinkedIn: also ask for company pages once the app is saved. */
+      access?: "pages"[];
       status: "pending" | "saved";
       connectStatus?: "pending" | "connected";
       account?: string;

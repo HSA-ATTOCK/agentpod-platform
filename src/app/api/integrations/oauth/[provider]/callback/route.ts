@@ -41,7 +41,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
   if (!canManage(ctx.workspace.role)) return back({ ok: false, error: "Only owners and admins can connect tools." });
   const denied = url.searchParams.get("error");
   const code = url.searchParams.get("code");
-  if (denied || !code) return back({ ok: false, error: `${PROVIDERS[provider].name} sign-in was cancelled.` });
+  if (denied || !code) {
+    // e.g. a permission the app hasn't been given yet (LinkedIn company pages): say what the service said
+    const said = denied && !/denied|cancel/i.test(denied) ? (url.searchParams.get("error_description") ?? denied).replace(/\s+/g, " ").slice(0, 200) : "";
+    return back({ ok: false, error: said ? `${PROVIDERS[provider].name} sign-in didn't finish: ${said}` : `${PROVIDERS[provider].name} sign-in was cancelled.` });
+  }
   const extra: Record<string, string> = {};
   if (provider === "quickbooks") {
     const realmId = url.searchParams.get("realmId") ?? "";

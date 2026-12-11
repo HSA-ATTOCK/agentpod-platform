@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2027-01-06
+- **New: post on Facebook, Instagram and LinkedIn.** Ask "post on Facebook and Instagram that we're open late on Friday" or "schedule next week's posts". Baba:
+  - writes the post for each network and shows you the text first;
+  - posts straight away, or schedules it (up to 180 days ahead);
+  - shows what's scheduled and cancels a post when plans change;
+  - tells you (bell and phone) if a scheduled post couldn't go out, and why.
+
+  Every post waits for your OK, and the approval card shows exactly what goes out: the words, link, photo, which Page or account, and when. One Facebook sign-in connects the Pages you pick and the Instagram accounts linked to them. LinkedIn posts as you, or as company pages you run (LinkedIn has to approve your app for that). Each workspace sets up its own Meta or LinkedIn app once; the card shows the steps. Photos must be a web link for now. Tested against fake Facebook, Instagram and LinkedIn services and the stand-in database: every call and error reply, the sign-ins, and the queue (posts once at its time, never twice, cancelling, one workspace never touching another's posts, nothing posted during maintenance). Not yet tried with real accounts. Needs the new database migration and `npm run baba:setup`.
 - **New: Google Business Profile.** Baba can now look after your listing on Google Search and Maps:
   - read your reviews and average rating, and reply (or remove a reply);
   - change your weekly opening hours and special days;

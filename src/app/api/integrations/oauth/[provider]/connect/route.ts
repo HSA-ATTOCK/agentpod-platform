@@ -9,7 +9,7 @@ import { publicOrigin, publicUrl } from "@/lib/origin";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 import { popupResult } from "../../../google/popup-result";
 
-/** GET /api/integrations/oauth/<provider>/connect — starts the sign-in (owners and admins). ?popup=1 from the chat. */
+/** GET /api/integrations/oauth/<provider>/connect — starts the sign-in (owners and admins). ?popup=1 from the chat; ?access=pages for LinkedIn company pages. */
 export async function GET(request: Request, { params }: { params: Promise<{ provider: string }> }) {
   const { provider } = await params;
   const url = new URL(request.url);
@@ -37,7 +37,9 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
 
   const nonce = newNonce();
   const state = signState({ workspaceId: ctx.workspace.id, userId: ctx.user.id, nonce, popup, returnTo, provider, shop } as Parameters<typeof signState>[0]);
-  const response = NextResponse.redirect(oauthAuthorizeUrl(publicOrigin(request), provider, state, client, shop ?? undefined));
+  // ?access=pages: LinkedIn company pages as well (other names are ignored)
+  const access = (url.searchParams.get("access") ?? "").split(",").filter(Boolean);
+  const response = NextResponse.redirect(oauthAuthorizeUrl(publicOrigin(request), provider, state, client, shop ?? undefined, access));
   response.cookies.set(`baba_${provider}_oauth`, nonce, { httpOnly: true, secure: true, sameSite: "lax", path: `/api/integrations/oauth/${provider}`, maxAge: 600 });
   return response;
 }

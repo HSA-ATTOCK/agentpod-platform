@@ -15,7 +15,7 @@ import { useToast } from "@/components/ui/toast";
 import { useIntegrationSearch } from "./integration-search";
 
 export type NativeService = {
-  key: "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify";
+  key: "slack" | "hubspot" | "microsoft" | "quickbooks" | "xero" | "shopify" | "meta" | "linkedin";
   name: string;
   what: string;
   appClientId: string | null;
@@ -25,7 +25,7 @@ export type NativeService = {
   steps: string[];
 };
 
-/** Slack, HubSpot, Microsoft 365, QuickBooks, Xero and Shopify on the Integrations page (filtered by the page's search). */
+/** Slack, HubSpot, Microsoft 365, QuickBooks, Xero, Shopify, Facebook and LinkedIn on the Integrations page (filtered by the page's search). */
 export function NativeIntegrations({ services, canManage, available }: { services: NativeService[]; canManage: boolean; available: boolean }) {
   const router = useRouter();
   const { toast, showToast } = useToast();
@@ -132,7 +132,15 @@ export function NativeIntegrations({ services, canManage, available }: { service
                     }}
                     className="inline-flex h-10 items-center gap-1.5 rounded-control bg-accent px-3 sm:h-9 text-xs font-semibold text-accent-foreground hover:opacity-90"
                   >
-                    <Plug aria-hidden="true" className="size-3.5" /> {s.accounts.length ? "Add account" : "Connect"}
+                    <Plug aria-hidden="true" className="size-3.5" /> {s.key === "meta" ? (s.accounts.length ? "Add or update Pages" : "Connect") : s.accounts.length ? "Add account" : "Connect"}
+                  </a>
+                )}
+                {s.appClientId && s.key === "linkedin" && (
+                  <a
+                    href="/api/integrations/oauth/linkedin/connect?return=/integrations&access=pages"
+                    className="inline-flex h-10 items-center gap-1.5 rounded-control border border-border px-3 sm:h-9 text-xs font-semibold text-foreground hover:bg-surface-raised"
+                  >
+                    <Plug aria-hidden="true" className="size-3.5" /> Connect with company pages
                   </a>
                 )}
                 <Button

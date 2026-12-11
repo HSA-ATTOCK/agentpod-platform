@@ -465,7 +465,8 @@ export async function runNativeTool(name: string, input: Input, scope: { workspa
       };
     }
     const runners = { slack, hubspot, microsoft, quickbooks, xero, shopify } as const;
-    const output = await runners[provider](name, input, auth.token, auth.config);
+    if (!(provider in runners)) return { text: `Unknown tool "${name}".`, isError: true };
+    const output = await runners[provider as keyof typeof runners](name, input, auth.token, auth.config);
     return { text: cut(`[${PROVIDERS[provider].name} account: ${auth.label}]\n${output}`), isError: false };
   } catch (error) {
     return { text: error instanceof Error ? error.message : "That didn't work.", isError: true };
