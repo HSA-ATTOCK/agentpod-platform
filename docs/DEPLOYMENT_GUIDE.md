@@ -128,6 +128,14 @@ SMOKE_URL=https://your-app-address npm run smoke
 
 Add `SMOKE_HEADED=1` to watch it in a browser window. Run `npm run smoke:setup` again any time for a new password (then update the GitHub secret).
 
+**Live tests with real Claude on test copies (optional, a few cents per run):** these try Baba's agents and the app with real Claude without touching your real agents. Put a Claude API key in `BABA_TEST_CLAUDE_KEY`, in `.env.local` or in the terminal (never in a chat). Each test makes TEST copies of the agents (the skill, the environment, every specialist and Baba), all on Claude Haiku 5.5 at low effort. It never uses the agents in `baba.lock.json`. Every Claude session is capped at $0.50 and 15 minutes, and no new one starts once the run has cost $5. At the end everything it made is archived or deleted, and it checks that nothing is left (a run that stops halfway is cleaned up by the next one). Reports go to `/tmp/baba-work/checks/` (or `BABA_CHECKS_DIR`).
+
+- `npm run test:toolkit-live`: the six specialists that check their work use the toolkit.
+- `npm run test:team-live`: every specialist does one small task handed over by Baba.
+- `npm run test:website-live`: builds the app against the stand-in database (made-up data, nothing real), runs the smoke test's steps in Chromium, then asks for 18 of Baba's own tools, each in its own chat. Needs Playwright's Chromium. Behind a proxy, run it with `NODE_USE_ENV_PROXY=1`.
+
+Delete `BABA_TEST_CLAUDE_KEY` when you've finished testing.
+
 ### C4. After the first deploy
 
 - Supabase → Authentication → URL configuration: set the site URL and add `https://<app-domain>/auth/callback` to the redirect URLs.

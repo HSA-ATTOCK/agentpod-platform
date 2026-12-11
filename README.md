@@ -195,6 +195,8 @@ reviewed by a lawyer before launch.
 | `npm run admin:bootstrap -- you@example.com` | Make an account a platform administrator |
 | `npm run email:test -- you@example.com` | Send a test email |
 | `npm test` | Unit tests |
+| `npm run smoke` | One real chat end to end against a running app (see `docs/DEPLOYMENT_GUIDE.md`) |
+| `npm run test:toolkit-live`, `test:team-live`, `test:website-live` | Live tests with real Claude on test copies of the agents (a few cents; see `docs/DEPLOYMENT_GUIDE.md`) |
 | `npm run test:load -- <url>` | Load test against public pages |
 
 ## Project structure
