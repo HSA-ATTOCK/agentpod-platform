@@ -133,9 +133,14 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
   let replies = "";
   // A tool call is waiting for a person's OK
   let awaitingApproval = false;
+  /** The steps in this turn a person was asked to OK. */
+  const askedOk = new Set<string>();
   const emit = (event: BabaStreamEvent) => {
     if (event.type === "message") replies += `\n${event.text}`;
-    if (event.type === "approval") awaitingApproval = true;
+    if (event.type === "approval") {
+      awaitingApproval = true;
+      askedOk.add(event.toolUseId);
+    }
     if (event.type !== "ping") track?.event(event);
     rawEmit(event);
   };
@@ -160,11 +165,25 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     let lastError: { type: string; message: string } | undefined;
     let autoContinues = 0;
 
+    /** Custom tool calls answered in this turn (their result was sent to Claude). */
+    const resolved = new Set<string>();
     // A custom tool call (Google…): run it, or note that it waits for approval
     const onCustomTool = async (event: BetaManagedAgentsStreamSessionEvents) => {
       if (event.type !== "agent.custom_tool_use" || !customTools) return;
       const outcome = await customTools(event, sessionId, emit);
       if (outcome === "awaiting_approval") awaitingApproval = true;
+      else resolved.add(event.id);
+    };
+    /**
+     * Claude's "waiting for you" names the steps it's blocked on: when each is one a person was asked
+     * to OK (or one already answered), the task is waiting for that OK. This is decided from the event
+     * itself: asked straight after it, Claude can still say "running" (seen live), and nothing else
+     * comes until someone answers, so the chat would show Baba working forever.
+     */
+    const onlyWaitingForOk = (event: BetaManagedAgentsStreamSessionEvents) => {
+      if (event.type !== "session.status_idle" || event.stop_reason.type !== "requires_action") return false;
+      const ids = event.stop_reason.event_ids ?? [];
+      return ids.some((id) => askedOk.has(id)) && ids.every((id) => askedOk.has(id) || resolved.has(id));
     };
 
     // Things that went wrong inside the task, even if it carried on: reported once each (Admin → Errors and email)
@@ -258,7 +277,11 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         if (result.finished) ended = result.finished;
         else if (event.type === "session.status_running" || isAutoContinue(event as { type: string; content?: unknown })) ended = undefined;
       }
+      answered.forEach((id) => resolved.add(id));
       finished = ended;
+      // The record ends on Claude waiting for a person's OK on this turn's steps (see onlyWaitingForOk)
+      const last = turn.at(-1) as BetaManagedAgentsStreamSessionEvents | undefined;
+      if (!finished && awaitingApproval && last && onlyWaitingForOk(last)) finished = { type: "done", reason: "needs_approval" };
     };
 
     /** Checks Claude's own record of the session: has the task ended while nobody was listening? */
@@ -348,7 +371,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
             if (awaitingApproval && (headless || (event.type === "session.status_idle" && event.stop_reason.type === "requires_action"))) {
               // Everything else in this step has been answered: only a person's OK is missing.
               // Stop following here (nothing happens until then); approving starts it again.
-              if (headless) {
+              if (headless || onlyWaitingForOk(event)) {
                 finished = { type: "done", reason: "needs_approval" };
                 break;
               }

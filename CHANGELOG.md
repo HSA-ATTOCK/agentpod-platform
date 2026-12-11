@@ -1,6 +1,11 @@
 # Changelog
 
 ## 2027-01-06
+- **A change waiting for your OK no longer leaves Baba looking busy forever.** In the second live website test, Baba asked to rename the workspace and the approval card appeared. But the chat kept showing "Working on it" and the Stop button, and the test gave up after 5 minutes.
+  - **Why**: Claude said "waiting for your action" in the same instant as the request. The app then asked Claude once more for the task's status, to be sure. That answer still said "running" (it lags a moment behind). Nothing else comes from Claude until someone answers, so the app kept waiting.
+  - **The fix**: the app now decides from Claude's "waiting" message itself. That message lists the steps Claude is waiting on. When every one is a step you were asked to OK (or one already done), the task is waiting for you: the chat shows "Waiting for your OK" and Stop goes away. The same rule applies when the chat is opened again and catches up. A "waiting" message for a step the app knows nothing about still gets the old status check.
+  - **Also**: when a smoke-test step times out, it now says what it was waiting for (the first report only said "Timeout exceeded", which made this look like a missing approval card).
+  - **Tests**: 4 new tests on a fake Claude that always answers "running": one step waiting for an OK, two steps at once (one done, one waiting), catching up after reopening the chat, and a "waiting" message for an unknown step that must not end the task. Plus a test for the clearer smoke-test message. Not yet re-checked with real Claude.
 - **Files Baba makes in a quick task now always show in the chat.** In the first live website test, Baba made a small text file and said "saved", but no download card appeared. Claude's records showed why. The file was in the right folder, but Claude only made it available 4.3 seconds after Baba finished. The app looked for files for only about 3 seconds, so it missed it. Claude's own guide says 1–3 seconds.
   - **The fix**: the app now notes the files Baba saves in each task. At the end it keeps looking until all of them are listed, for up to 20 seconds. A reply that saved nothing still gets the same three quick looks, so ordinary answers aren't slowed down.
   - **Also fixed**: when a task saved two files and only the first had been listed, the second was left out. Both now show.

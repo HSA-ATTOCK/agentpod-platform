@@ -261,3 +261,73 @@ test("a saved file that never shows up: it stops looking after the wait and stil
   assert.deepEqual(finishes, ["end_turn"]);
   assert.equal(events.filter((e) => e.type === "error").length, 0);
 });
+
+// ---- Waiting for a person's OK (live smoke test, step 4) ----
+// Claude's own "waiting for you" event comes the same moment as the step; asked straight after, the
+// session can still say "running" (this fake always does), and nothing else comes until someone answers.
+const toolUse = (name: string) => ev("agent.custom_tool_use", { name, input: { name: "Baba smoke test" } });
+const waitingOn = (...ids: string[]) => ev("session.status_idle", { stop_reason: { type: "requires_action", event_ids: ids } });
+
+/** One turn with custom tools; gives up listening after `ms` (as a person would see a turn that never ends). */
+async function runWithTools(needsOk: Set<string>, ms = 1500, catchUp = false) {
+  const events: BabaStreamEvent[] = [];
+  const finishes: string[] = [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  await runTurn({
+    logName: "test",
+    catchUp,
+    prepare: async () => "sess_1",
+    emit: (event) => events.push(event),
+    track: { event: () => {}, finish: async (reason) => void finishes.push(reason) },
+    customTools: async (event, _session, emit) => {
+      if (!needsOk.has(event.name)) return "handled"; // run straight away (its result is sent)
+      emit({ type: "approval", toolUseId: event.id, toolName: "Updating workspace details", summary: "name: Baba smoke test" });
+      return "awaiting_approval";
+    },
+    signal: controller.signal,
+  });
+  clearTimeout(timer);
+  controller.abort();
+  return { events, finishes, done: events.find((e) => e.type === "done") as { reason: string } | undefined };
+}
+
+test("a step waiting for the person's OK ends the turn, even when Claude still says 'running' just after (the smoke test's endless Stop button)", async () => {
+  const rename = toolUse("app_update_workspace");
+  state.history = [userMessage("Rename this workspace"), rename, ev("session.thread_status_idle", { stop_reason: { type: "requires_action", event_ids: [rename.id] } }), ev("session.usage", { usage: { list_cost: { amount: "1", currency: "USD" } } }), waitingOn(rename.id)];
+  state.streams = [{ events: state.history.slice(1), hold: true }]; // Claude's stream stays open, quiet
+  const started = Date.now();
+  const { events, finishes, done } = await runWithTools(new Set(["app_update_workspace"]));
+  assert.equal(done?.reason, "needs_approval", `the turn didn't end (got: ${events.map((e) => e.type).join(", ")})`);
+  assert.ok(Date.now() - started < 1000, "ended straight away, not when the listener gave up");
+  assert.deepEqual(finishes, ["needs_approval"]);
+  assert.equal(events.filter((e) => e.type === "approval").length, 1);
+});
+
+test("two steps at once, one done straight away and one waiting for an OK: the turn waits for the OK", async () => {
+  const look = toolUse("app_get_workspace");
+  const rename = toolUse("app_update_workspace");
+  state.history = [userMessage("Rename this workspace"), look, rename, waitingOn(look.id, rename.id)];
+  state.streams = [{ events: state.history.slice(1), hold: true }];
+  const { done } = await runWithTools(new Set(["app_update_workspace"]));
+  assert.equal(done?.reason, "needs_approval");
+});
+
+test("a 'waiting for you' Claude event for a step nobody asked the person about doesn't end the turn by itself", async () => {
+  const look = toolUse("app_get_workspace");
+  // Claude waits on something this turn never saw (and its status says it's running): keep following
+  state.history = [userMessage("Look at the workspace"), look, waitingOn("sevt_unknown")];
+  state.streams = [{ events: state.history.slice(1), hold: true }];
+  const { done } = await runWithTools(new Set(), 600);
+  assert.equal(done, undefined);
+});
+
+test("opening the chat again while it waits for an OK (catching up from Claude's record) ends with 'waiting for your OK' too", async () => {
+  const rename = toolUse("app_update_workspace");
+  state.history = [userMessage("Rename this workspace"), rename, waitingOn(rename.id)];
+  state.streams = [{ events: [], hold: true }];
+  const started = Date.now();
+  const { done, events } = await runWithTools(new Set(["app_update_workspace"]), 1500, true);
+  assert.equal(done?.reason, "needs_approval", `the turn didn't end (got: ${events.map((e) => e.type).join(", ")})`);
+  assert.ok(Date.now() - started < 1000);
+});
