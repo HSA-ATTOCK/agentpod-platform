@@ -1,7 +1,10 @@
 /**
  * Runs one turn of a Claude Managed Agents session and reports what the agent did: its text, the
  * bash commands it ran, the files it read, and what it cost. Used by `npm run baba:check-toolkit`
- * and the toolkit's live tests. The session always gets a spending cap and is always archived.
+ * and the live tests. The session always gets a spending cap and is always archived.
+ *
+ * For a Baba session (a coordinator with specialists), pass `answerCustomTool` to answer Baba's own
+ * tools (the app answers them in real use) and `followThreads` to read what each specialist did.
  */
 
 /** Text of an agent.message event (its text blocks, in order). */
@@ -19,12 +22,41 @@ function resultText(event) {
     .join("\n");
 }
 
+/** Collects one agent's work from its events: its text, bash commands with their output, and files read. */
+function activity() {
+  const texts = [];
+  const commands = [];
+  const reads = [];
+  const runs = [];
+  const bashById = new Map();
+  return {
+    add(event) {
+      if (event.type === "agent.message") texts.push(...messageText(event));
+      // A specialist's report to Baba (on its own thread)
+      else if (event.type === "agent.thread_message_sent") texts.push(...messageText(event));
+      else if (event.type === "agent.tool_use") {
+        const input = event.input && typeof event.input === "object" ? event.input : {};
+        if (event.name === "bash" && typeof input.command === "string") {
+          commands.push(input.command);
+          bashById.set(event.id, input.command);
+        }
+        if (event.name === "read" && typeof input.file_path === "string") reads.push(input.file_path);
+      } else if (event.type === "agent.tool_result" && bashById.has(event.tool_use_id)) {
+        runs.push({ command: bashById.get(event.tool_use_id), output: resultText(event) });
+      }
+    },
+    result: () => ({ text: texts.join("\n"), commands, reads, runs }),
+  };
+}
+
 /**
  * @param {any} client an Anthropic client (new Anthropic())
- * @param {{ agent: string, environmentId: string, message: string, budgetUsd: number, timeoutMs: number, title?: string }} opts
- * @returns {Promise<{ text: string, commands: string[], reads: string[], runs: { command: string, output: string }[], costUsd: number | null, sessionId: string, stopReason: string }>}
+ * @param {{ agent: string, environmentId: string, message: string, budgetUsd: number, timeoutMs: number, title?: string,
+ *   answerCustomTool?: (event: any) => { text: string, isError?: boolean }, followThreads?: boolean }} opts
+ * @returns {Promise<{ text: string, commands: string[], reads: string[], runs: { command: string, output: string }[], costUsd: number | null, sessionId: string, stopReason: string,
+ *   customTools: string[], reports: { from: string, thread: string, text: string }[], threads: { id: string, agent: string, text: string, commands: string[], reads: string[], runs: { command: string, output: string }[] }[] }>}
  */
-export async function runSession(client, { agent, environmentId, message, budgetUsd, timeoutMs, title = "Baba toolkit check" }) {
+export async function runSession(client, { agent, environmentId, message, budgetUsd, timeoutMs, title = "Baba toolkit check", answerCustomTool, followThreads = false }) {
   // Money is in minor units: "20" is $0.20
   const cents = Math.max(1, Math.round(budgetUsd * 100));
   const session = await client.beta.sessions.create({
@@ -34,11 +66,11 @@ export async function runSession(client, { agent, environmentId, message, budget
     budget: { type: "limit", max_list_cost: { amount: String(cents), currency: "USD" } },
   });
   const sessionId = session.id;
-  const texts = [];
-  const commands = [];
-  const reads = [];
-  const runs = [];
-  const bashById = new Map();
+  const own = activity();
+  const customTools = [];
+  const reports = [];
+  /** @type {Map<string, { id: string, agent: string, text: string, commands: string[], reads: string[], runs: { command: string, output: string }[] }>} */
+  const threads = new Map();
   let stopReason = "timeout";
   let costUsd = null;
   const abort = new AbortController();
@@ -51,19 +83,40 @@ export async function runSession(client, { agent, environmentId, message, budget
       const builtIn = new Set();
       const confirmed = new Set();
       stopReason = "stream_ended";
+      const allow = async (ids) => {
+        for (const id of ids) confirmed.add(id);
+        if (ids.length) {
+          await client.beta.sessions.events.send(sessionId, {
+            events: ids.map((id) => ({ type: "user.tool_confirmation", tool_use_id: id, result: "allow" })),
+          });
+        }
+      };
       for await (const event of events) {
-        if (event.type === "agent.message") {
-          texts.push(...messageText(event));
+        if (event.session_thread_id && event.type === "agent.tool_use") {
+          // A specialist's sandbox call cross-posted here because it waits for approval: allow it
+          // (a test session in a sandbox). Its work is read from its own thread below.
+          builtIn.add(event.id);
+          if (event.evaluated_permission === "ask" && !confirmed.has(event.id)) await allow([event.id]);
+        } else if (event.type === "agent.custom_tool_use") {
+          customTools.push(event.name);
+          if (answerCustomTool) {
+            const answer = answerCustomTool(event);
+            confirmed.add(event.id);
+            await client.beta.sessions.events
+              .send(sessionId, {
+                events: [{ type: "user.custom_tool_result", custom_tool_use_id: event.id, content: [{ type: "text", text: answer.text }], is_error: answer.isError ?? false }],
+              })
+              .catch(() => {}); // refused (e.g. its thread was archived): the run goes on
+          }
+        } else if (event.type === "session.thread_created") {
+          threads.set(event.session_thread_id, { id: event.session_thread_id, agent: event.agent_name ?? "", text: "", commands: [], reads: [], runs: [] });
+        } else if (event.type === "agent.thread_message_received") {
+          reports.push({ from: event.from_agent_name ?? "", thread: event.from_session_thread_id ?? "", text: messageText(event).join("\n") });
         } else if (event.type === "agent.tool_use") {
           builtIn.add(event.id);
-          const input = event.input && typeof event.input === "object" ? event.input : {};
-          if (event.name === "bash" && typeof input.command === "string") {
-            commands.push(input.command);
-            bashById.set(event.id, input.command);
-          }
-          if (event.name === "read" && typeof input.file_path === "string") reads.push(input.file_path);
-        } else if (event.type === "agent.tool_result" && bashById.has(event.tool_use_id)) {
-          runs.push({ command: bashById.get(event.tool_use_id), output: resultText(event) });
+          own.add(event);
+        } else if (event.type === "agent.message" || event.type === "agent.tool_result") {
+          own.add(event);
         } else if (event.type === "session.status_idle") {
           const reason = event.stop_reason?.type ?? "unknown";
           if (reason !== "requires_action") {
@@ -72,17 +125,12 @@ export async function runSession(client, { agent, environmentId, message, budget
           }
           // A built-in tool waiting for permission: allow it (this is a test session in a sandbox)
           const waiting = (event.stop_reason.event_ids ?? []).filter((id) => !confirmed.has(id));
-          const allow = waiting.filter((id) => builtIn.has(id));
-          if (allow.length < waiting.length) {
+          const allowNow = waiting.filter((id) => builtIn.has(id));
+          if (allowNow.length < waiting.length) {
             stopReason = "needs_input"; // a custom tool's answer, which only Baba's server can give
             break;
           }
-          for (const id of allow) confirmed.add(id);
-          if (allow.length) {
-            await client.beta.sessions.events.send(sessionId, {
-              events: allow.map((id) => ({ type: "user.tool_confirmation", tool_use_id: id, result: "allow" })),
-            });
-          }
+          await allow(allowNow);
         } else if (event.type === "session.status_terminated") {
           stopReason = "terminated";
           break;
@@ -95,6 +143,18 @@ export async function runSession(client, { agent, environmentId, message, budget
     if (stopReason === "timeout") {
       await client.beta.sessions.events.send(sessionId, { events: [{ type: "user.interrupt" }] }).catch(() => {});
     }
+    if (followThreads) {
+      // What each specialist did, from its own thread (Baba's stream shows only the hand-offs)
+      for (const thread of threads.values()) {
+        const work = activity();
+        try {
+          for await (const event of client.beta.sessions.threads.events.list(thread.id, { session_id: sessionId })) work.add(event);
+        } catch {
+          // Unreadable thread: reported as having done nothing
+        }
+        Object.assign(thread, work.result());
+      }
+    }
     try {
       const amount = (await client.beta.sessions.retrieve(sessionId))?.usage?.list_cost?.amount;
       if (amount !== undefined && amount !== null) costUsd = Number(amount) / 100;
@@ -105,5 +165,5 @@ export async function runSession(client, { agent, environmentId, message, budget
     clearTimeout(timer);
     await Promise.resolve(client.beta.sessions.archive(sessionId)).catch(() => {});
   }
-  return { text: texts.join("\n"), commands, reads, runs, costUsd, sessionId, stopReason };
+  return { ...own.result(), costUsd, sessionId, stopReason, customTools, reports, threads: [...threads.values()] };
 }
