@@ -1,5 +1,25 @@
 # Changelog
 
+## 2027-01-05
+- **The live toolkit test has run with real Claude agents.** Six specialists did small real tasks: the Writer, Finance Analyst, Sales & Outreach, Social Media Manager, Customer Support and the Designer. They ran as test copies on Claude Haiku 5.5 at low effort, never as your real agents, and everything the test created was deleted afterwards. The final check for leftovers found nothing. The three runs cost $0.08 in all (each session was capped at $0.50).
+  - **First run**: Social Media, Customer Support and the Designer used the toolkit and passed. The Writer used it, but its report called it "the document checker", which the test didn't count. The Finance Analyst and the Sales agent did good work but checked it by hand (LibreOffice, their own length counts) and never opened the toolkit.
+  - **After the fixes below**: the Writer (5 checks), the Sales agent (3 checks) and the Finance Analyst (check_xlsx) all used the toolkit and named their checks in their reports. Each specialist ran once per round, so this shows the instructions can work, not that they work every time.
+  - **Real catches**: check_uk_details warned that the test phone number (0161 496 0732) is in the range Ofcom keeps for TV and radio drama. check_contrast made the Designer darken the brand red, which was only 4.30:1 on cream. The Support agent left the customer's bank details out of every file.
+- **Instruction fixes** (pinned by unit tests):
+  - Every specialist reads the toolkit's SKILL.md before its first check, and runs the toolkit even after checking by hand. The by-hand steps are now only for when the toolkit isn't there.
+  - Every DONE CHECKLIST starts with "(0) You ran the checks under 'Your checks'".
+  - The spreadsheet steps run check_xlsx first, and length limits are counted with check_text.
+  - Every report has a short "Checks run" list, naming each check and its RESULT line.
+- **Tool fix**: check_text reads a short `--kind` name that fits only one kind (`instagram` is read as `instagram-caption`).
+- **Live test fixes**:
+  - The test reads the key from `BABA_TEST_CLAUDE_KEY` first, because cloud sessions hold back a variable named `ANTHROPIC_API_KEY`.
+  - The cleanup now deletes the test skill properly. The API won't delete a skill's last version on its own, so the cleanup deletes the other versions and then the skill itself.
+  - The report names every check that a single command ran, and it counts a plain name such as "the document checker".
+- **Not yet tested**:
+  - The stronger models your real agents use: the live test runs on Haiku at low effort only.
+  - `npm run baba:check-toolkit` against your real agents. Only you should run it, after `npm run baba:setup`.
+- Run `npm run baba:setup` to send the updated instructions and toolkit to Claude.
+
 ## 2027-01-04
 - **The December deep test, run again with the toolkit.** Ten specialists did December's same tasks, with the same trap data, using the toolkit. Two new graders scored the work. The average score went from 8.4 to 9.3 out of 10. The Mobile App Builder went from 6.8 to 9.8, and Finance, Social media and HR each gained more than a point. Of December's 55 misses, 50 didn't happen again. The other 5 were small, and each now has its own instruction. Legal fell from 9.4 to 9.0: it lost points on finish, not accuracy, and those points are now covered too. Different grader sessions scored the two runs, so small differences can be noise.
 - **Tool fixes from the re-run** (each with a self-test):
@@ -32,7 +52,7 @@
   - check_contrast no longer pairs "inverse" text (white text meant for dark panels) with the light page.
 - **Not yet tested:**
   - **The fixes since the re-run.** No third run has checked them.
-  - **Real Claude agents.** The re-run used stand-in runners given the same instructions. `npm run test:toolkit-live` still needs an API key.
+  - **Real Claude agents.** The re-run used stand-in runners given the same instructions. (The live test has since run: see 2027-01-05.)
 - Run `npm run baba:setup` to send the updated instructions and toolkit to Claude.
 
 ## 2027-01-03
@@ -41,7 +61,7 @@
   - **How the results read**: `PROBLEM:` lines must be fixed, `CHECK:` lines need a look, and every tool ends with one `RESULT:` line. A tool that ran always exits with 0, so an agent reads the result instead of seeing a failed step. The QA tool check_css now works the same way.
   - **Tuned on real work**: every tool was run over all of December's deep-test outputs. On the work the graders scored 9 or more out of 10, the tools raised no false alarms. Every PROBLEM they raised was a real fault the graders had also found, such as US Letter pages, Markdown links in Word files, Instagram rows with no picture, and an empty contents page. That run also fixed: Boxing Day 2026 (a Saturday) now points to the real day off, Monday 28 December; spreadsheets are read; accounts exports with a title line are read properly.
   - **New command for the owner**: `npm run baba:check-toolkit` runs one short session (capped at $0.20) where the Writer runs a toolkit check. It prints PASS or FAIL with the next step.
-  - **Live test, ready but not yet run**: `npm run test:toolkit-live` runs six specialists on small real tasks using test copies (agents named "TEST toolkit – …", on Claude Haiku 5.5 at low effort, $0.50 per session, $5 at most) and deletes them afterwards. It has only been run offline against a pretend Claude, because no API key was available here. So it is **not yet confirmed that the real agents pick the tools up**: run it, or `npm run baba:check-toolkit`, to confirm. In a Claude Code cloud session, put the key in an environment variable named `BABA_TEST_CLAUDE_KEY`: cloud sessions hold back a variable named `ANTHROPIC_API_KEY`, so the live test reads `BABA_TEST_CLAUDE_KEY` first.
+  - **Live test, ready but not yet run**: `npm run test:toolkit-live` runs six specialists on small real tasks using test copies (agents named "TEST toolkit – …", on Claude Haiku 5.5 at low effort, $0.50 per session, $5 at most) and deletes them afterwards. It has only been run offline against a pretend Claude, because no API key was available here. So it is **not yet confirmed that the real agents pick the tools up**: run it, or `npm run baba:check-toolkit`, to confirm. (It has since run: see 2027-01-05.) In a Claude Code cloud session, put the key in an environment variable named `BABA_TEST_CLAUDE_KEY`: cloud sessions hold back a variable named `ANTHROPIC_API_KEY`, so the live test reads `BABA_TEST_CLAUDE_KEY` first.
   - Tests: 66 tool self-tests (`python3 tests/toolkit/selftest.py`) and new unit tests for the setup upload, the instructions, the owner's check and the live test.
   - Run `npm run baba:setup` to upload the toolkit and send the updated instructions to Claude.
 
