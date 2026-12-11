@@ -85,7 +85,11 @@ test("taps on the opening screen don't reach the sign-in boxes (no keyboard popp
     window.matchMedia = (query: string) =>
       query.includes("display-mode: standalone") ? ({ matches: true, media: query, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList) : real(query);
   });
-  await page.goto("/sign-in", { waitUntil: "domcontentloaded" });
+  // The page's timers only move when the test moves them, so a busy machine can't let the half-second
+  // guard run out between "fading" and the tap (that made this test fail now and then)
+  await page.clock.install({ time: new Date("2026-01-01T09:00:00") });
+  await page.clock.pauseAt(new Date("2026-01-01T09:00:01"));
+  await page.goto("/sign-in", { waitUntil: "load" });
   const email = page.locator("#email");
   const tapEmail = async () => {
     const box = await email.boundingBox();
@@ -97,13 +101,17 @@ test("taps on the opening screen don't reach the sign-in boxes (no keyboard popp
   await expect(page.locator("html")).toHaveAttribute("data-launch", "show");
   await tapEmail();
   expect(await focusedId()).not.toBe("email");
-  await expect(page.locator("html")).toHaveAttribute("data-launch", "done", { timeout: 8000 });
+  await page.clock.runFor(1100);
+  await expect(page.locator("html")).toHaveAttribute("data-launch", "done");
+  await tapEmail();
+  expect(await focusedId()).not.toBe("email");
+  // Even once the fading cover has gone (it lasts 0.45s), the guard is still on until 0.5s
+  await expect(page.locator("#launch-screen")).toBeHidden();
   await tapEmail();
   expect(await focusedId()).not.toBe("email");
 
   // Once it has gone, the sign-in boxes work normally
-  await expect(page.locator("#launch-screen")).toBeHidden();
-  await page.waitForTimeout(600);
+  await page.clock.runFor(600);
   await tapEmail();
   expect(await focusedId()).toBe("email");
 });
