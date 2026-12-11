@@ -47,6 +47,8 @@ for (const flow of flows) {
   const sent = [];
   let missing = null; // the address a go step expects to be not found
   page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
+  // Errors a page catches and logs (a crash React catches shows the error screen and only logs it), blocked requests
+  page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(`browser error: ${m.text().split("\n")[0]}`));
   page.on("response", (r) => r.status() >= 400 && !r.url().includes("__BABA_FORM_ENDPOINT__") && r.url() !== missing && errors.push(`${r.status()} ${r.url()}`));
   await page.setRequestInterception(true);
   page.on("request", (req) => {
@@ -139,6 +141,11 @@ for (const flow of flows) {
       log.push(`  FAIL ${i + 1}. ${label}\n       ${String(error.message ?? error).split("\n")[0]}\n       screenshot: ${shot}`);
       break;
     }
+  }
+  // A page can show, then crash a second later into Next.js's "This page couldn't load" screen
+  await new Promise((r) => setTimeout(r, 1500));
+  if (await page.evaluate(() => /This page couldn[’']t load|Application error: a (client|server)-side exception/i.test(document.body?.innerText ?? "")).catch(() => false)) {
+    errors.unshift(`the page turned into the error screen "This page couldn't load": a script crashed (the errors below say why); visitors see a black error page`);
   }
   if (errors.length) {
     ok = false;

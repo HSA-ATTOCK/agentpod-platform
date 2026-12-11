@@ -1,5 +1,5 @@
 import "server-only";
-import { CloudFrontClient, CreateInvalidationCommand } from "@aws-sdk/client-cloudfront";
+import { CloudFrontClient, CreateInvalidationCommand, waitUntilInvalidationCompleted } from "@aws-sdk/client-cloudfront";
 import { DeleteObjectsCommand, ListObjectsV2Command, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { serverOrigin } from "@/lib/origin";
 import { fillPlaceholders, hasPlaceholders, previewHtml } from "./placeholders";
@@ -28,7 +28,22 @@ const cacheControl = (path: string) => (/^_(next|expo)\/static\//.test(path) ? "
 
 export type PreviewFile = { path: string; bytes: Uint8Array; type: string };
 
-/** Copies one version of a site to its preview folder, removes files the new version no longer has, and refreshes CloudFront. */
+/** Hashed build files (their names change with their content) */
+const BUILD_FILE = /^p\/[^/]+\/_(?:next|expo)\/static\//;
+
+/**
+ * The old version's files to remove: its pages and data go, but its hashed build files stay. A
+ * visitor who still has the old page open (or a CloudFront copy of it from a few seconds ago) then
+ * keeps working instead of crashing on a missing script. The S3 lifecycle rule removes them later.
+ */
+export function staleKeys(existing: string[], keep: Set<string>, slug: string) {
+  return existing.filter((key) => key.startsWith(prefix(slug)) && !keep.has(key) && !BUILD_FILE.test(key));
+}
+
+/**
+ * Copies one version of a site to its preview folder, removes files the new version no longer has, and
+ * refreshes CloudFront. Returns the refresh's id (waitForPreviewRefresh waits until visitors get the new version).
+ */
 export async function uploadAwsPreview(slug: string, files: PreviewFile[]) {
   const client = s3();
   const bucket = process.env.SITES_S3_BUCKET!;
@@ -46,8 +61,18 @@ export async function uploadAwsPreview(slug: string, files: PreviewFile[]) {
   };
   await Promise.all(Array.from({ length: 8 }, worker));
   const keep = new Set(files.map((f) => `${prefix(slug)}${f.path}`));
-  await deleteKeys(client, bucket, (await listKeys(client, bucket, slug)).filter((k) => !keep.has(k)));
-  await refresh(slug);
+  await deleteKeys(client, bucket, staleKeys(await listKeys(client, bucket, slug), keep, slug));
+  return refresh(slug);
+}
+
+/** Waits (at most maxSeconds) until CloudFront serves the new version everywhere. */
+export async function waitForPreviewRefresh(invalidationId: string | undefined, maxSeconds = 90) {
+  if (!invalidationId) return;
+  const client = new CloudFrontClient({ region: process.env.AWS_REGION });
+  await waitUntilInvalidationCompleted(
+    { client, maxWaitTime: maxSeconds, minDelay: 3, maxDelay: 10 },
+    { DistributionId: process.env.SITES_CLOUDFRONT_DISTRIBUTION_ID, Id: invalidationId },
+  );
 }
 
 /** Takes a preview offline (switched off or deleted). */
@@ -76,10 +101,11 @@ async function deleteKeys(client: S3Client, bucket: string, keys: string[]) {
 }
 
 async function refresh(slug: string) {
-  await new CloudFrontClient({ region: process.env.AWS_REGION }).send(
+  const result = await new CloudFrontClient({ region: process.env.AWS_REGION }).send(
     new CreateInvalidationCommand({
       DistributionId: process.env.SITES_CLOUDFRONT_DISTRIBUTION_ID,
       InvalidationBatch: { CallerReference: `preview-${slug}-${Date.now()}`, Paths: { Quantity: 1, Items: [`/p/${slug}*`] } },
     }),
   );
+  return result.Invalidation?.Id;
 }

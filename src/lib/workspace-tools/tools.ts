@@ -12,7 +12,8 @@ import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
 import { readWebPage } from "@/lib/site-import/read-page";
 import { runWebSearch } from "@/lib/web-search/run";
-import { listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
+import { previewReply } from "@/lib/sites/live-check-core";
+import { checkRestoredSite, listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
 
 /**
  * Server side of baba/workspace-tools.mjs: memory, knowledge base, website previews and
@@ -122,10 +123,7 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
           siteId: str(input, "site_id") || undefined,
           note: str(input, "note") || undefined,
         });
-        return {
-          text: `Published "${result.name}" version ${result.version} (${result.files.length} files).\nPreview link: ${result.url}\nsite_id: ${result.siteId}\nShare this link with the user. It works for 30 days after the last update; the user can manage versions on the Websites page.\nFor changes, rebuild and publish again with this site_id (or the same zip name): the same link then shows the new version.`,
-          isError: false,
-        };
+        return previewReply({ name: result.name, version: result.version, fileCount: result.files.length, url: result.url, siteId: result.siteId }, result.check);
       }
       case "site_publish_production": {
         const live = await publishProduction(ctx, str(input, "site_id"), input.version ? Number(input.version) : undefined);
@@ -140,8 +138,13 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         if (ctx.workspace.role !== "owner" && ctx.workspace.role !== "admin") {
           return { text: "Only workspace owners and admins can restore a website version.", isError: true };
         }
-        await restoreSiteVersion(ctx, str(input, "site_id"), Number(input.version));
-        return { text: `Version ${String(input.version)} is now live on the preview link.`, isError: false };
+        const restored = await restoreSiteVersion(ctx, str(input, "site_id"), Number(input.version));
+        // The real link, opened like a visitor (an older version can still break, e.g. after a publishing change)
+        const check = await checkRestoredSite(str(input, "site_id"), Number(input.version), restored);
+        return {
+          text: [`Version ${String(input.version)} is now live on the preview link.`, check?.text].filter(Boolean).join("\n"),
+          isError: Boolean(check?.broken),
+        };
       }
       // `return await` so a failure lands in the catch below (a plain `return promise` would escape it)
       case "db_query":

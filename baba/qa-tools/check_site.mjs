@@ -15,8 +15,15 @@ for (const [width, height, size] of [[1440, 900, "desktop"], [390, 844, "phone"]
     await page.setViewport({ width, height });
     const errors = [];
     page.on("pageerror", (e) => errors.push(`script error: ${e.message}`));
+    // Errors a page catches and logs (a crash React catches shows the error screen and only logs it), blocked requests
+    page.on("console", (m) => m.type() === "error" && !/^Failed to load resource/.test(m.text()) && errors.push(`browser error: ${m.text().split("\n")[0]}`));
     page.on("response", (r) => r.status() >= 400 && errors.push(`${r.status()} ${r.url()}`));
     await page.goto(base.replace(/\/$/, "") + (path === "/" ? "" : path), { waitUntil: "networkidle0" });
+    // A page can show, then crash a second later into Next.js's "This page couldn't load" screen: wait for that
+    await new Promise((r) => setTimeout(r, 2500));
+    if (await page.evaluate(() => /This page couldn[’']t load|Application error: a (client|server)-side exception/i.test(document.body?.innerText ?? ""))) {
+      errors.push(`the page turned into the error screen "This page couldn't load" after it appeared: a script crashed (the errors listed here say why); visitors see a black error page`);
+    }
     // Lazy images (next/image) only load near the screen: load them all, so they can be checked and show in the screenshots
     await page.evaluate(() => Promise.all([...document.images].map((img) => {
       if (img.loading === "lazy") img.loading = "eager";

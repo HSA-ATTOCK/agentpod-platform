@@ -26,7 +26,7 @@ const hostChecks = new Map<string, { at: number; check: Promise<boolean> }>();
 /** Answers are kept a short time only, so a name can't pass once and later point somewhere private. */
 const HOST_CHECK_MS = 30_000;
 /** True when the host only resolves to public addresses and isn't Baba's own website. */
-function publicHost(host: string) {
+export function publicHost(host: string) {
   const bare = host.replace(/^\[|\]$/g, "");
   if (isIP(bare)) return Promise.resolve(!privateAddress(bare));
   if (/^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i.test(bare)) return Promise.resolve(false);
@@ -42,9 +42,9 @@ function publicHost(host: string) {
   return check;
 }
 
-// One render at a time for the whole server
+// One browser at a time for the whole server (website import and the check of a published site's link)
 let queue: Promise<unknown> = Promise.resolve();
-function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+export function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
   const run = queue.then(work, work);
   queue = run.catch(() => {});
   return run;

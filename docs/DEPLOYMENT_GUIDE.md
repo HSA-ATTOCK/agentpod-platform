@@ -399,7 +399,9 @@ How it works: a signed-in person who opens Baba (or sends Baba a message) while 
 Run these in the Supabase SQL editor, in order. Each is safe to run again.
 1. `supabase/migrations/20270106090000_file_links_same_workspace.sql`: files can only be linked to chats and tasks in the same workspace.
 2. `supabase/migrations/20270107090000_invited_workspaces.sql`: people who sign up through a workspace invite only join that team (no extra unapproved workspace).
-3. `supabase/migrations/20270108090000_monthly_reports.sql`: the monthly "What Baba did" email (Settings → Notifications). Until it's run, the switch shows as off and saving it says it couldn't be saved; everything else works.
+3. `supabase/migrations/20270108090000_monthly_reports.sql`: the monthly "What Baba did" email (Settings → Notifications). Until it's run, the switch shows as off, saving it says it couldn't be saved, and the monthly reports are paused (one warning each time the server starts); everything else works.
+
+Admin → System health → **Database updates** lists every update that adds tables and hasn't been run yet, in the order to run them.
 
 Then deploy. No new settings: the monthly report goes through the same Gmail sender and the same 5-minute timer as the daily briefing (or `/api/cron/briefings` when `BABA_SCHEDULER=off`).
 
@@ -490,6 +492,22 @@ How it works:
 - Cancelling from Baba (tool `bookings_cancel`) always waits for approval and is never a "trusted action". Viewers can see bookings but not change them.
 - Code: `src/lib/bookings/` (`slots.ts` free times, `rules.ts` settings, `calendar-api.ts`, `bookings.ts` booking and the Baba tools, `public-pages.ts` and `page-html.ts` the pages), `src/app/book/[slug]/route.ts`, `src/app/book/[slug]/cancel/route.ts`, `src/components/sites/bookings-panel.tsx`.
 - Not tried against a real Google or Microsoft calendar (only fakes of both APIs, the stand-in database and a real Postgres for the database function).
+
+### C27. Checking the real preview link (2027-01)
+
+1. Run `npm run baba:setup` (new instructions for Baba, the Website Builder and the QA Reviewer, and the updated QA tools).
+2. Deploy. Nothing to set and nothing to run in the database.
+
+How it works:
+- After every `site_publish_preview` and `site_restore_version`, Baba's server waits for the CloudFront refresh to finish (up to 90 seconds), then opens the real preview link in the same hidden Chromium the site import uses (`apk add chromium` in the Docker image; `CHROMIUM_PATH` outside Docker). One browser at a time for the whole server, at most 100 seconds per check.
+- It opens up to 8 pages at 1366×900, the home page at 390×844 as a phone, and clicks the home page's first link to another checked page. It reports pages that don't answer 200, turn into Next.js's error screen, go blank, have script errors, miss the site's own scripts or styles, or a link that does nothing.
+- Only the site's own address and public addresses are loaded (private addresses are refused). Video, sockets and event streams aren't loaded.
+- A broken result is returned to Baba as a tool error ("NOT WORKING ... Don't give this link to the user yet") and logged as a warning on Admin → Errors. When Chromium isn't installed, the check says it couldn't run and doesn't block the link.
+- The **Restore** button on the website's page doesn't run the check (only Baba's tool does).
+- Old hashed build files (`_next/static`, `_expo/static`) are kept when a site is published again; the bucket's lifecycle rule removes them 30 days after upload.
+- The QA Reviewer's local server (`baba/qa-tools/serve_out.py`) sends the same Content-Security-Policy as the preview (`infra/aws/sites.tf`), and a unit test keeps the two the same.
+- Code: `src/lib/sites/live-check-core.ts` (what counts as broken, the text), `src/lib/sites/live-check.ts` (the browser), `src/lib/sites/sites.ts`, `src/lib/sites/aws-preview.ts` (`waitForPreviewRefresh`).
+- Tried against a stand-in for S3 and CloudFront (real Next.js 16 exports, the real security rules and page router). Not yet tried against real CloudFront or with the Docker image's Chromium.
 
 ## Health and monitoring
 

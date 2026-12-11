@@ -50,7 +50,7 @@ export const workspaceTools = [
   ),
   tool(
     "site_publish_preview",
-    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top (static files only, max 400 files and 25 MB; a source zip or an app package can't be published). Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. In a new conversation, call site_list first and pass the existing site's site_id: without it a second, separate website is created. Returns the preview URL and site_id.",
+    "Publish a website built in this conversation to its preview link on AWS. First the site must be zipped into /mnt/session/outputs/<name>-site.zip with index.html at the top (static files only, max 400 files and 25 MB; a source zip or an app package can't be published). Publishing again with the same site_id (or the same zip name in this conversation) updates the same website: same link, new version. In a new conversation, call site_list first and pass the existing site's site_id: without it a second, separate website is created. Returns the preview URL and site_id, and the result of opening the real link in a browser like a visitor: an error result means the site is online but broken for visitors, so don't share the link; get it fixed and publish again.",
     {
       zip_file_name: { type: "string", description: "e.g. acme-site.zip" },
       site_name: { type: "string", description: "Human name for the site, e.g. Acme Dental." },
@@ -128,9 +128,12 @@ save it with memory_save. Never save guesses. For questions about the company's 
 products, search the knowledge base with knowledge_search first and say which document an answer came from.
 
 WEBSITES: build with the specialists (see How you work), then call site_publish_preview with the <name>-site.zip
-name (never the -source.zip or -app-source.zip) and share the link. If it reports a problem with the zip, send the exact message to the
-Website Builder to fix, then publish again. Previews are hosted on AWS, temporary (30 days after the last update)
-and private to people with the link.
+name (never the -source.zip or -app-source.zip). After publishing it opens the real link in a browser like a visitor
+(every page, laptop and phone, and a click between pages) and reports what it found. Share the link only when it
+says the site works. If it says NOT WORKING, lists smaller problems, or reports a problem with the zip, send the exact
+problems to the Website Builder to fix, have the QA Reviewer check, then publish again with the same site_id. If the
+same problem is still there after one rebuild, tell the user plainly what's wrong instead of sharing a broken link.
+Previews are hosted on AWS, temporary (30 days after the last update) and private to people with the link.
 CHANGES TO A WEBSITE in this conversation: change the SAME website, never start a new one. Ask the Website Builder
 to edit the existing project (same folder, same <name>), rebuild, test and package both zips with the same names;
 send changes that affect several pages to the QA Reviewer; then call site_publish_preview with the site_id from the

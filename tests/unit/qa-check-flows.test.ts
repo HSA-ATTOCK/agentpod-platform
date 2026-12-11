@@ -29,11 +29,16 @@ test("check_flows: a Book button to __BABA_BOOKING_URL__ opens a stand-in bookin
 
   const home =
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Smile Dental</title></head><body>' +
-    '<h1>Smile Dental</h1><a href="__BABA_BOOKING_URL__?service=check-up">Book now</a> <a href="/__baba_base__/gone/">Old page</a></body></html>';
+    '<h1>Smile Dental</h1><a href="__BABA_BOOKING_URL__?service=check-up">Book now</a> <a href="/__baba_base__/gone/">Old page</a> <a href="/__baba_base__/menu/">Menu</a></body></html>';
+  // Shows, then a second later turns into Next.js's error screen (React caught the crash and only logged it)
+  const menu =
+    '<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="icon" href="data:,"><title>Menu</title></head><body><h1>Menu</h1>' +
+    '<script>setTimeout(() => { console.error("Error: Connection closed."); document.body.innerHTML = "<h2>This page couldn\\u2019t load</h2>"; }, 800);</script></body></html>';
+  const pages: Record<string, string> = { "/": home, "/menu/": menu };
   const server = createServer((req, res) => {
     const path = (req.url ?? "/").split("?")[0].replace(/^\/__baba_base__/, "") || "/";
-    res.writeHead(path === "/" ? 200 : 404, { "content-type": "text/html" });
-    res.end(path === "/" ? home : "not found");
+    res.writeHead(pages[path] ? 200 : 404, { "content-type": "text/html" });
+    res.end(pages[path] ?? "not found");
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/__baba_base__`;
@@ -43,6 +48,7 @@ test("check_flows: a Book button to __BABA_BOOKING_URL__ opens a stand-in bookin
     JSON.stringify([
       { name: "book", steps: [{ go: "/" }, { clickText: "Book now" }, { expectUrl: "__BABA_BOOKING_URL__" }, { expectText: "Online booking" }] },
       { name: "a real broken link is still caught", steps: [{ go: "/" }, { clickText: "Old page" }, { wait: 300 }] },
+      { name: "a page that crashes after it appears is caught", steps: [{ go: "/" }, { clickText: "Menu" }, { expectText: "Menu" }] },
     ]),
   );
 
@@ -57,5 +63,6 @@ test("check_flows: a Book button to __BABA_BOOKING_URL__ opens a stand-in bookin
   assert.match(out, /PASS {2}book \(desktop\)/, out);
   assert.doesNotMatch(out, /ERROR 404 \S*__BABA_BOOKING_URL__/, out);
   assert.match(out, /FAIL {2}a real broken link is still caught[\s\S]*ERROR 404 \S*\/gone\//, out);
-  assert.match(out, /1 of 2 flow\(s\) failed/, out);
+  assert.match(out, /FAIL {2}a page that crashes after it appears is caught[\s\S]*ERROR the page turned into the error screen[\s\S]*ERROR browser error: Error: Connection closed\./, out);
+  assert.match(out, /2 of 3 flow\(s\) failed/, out);
 });

@@ -4,6 +4,8 @@ import { babaConfig, getClaude } from "@/lib/baba/server";
 import { allRows } from "@/lib/data/all-rows";
 import { isEmailConfigured } from "@/lib/email/mailer";
 import { isGoogleConfigured } from "@/lib/integrations/google/oauth";
+import type { Database } from "@/types/database";
+import { DATABASE_UPDATES, missingDatabaseUpdates } from "./db-updates";
 import type { AccountStatus } from "./account";
 import type { AdminContext } from "./admin";
 
@@ -291,6 +293,17 @@ export async function healthChecks(ctx: AdminContext): Promise<HealthCheck[]> {
   const started = Date.now();
   const { error } = await ctx.db.from("platform_settings").select("id").eq("id", 1).single();
   checks.push({ name: "Database", ok: !error, detail: error ? error.message : `Responding (${Date.now() - started} ms)` });
+  if (!error) {
+    // Each update's tables, read with limit 0 (nothing is downloaded)
+    const missing = await missingDatabaseUpdates((table) => ctx.db.from(table as keyof Database["public"]["Tables"]).select("*").limit(0));
+    checks.push({
+      name: "Database updates",
+      ok: missing.length === 0,
+      detail: missing.length
+        ? `Not run yet: ${missing.map((u) => u.file).join(", ")}. Run them in Supabase → SQL Editor in this order; the features that use them are paused until then.`
+        : `All ${DATABASE_UPDATES.length} updates that add tables are in.`,
+    });
+  }
   checks.push({
     name: "Claude (Anthropic API)",
     ok: Boolean(process.env.ANTHROPIC_API_KEY && process.env.BABA_AGENT_ID && process.env.BABA_ENVIRONMENT_ID),

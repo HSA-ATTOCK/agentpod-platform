@@ -1,6 +1,14 @@
 # Changelog
 
 ## 2027-01-06
+- **Fixed: a preview link that shows the website for a second, then a black error page.** Baba now opens the real preview link after every publish, the way a visitor would, before it gives you the link.
+  - It opens up to 8 pages on a laptop-sized screen, the home page on a phone-sized screen, and clicks one link between pages. It waits for the new version to be live first.
+  - If a page crashes into the error screen, goes blank, has script errors, misses its own files, or a link does nothing, Baba doesn't share the link. It gets the site fixed, checked and published again. If the same problem is still there after one rebuild, Baba tells you plainly instead of going round in circles.
+  - The same check runs after restoring an older version.
+  - The cause of the crash: the preview has security rules (for example, no `eval`, no scripts or data from other sites). The QA Reviewer tested a copy without those rules, so code that the preview blocks passed QA and then crashed for visitors. QA's own test server now has exactly the same rules, and QA's tools now catch a page that turns into the error screen a moment after it appears, and errors shown only in the browser's console. The Website Builder's instructions list what the preview blocks.
+  - Old build files of a site are kept when it's published again, so a visitor with the page already open doesn't lose it.
+  - A broken link that slips through anyway is listed on Admin → Errors.
+- **Fixed: "Could not find the table 'public.monthly_reports'" repeating on Admin → Errors.** The database update for the monthly report hadn't been run. Baba now waits quietly until it is (one warning each time the server starts, instead of one error every 5 minutes), and Admin → System health has a new **Database updates** line listing every update that hasn't been run yet.
 - **New: online booking for your websites.** Customers can pick a free time and book straight from a website Baba made, without phoning or emailing you. Say "set up online booking for my website" and Baba asks for your services (name and length), opening hours and time zone, then turns it on and updates the website's "Book" buttons.
   - The booking page shows only times that are really free: inside your hours, not on closed days, and (if you connect your Google or Microsoft calendar) not when your calendar is busy. Two people can't book the same time.
   - The customer gets a confirmation email with a link to cancel. Each booking is added to your calendar.

@@ -5,6 +5,7 @@ import { sendEmail } from "@/lib/email/mailer";
 import { monthlyReportEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { maintenanceOn } from "@/lib/platform/maintenance";
+import { isMissingTable, warnMissingUpdateOnce } from "@/lib/platform/db-updates";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { approvedTimeZones } from "./briefing";
 import { summarizeMonth } from "./monthly-summary";
@@ -92,9 +93,17 @@ export async function runDueMonthlyReports() {
   // Maintenance mode: wait; they go out once it's off (until the 3rd)
   if (!isAdminConfigured() || (await maintenanceOn())) return { sent: 0 };
   const db = getSupabaseAdmin();
-  const rows = await allRows((from, to) =>
-    db.from("monthly_reports").select("user_id, workspace_id, last_month").eq("enabled", true).order("user_id").order("workspace_id").range(from, to),
-  );
+  let rows: { user_id: string; workspace_id: string; last_month: string | null }[];
+  try {
+    rows = await allRows((from, to) =>
+      db.from("monthly_reports").select("user_id, workspace_id, last_month").eq("enabled", true).order("user_id").order("workspace_id").range(from, to),
+    );
+  } catch (error) {
+    // Its database update hasn't been run yet: wait for it (one warning, not an error every 5 minutes)
+    if (!isMissingTable(error)) throw error;
+    warnMissingUpdateOnce("Monthly reports", "monthly_reports");
+    return { sent: 0 };
+  }
   if (!rows.length) return { sent: 0 };
   const zones = await approvedTimeZones(db, rows.map((r) => r.user_id));
   let sent = 0;

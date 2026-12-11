@@ -7,7 +7,8 @@ import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
-import { awsPreviewUrl, isAwsPreviewConfigured, removeAwsPreview, uploadAwsPreview } from "./aws-preview";
+import { awsPreviewUrl, isAwsPreviewConfigured, removeAwsPreview, uploadAwsPreview, waitForPreviewRefresh } from "./aws-preview";
+import { checkLiveSite } from "./live-check";
 import { missingBasePath } from "./placeholders";
 
 /**
@@ -208,9 +209,10 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
   });
   if (versionError) throw new Error(`Couldn't save the version: ${versionError.message}`);
   // The same preview link, now showing this version
+  let refreshId: string | undefined;
   if (isAwsPreviewConfigured()) {
     try {
-      await uploadAwsPreview(site.slug, siteFiles);
+      refreshId = await uploadAwsPreview(site.slug, siteFiles);
     } catch (error) {
       console.error("[sites] AWS preview upload failed:", error instanceof Error ? error.message : error);
       throw new Error("The site was saved, but putting it on the preview address failed. Try site_publish_preview again in a minute.");
@@ -230,25 +232,33 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
     details: { version, files: siteFiles.length, bytes: totalBytes },
   });
 
-  return {
-    url: previewUrl(site.slug),
-    siteId: site.id,
-    version,
-    files: siteFiles.map((f) => f.path),
-    name: site.name,
-  };
+  const url = previewUrl(site.slug);
+  const paths = siteFiles.map((f) => f.path);
+  // Open the real link like a visitor (once CloudFront serves the new version), so a site that only
+  // breaks once it's online is caught before anyone is given the link
+  const check = await checkLiveSite(url, paths, () => waitForPreviewRefresh(refreshId));
+  return { url, siteId: site.id, version, files: paths, name: site.name, check };
 }
 
-/** Makes an older version the live one on the preview link (rollback). */
+/** Makes an older version the live one on the preview link (rollback). Returns what checkRestoredSite needs. */
 export async function restoreSiteVersion(ctx: AppContext, siteId: string, version: number) {
   const db = getSupabaseAdmin();
   const { data: v } = await db.from("site_versions").select("version").eq("site_id", siteId).eq("workspace_id", ctx.workspace.id).eq("version", version).maybeSingle();
   if (!v) throw new Error("That version wasn't found.");
   const { data: site } = await db.from("sites").select("slug, status").eq("id", siteId).maybeSingle();
-  if (site && site.status !== "disabled" && isAwsPreviewConfigured()) await uploadAwsPreview(site.slug, await loadVersionFiles(siteId, version));
+  let refreshId: string | undefined;
+  if (site && site.status !== "disabled" && isAwsPreviewConfigured()) refreshId = await uploadAwsPreview(site.slug, await loadVersionFiles(siteId, version));
   const { error } = await db.from("sites").update({ current_version: version }).eq("id", siteId).eq("workspace_id", ctx.workspace.id);
   if (error) throw new Error(error.message);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "site.version_restored", targetType: "site", targetId: siteId, details: { version } });
+  return { slug: site?.slug ?? null, live: Boolean(site && site.status !== "disabled"), refreshId };
+}
+
+/** The check of the real link after a restore through Baba (the Websites page button doesn't wait for it). */
+export async function checkRestoredSite(siteId: string, version: number, restored: { slug: string | null; live: boolean; refreshId?: string }) {
+  if (!restored.slug || !restored.live) return null;
+  const { data: v } = await getSupabaseAdmin().from("site_versions").select("files").eq("site_id", siteId).eq("version", version).maybeSingle();
+  return checkLiveSite(previewUrl(restored.slug), ((v?.files as string[]) ?? []), () => waitForPreviewRefresh(restored.refreshId));
 }
 
 export async function setSiteStatus(ctx: AppContext, siteId: string, status: "preview" | "disabled") {
