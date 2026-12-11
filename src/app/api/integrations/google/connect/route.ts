@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { routes } from "@/config/routes";
 import { safeNext } from "@/lib/auth/safe-next";
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceFor } from "@/lib/platform/maintenance";
 import { authorizeUrl, googleClientFor, newNonce, signState } from "@/lib/integrations/google/oauth";
 import { publicOrigin, publicUrl } from "@/lib/origin";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -27,6 +28,8 @@ export async function GET(request: Request) {
 
   const ctx = await getAppContext();
   if (!ctx) return popup ? fail("Please sign in to Baba first.") : NextResponse.redirect(publicUrl(request, routes.signIn));
+  const down = await maintenanceFor(ctx);
+  if (down) return fail(down);
   if (!canManage(ctx.workspace.role)) return fail("Only owners and admins can connect tools. Ask one of them to connect Google.");
   if (!isAdminConfigured()) return fail("Connections can't be stored securely on this server yet.");
   const client = await googleClientFor(ctx.workspace.id);

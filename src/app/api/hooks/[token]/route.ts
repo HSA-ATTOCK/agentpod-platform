@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { after } from "next/server";
+import { maintenanceOn } from "@/lib/platform/maintenance";
 import { bodyTooLarge, rateLimitedShared } from "@/lib/rate-limit";
 import { runWorkflowFromWebhook } from "@/lib/workflows/runner";
 
@@ -17,6 +18,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ tok
   const { token } = await params;
   // Links are 24 random bytes in base64url (32 characters): anything else can't be one
   if (!TOKEN.test(token)) return Response.json({ error: "Unknown or disabled webhook." }, { status: 404 });
+  // Maintenance mode: nothing starts. Most senders try again later on a 503.
+  if (await maintenanceOn()) {
+    return Response.json({ error: "Baba is down for maintenance. Please try again later." }, { status: 503, headers: { "Retry-After": "600", "Cache-Control": "no-store" } });
+  }
   // Per-link rate limit, shared by every server (counted atomically, so parallel requests can't all
   // slip through). Counted under a fingerprint of the link, so the secret link itself isn't stored.
   const key = createHash("sha256").update(token).digest("base64url").slice(0, 32);

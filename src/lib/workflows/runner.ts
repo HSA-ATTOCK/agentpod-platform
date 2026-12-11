@@ -12,6 +12,7 @@ import { createTranscript } from "@/lib/baba/transcript";
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
 import { blockedAgentNames, blockedAgentsNote, platformLimits, stricter } from "@/lib/platform/limits";
+import { maintenanceOn } from "@/lib/platform/maintenance";
 import { lastSlot, safeTimeZone } from "@/lib/schedule";
 import { cleanSteps, workflowPrompt } from "./steps";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -55,7 +56,8 @@ export async function runDueWorkflows(nowMs = Date.now()) {
   const summary = { checked: 0, started: [] as string[], missed: [] as string[] };
   const runs: Promise<unknown>[] = [];
   const result = () => ({ summary, finished: Promise.allSettled(runs) });
-  if (!schedulerReady()) return result();
+  // Maintenance mode: wait. Runs due meanwhile start once it's off (or are marked missed if it was long)
+  if (!schedulerReady() || (await maintenanceOn())) return result();
 
   const admin = getSupabaseAdmin();
   // Every scheduled workflow, a page at a time (one request returns at most 1,000)

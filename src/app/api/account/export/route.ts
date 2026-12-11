@@ -1,4 +1,5 @@
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { audit } from "@/lib/platform/account";
 import { allRows } from "@/lib/data/all-rows";
 import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
@@ -11,6 +12,8 @@ import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 export async function GET() {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   // A full export reads everything in the workspace: a few per person is plenty
   const wait = await rateLimitedShared(`export:${ctx.user.id}`, 3, 10 * 60_000);
   if (wait) return tooManyRequests(wait);

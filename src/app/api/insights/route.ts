@@ -1,4 +1,5 @@
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { cleanProps, isClientEvent } from "@/lib/insights/route-pattern";
 import { trackEvent } from "@/lib/insights/track";
 import { bodyTooLarge, rateLimited } from "@/lib/rate-limit";
@@ -13,6 +14,8 @@ export async function POST(request: Request) {
   if (bodyTooLarge(request, 2_000)) return done;
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   if (rateLimited(`insights:${ctx.user.id}`, 120, 60_000)) return done;
 
   const body = (await request.json().catch(() => null)) as { name?: unknown; page?: unknown; props?: unknown } | null;

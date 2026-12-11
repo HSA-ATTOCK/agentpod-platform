@@ -1,4 +1,5 @@
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { connectVercel, disconnectVercel, setVercelTeam, vercelSummary } from "@/lib/integrations/vercel";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -13,6 +14,8 @@ import { isAdminConfigured } from "@/lib/supabase/admin";
 async function gate() {
   const ctx = await getAppContext();
   if (!ctx) return { error: Response.json({ error: "Please sign in again." }, { status: 401 }) };
+  const down = await maintenanceBlock(ctx);
+  if (down) return { error: down };
   if (!canManage(ctx.workspace.role)) return { error: Response.json({ error: "Only owners and admins can manage the Vercel connection." }, { status: 403 }) };
   if (!isAdminConfigured()) return { error: Response.json({ error: "Tokens can't be stored securely on this server yet (SUPABASE_SECRET_KEY is missing)." }, { status: 503 }) };
   return { ctx };

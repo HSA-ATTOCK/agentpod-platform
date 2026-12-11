@@ -1,5 +1,6 @@
 import { CustomAgentError, deleteCustomAgent, saveCustomAgent } from "@/lib/custom-agents/custom-agents";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 
 /**
  * POST   /api/custom-agents — create or update (body: { id?, name, description, instructions, model, webAccess, maxCostUsd, enabled })
@@ -9,6 +10,8 @@ import { getAppContext } from "@/lib/data/context";
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
   const text = (key: string) => (typeof body[key] === "string" ? (body[key] as string) : "");
   try {
@@ -37,6 +40,8 @@ export async function POST(request: Request) {
 export async function DELETE(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const { id } = (await request.json().catch(() => ({}))) as { id?: string };
   try {
     await deleteCustomAgent(ctx, String(id ?? ""));

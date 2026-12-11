@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { readState } from "@/lib/integrations/google/oauth";
 import { cleanShop, completeOAuthConnection, isOAuthProvider, oauthClientFor, PROVIDERS, verifyShopifyHmac } from "@/lib/integrations/oauth-apps";
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceFor } from "@/lib/platform/maintenance";
 import { publicOrigin, publicUrl } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { popupResult } from "../../../google/popup-result";
@@ -35,6 +36,8 @@ export async function GET(request: Request, { params }: { params: Promise<{ prov
   if (!ctx || ctx.user.id !== state.userId || ctx.workspace.id !== state.workspaceId) {
     return back({ ok: false, error: "Please finish the sign-in in the same Baba account and workspace." });
   }
+  const down = await maintenanceFor(ctx);
+  if (down) return back({ ok: false, error: down });
   if (!canManage(ctx.workspace.role)) return back({ ok: false, error: "Only owners and admins can connect tools." });
   const denied = url.searchParams.get("error");
   const code = url.searchParams.get("code");

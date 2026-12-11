@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { makeDeploymentLive, redeployWebsite, vercelWebsite, WebsiteActionError } from "@/lib/integrations/vercel-website";
 import { projectName } from "@/lib/integrations/vercel-api";
 
@@ -16,6 +17,8 @@ function cleanProject(raw: unknown) {
 export async function GET(request: NextRequest) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const project = cleanProject(request.nextUrl.searchParams.get("project"));
   if (!project) return Response.json({ error: "Which project?" }, { status: 400 });
   return Response.json(await vercelWebsite(ctx, project), { headers: { "Cache-Control": "no-store" } });
@@ -29,6 +32,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const body = (await request.json().catch(() => ({}))) as { action?: string; project?: unknown; deploymentId?: unknown };
   const project = cleanProject(body.project);
   if (!project) return Response.json({ error: "Which project?" }, { status: 400 });

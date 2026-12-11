@@ -4,6 +4,7 @@ import { allRows } from "@/lib/data/all-rows";
 import { sendEmail } from "@/lib/email/mailer";
 import { weeklyDigestEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
+import { maintenanceOn } from "@/lib/platform/maintenance";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { approvedTimeZones } from "./briefing";
 import { digestDueWeek } from "./time";
@@ -95,7 +96,8 @@ export async function sendDigest(userId: string, workspaceId: string) {
  * Each one is claimed first, so it goes out once even with several servers.
  */
 export async function runDueDigests() {
-  if (!isAdminConfigured()) return { sent: 0 };
+  // Maintenance mode: wait; today's go out once it's off
+  if (!isAdminConfigured() || (await maintenanceOn())) return { sent: 0 };
   const db = getSupabaseAdmin();
   const rows = await allRows((from, to) =>
     db.from("weekly_digests").select("user_id, workspace_id, last_sent_on").eq("enabled", true).order("user_id").order("workspace_id").range(from, to),

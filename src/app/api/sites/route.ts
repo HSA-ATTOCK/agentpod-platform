@@ -1,4 +1,5 @@
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { checkCustomDomain, publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { deleteSite, restoreSiteVersion, setSiteStatus, setSubmissionDone } from "@/lib/sites/sites";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -11,6 +12,8 @@ import { isAdminConfigured } from "@/lib/supabase/admin";
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   if (!canManage(ctx.workspace.role)) return Response.json({ error: "Only owners and admins can manage websites." }, { status: 403 });
   if (!isAdminConfigured()) return Response.json({ error: "Website previews aren't set up on this server." }, { status: 503 });
   const body = (await request.json().catch(() => ({}))) as { action?: string; siteId?: string; version?: number; domain?: string; submissionId?: string; done?: boolean };

@@ -7,8 +7,8 @@ import { sendEmail } from "@/lib/email/mailer";
 import { taskEmail, type TaskEmailKind } from "@/lib/email/templates";
 import { babaLessonsForPrompt } from "@/lib/feedback/feedback";
 import { memoryForPrompt } from "@/lib/knowledge/knowledge";
-import { getAccount, getPlatformSettings } from "@/lib/platform/account";
-import { noteMaintenanceVisitor } from "@/lib/platform/maintenance";
+import { getAccount } from "@/lib/platform/account";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { checkSpendAlerts } from "@/lib/platform/spend-alerts";
 import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -69,12 +69,8 @@ export async function babaGate({ write, workspaceId }: { write: boolean; workspa
     const wait = (await rateLimitedShared(`baba:min:${ctx.user.id}`, 20, 60_000)) ?? (await rateLimitedShared(`baba:hour:${ctx.user.id}`, 300, 3_600_000));
     if (wait) return { ok: false, response: tooManyRequests(wait) };
   }
-  const settings = await getPlatformSettings(ctx.supabase);
-  if (settings?.maintenanceMode && !ctx.isPlatformAdmin) {
-    // They'll get a "we're back" email when maintenance is turned off
-    await noteMaintenanceVisitor(ctx.user.id, ctx.user.email);
-    return { ok: false, response: Response.json({ error: settings.maintenanceMessage }, { status: 503 }) };
-  }
+  const down = await maintenanceBlock(ctx);
+  if (down) return { ok: false, response: down };
   if (write && ctx.workspace.role === "viewer") {
     return {
       ok: false,

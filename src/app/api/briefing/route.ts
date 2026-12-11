@@ -1,5 +1,6 @@
 import { sendBriefing } from "@/lib/briefing/briefing";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { rateLimitedShared, tooManyRequests } from "@/lib/rate-limit";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -11,6 +12,8 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   if (ctx.workspace.role === "viewer") return Response.json({ error: "Viewers can't get the daily briefing in this workspace." }, { status: 403 });
   if (!isAdminConfigured()) return Response.json({ error: "The daily briefing needs the server's secret key (SUPABASE_SECRET_KEY)." }, { status: 503 });
   const body = (await request.json().catch(() => ({}))) as { action?: string; enabled?: unknown; hour?: unknown };

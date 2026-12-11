@@ -8,6 +8,7 @@ import { shopifyGraphql } from "@/lib/integrations/native-tools";
 import { listOAuthAccounts, oauthAccessToken } from "@/lib/integrations/oauth-apps";
 import { serverOrigin } from "@/lib/origin";
 import { notifyInApp } from "@/lib/platform/account";
+import { maintenanceOn } from "@/lib/platform/maintenance";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { dayRange, formatDay, formatTime, localNow, safeTimeZone } from "./time";
 
@@ -277,7 +278,8 @@ export async function approvedTimeZones(db: ReturnType<typeof getSupabaseAdmin>,
 }
 
 export async function runDueBriefings() {
-  if (!isAdminConfigured()) return { sent: 0 };
+  // Maintenance mode: wait; today's go out once it's off
+  if (!isAdminConfigured() || (await maintenanceOn())) return { sent: 0 };
   const db = getSupabaseAdmin();
   // Every switched-on briefing (one request returns at most 1,000 rows)
   const rows = await allRows((from, to) =>

@@ -1,4 +1,5 @@
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { deleteWorkspaceCompletely } from "@/lib/platform/workspace-delete";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -12,6 +13,8 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/workspace
   const { id } = await ctx.params;
   const app = await getAppContext();
   if (!app) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(app);
+  if (down) return down;
   const membership = app.workspaces.find((w) => w.id === id);
   if (membership?.role !== "owner") return Response.json({ error: "Only the workspace's owner can delete it." }, { status: 403 });
   const body = (await request.json().catch(() => ({}))) as { confirm?: unknown; reason?: unknown };

@@ -1,4 +1,5 @@
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { isOAuthProvider, PROVIDERS, removeOAuthApp, saveOAuthApp } from "@/lib/integrations/oauth-apps";
 import { audit } from "@/lib/platform/account";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -13,6 +14,8 @@ async function gate(params: Promise<{ provider: string }>) {
   if (!isOAuthProvider(provider)) return { error: Response.json({ error: "Unknown service." }, { status: 404 }) };
   const ctx = await getAppContext();
   if (!ctx) return { error: Response.json({ error: "Please sign in again." }, { status: 401 }) };
+  const down = await maintenanceBlock(ctx);
+  if (down) return { error: down };
   if (!canManage(ctx.workspace.role)) return { error: Response.json({ error: "Only owners and admins can set this up." }, { status: 403 }) };
   if (!isAdminConfigured()) return { error: Response.json({ error: "Secrets can't be stored securely on this server yet." }, { status: 503 }) };
   return { ctx, provider };

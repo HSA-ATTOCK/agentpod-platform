@@ -1,5 +1,6 @@
 import { BillingError, cancelSubscriptionsFor } from "@/lib/billing/stripe";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 
 /**
@@ -11,6 +12,8 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 export async function POST() {
   const app = await getAppContext();
   if (!app) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(app);
+  if (down) return down;
 
   if (isAdminConfigured()) {
     // The same workspaces delete_my_account removes: ones where this person is the only member

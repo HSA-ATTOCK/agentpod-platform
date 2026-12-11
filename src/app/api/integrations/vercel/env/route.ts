@@ -1,4 +1,5 @@
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { saveVercelEnv } from "@/lib/integrations/vercel";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
@@ -10,6 +11,8 @@ import { isAdminConfigured } from "@/lib/supabase/admin";
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   if (!canManage(ctx.workspace.role)) return Response.json({ error: "Only owners and admins can change an app's settings." }, { status: 403 });
   if (!isAdminConfigured()) return Response.json({ error: "This server isn't set up for connected tools yet." }, { status: 503 });
   const body = (await request.json().catch(() => ({}))) as { project?: unknown; vars?: unknown };

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { routes } from "@/config/routes";
 import { safeNext } from "@/lib/auth/safe-next";
 import { canManage, getAppContext } from "@/lib/data/context";
+import { maintenanceFor } from "@/lib/platform/maintenance";
 import { completeConnection, readState } from "@/lib/integrations/google/oauth";
 import { publicOrigin, publicUrl } from "@/lib/origin";
 import { popupResult } from "../popup-result";
@@ -42,6 +43,8 @@ export async function GET(request: Request) {
   if (!state || !nonce || state.nonce !== nonce || !ctx || ctx.user.id !== state.userId || ctx.workspace.id !== state.workspaceId) {
     return done({ ok: false, error: "That sign-in link expired. Please click Connect again." });
   }
+  const down = await maintenanceFor(ctx);
+  if (down) return done({ ok: false, error: down });
   if (!canManage(ctx.workspace.role)) return done({ ok: false, error: "Only owners and admins can connect tools." });
 
   const code = url.searchParams.get("code");

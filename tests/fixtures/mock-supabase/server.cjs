@@ -75,7 +75,9 @@ data.workspace_members = [
   { workspace_id: WS, user_id: OTHER, role: "member", created_at: ago(200) },
 ];
 data.platform_accounts = data.platform_accounts.map((a, i) => ({ ...a, user_id: i === 0 ? USER : i === 1 ? OTHER : "33333333-3333-4333-8333-333333333333", status: i === 2 ? "pending_approval" : "approved", is_admin: i === 0 }));
-data.platform_settings = [{ ...data.platform_settings[0], maintenance_mode: false }];
+data.platform_settings = [{ ...data.platform_settings[0], maintenance_mode: process.env.MOCK_MAINTENANCE === "1", maintenance_message: "Back by 3pm." }];
+// MOCK_NOT_ADMIN=1: the signed-in person is an ordinary member (to see what maintenance mode does to them)
+if (process.env.MOCK_NOT_ADMIN === "1") data.platform_accounts[0].is_admin = false;
 const titles = [LONG, "Write a polite reply to the supplier about the late delivery", "Weekly sales summary", "Make a logo for the bakery", "Plan the charity fun run"];
 data.conversations = titles.map((title, i) => ({ id: uuid("conversations", i), workspace_id: WS, title, created_by: USER, created_at: ago(i * 20 + 1), updated_at: ago(i * 3 + 0.2), claude_session_id: `sesn_${i}`, cost_cents: 3274 - i * 600, cap_cents: 3016, paused: i === 0 }));
 const statuses = ["running", "succeeded", "failed", "paused", "needs_approval", "succeeded"];

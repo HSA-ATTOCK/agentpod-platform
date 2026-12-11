@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { workerName } from "@/lib/integrations/cloudflare-api";
 import { cloudflareWebsite, makeCloudflareVersionLive, redeployCloudflare, WebsiteActionError } from "@/lib/integrations/cloudflare-website";
 
@@ -20,6 +21,8 @@ function cleanWorker(raw: unknown) {
 export async function GET(request: NextRequest) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const worker = cleanWorker(request.nextUrl.searchParams.get("worker"));
   if (!worker) return Response.json({ error: "Which site?" }, { status: 400 });
   return Response.json(await cloudflareWebsite(ctx, worker), { headers: { "Cache-Control": "no-store" } });
@@ -33,6 +36,8 @@ export async function GET(request: NextRequest) {
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const body = (await request.json().catch(() => ({}))) as { action?: string; worker?: unknown; version?: unknown };
   const worker = cleanWorker(body.worker);
   if (!worker) return Response.json({ error: "Which site?" }, { status: 400 });

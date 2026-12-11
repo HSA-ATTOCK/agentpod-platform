@@ -4,6 +4,45 @@ import { sendEmail } from "@/lib/email/mailer";
 import { backOnlineEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
+import type { AppContext } from "@/lib/data/context";
+import { getPlatformSettings } from "./account";
+
+/**
+ * While maintenance mode is on, only platform administrators can use Baba. Pages send everyone
+ * else to the "down for maintenance" screen (requireAppContext); every API route that loads the
+ * signed-in person asks here straight after (tests/unit/maintenance-api.test.ts checks they all do).
+ */
+
+/** The administrator's message while maintenance is on for this person; null otherwise. */
+export async function maintenanceFor(ctx: Pick<AppContext, "supabase" | "isPlatformAdmin" | "user">): Promise<string | null> {
+  if (ctx.isPlatformAdmin) return null;
+  const settings = await getPlatformSettings(ctx.supabase);
+  if (!settings?.maintenanceMode) return null;
+  // They'll get a "we're back" email when maintenance is turned off
+  await noteMaintenanceVisitor(ctx.user.id, ctx.user.email);
+  return settings.maintenanceMessage || "Baba is down for maintenance. Please try again soon.";
+}
+
+/** The same, as an API answer: 503 with the message (null when they can carry on). */
+export async function maintenanceBlock(ctx: Pick<AppContext, "supabase" | "isPlatformAdmin" | "user">): Promise<Response | null> {
+  const message = await maintenanceFor(ctx);
+  if (!message) return null;
+  return Response.json({ error: message, maintenance: true }, { status: 503, headers: { "Retry-After": "300", "Cache-Control": "no-store" } });
+}
+
+/**
+ * For work that runs without anyone signed in (scheduled workflows, webhooks, briefings): true
+ * while maintenance is on, so it waits. If the setting can't be read, the work goes ahead.
+ */
+export async function maintenanceOn() {
+  if (!isAdminConfigured()) return false;
+  const { data, error } = await getSupabaseAdmin().from("platform_settings").select("maintenance_mode").eq("id", 1).maybeSingle();
+  if (error) {
+    console.error("[maintenance] couldn't read the setting:", error.message);
+    return false;
+  }
+  return Boolean(data?.maintenance_mode);
+}
 
 /**
  * "We're back" emails: only people who tried to use Baba while maintenance mode was on get one,

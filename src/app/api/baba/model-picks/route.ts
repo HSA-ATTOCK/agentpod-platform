@@ -2,6 +2,7 @@ import { loadConversation } from "@/lib/baba/conversations";
 import { parseChatModel } from "@/lib/baba/chat-models";
 import { readModelPicks, saveModelPick } from "@/lib/baba/model-picks";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const workspaceParam = (value: unknown) => (typeof value === "string" && UUID.test(value) ? value : undefined);
@@ -15,6 +16,8 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const ctx = await getAppContext(workspaceParam(url.searchParams.get("workspaceId")));
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   const conversation = url.searchParams.get("conversation");
   const picks = await readModelPicks(ctx, conversation && UUID.test(conversation) ? conversation : undefined);
   return Response.json(picks, { headers: { "Cache-Control": "no-store" } });
@@ -31,6 +34,8 @@ export async function PUT(request: Request) {
   if (!body) return Response.json({ error: "Invalid request." }, { status: 400 });
   const ctx = await getAppContext(workspaceParam(body.workspaceId));
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
 
   const pick = body.clear === true ? undefined : parseChatModel(body.pick);
   if (body.clear !== true && body.pick !== null && pick === null) return Response.json({ error: "Unknown model or effort." }, { status: 400 });

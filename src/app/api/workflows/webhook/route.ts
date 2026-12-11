@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { getAppContext } from "@/lib/data/context";
+import { maintenanceBlock } from "@/lib/platform/maintenance";
 import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { hashWebhookToken } from "@/lib/workflows/runner";
@@ -12,6 +13,8 @@ import { hashWebhookToken } from "@/lib/workflows/runner";
 export async function POST(request: Request) {
   const ctx = await getAppContext();
   if (!ctx) return Response.json({ error: "Please sign in again." }, { status: 401 });
+  const down = await maintenanceBlock(ctx);
+  if (down) return down;
   if (ctx.workspace.role === "viewer") return Response.json({ error: "Viewers can't change workflows." }, { status: 403 });
   const { workflowId, action } = (await request.json().catch(() => ({}))) as { workflowId?: string; action?: string };
   if (typeof workflowId !== "string" || (action !== "create" && action !== "remove")) return Response.json({ error: "Invalid request." }, { status: 400 });
