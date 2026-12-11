@@ -214,6 +214,14 @@ data.audit_logs = [0, 1, 2].map((i) => ({ ...data.audit_logs[i], action: ["works
 const RPC = {
   insights, my_invites: [], my_account_has_password: true, rate_limit_hit: false, ensure_workspace: null, claim_baba_follower: true, release_baba_follower: null, record_error: null, prune_app_events: null };
 
+// With real Claude behind the app (npm run test:website-live): every chat's spending cap is set
+// here, and the made-up past tasks cost nothing, so only the run's own chats count against the
+// workspace's monthly and daily limits
+if (process.env.MOCK_TASK_CAP_USD) {
+  for (const ws of data.workspaces) ws.task_cap_usd = Number(process.env.MOCK_TASK_CAP_USD);
+  for (const task of data.tasks) task.cost_cents = 0;
+}
+
 http
   .createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
