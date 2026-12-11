@@ -2,54 +2,84 @@
   "agents": {
     "research_analyst": {
       "id": "agent_011c6KRybmpxRmuNF4tNVNDq",
-      "version": 4,
+      "version": 5,
       "name": "Research Analyst"
     },
     "writer": {
       "id": "agent_01GBgtty6hxb6U4Cvb2BC9qg",
-      "version": 3,
+      "version": 4,
       "name": "Writer"
     },
     "data_analyst": {
       "id": "agent_01EFt1mNi68jAmYrFfCh4dFM",
-      "version": 3,
+      "version": 4,
       "name": "Data Analyst"
     },
     "qa_reviewer": {
       "id": "agent_01TdQFZ7gCpT6hFzdHnzLD8F",
-      "version": 8,
+      "version": 9,
       "name": "QA Reviewer"
     },
     "website_builder": {
       "id": "agent_013DdbHeNH7xDFKgiG9nZUUm",
-      "version": 10,
+      "version": 12,
       "name": "Website Builder"
     },
     "mobile_app_builder": {
       "id": "agent_015iJ2bJUamjJLjPG5eDCQZL",
-      "version": 5,
+      "version": 6,
       "name": "Mobile App Builder"
     },
     "designer": {
       "id": "agent_015PiBLWpmcQe6MZ7tM884E2",
-      "version": 3,
+      "version": 4,
       "name": "UI/UX Designer"
     },
     "marketing_seo": {
       "id": "agent_017g2tYJcv9pwPiTaU34pEA3",
-      "version": 5,
+      "version": 6,
       "name": "Marketing & SEO"
     },
     "finance_analyst": {
       "id": "agent_011jQiDYfmUxyjKk5VqnP9hM",
-      "version": 3,
+      "version": 4,
       "name": "Finance Analyst"
     },
     "baba": {
       "id": "agent_019oDYadKY7LjS8jASKfkP8G",
-      "version": 18,
+      "version": 21,
       "name": "Baba"
+    },
+    "sales_outreach": {
+      "id": "agent_01LBbPngDf6SVCzaCLCdc7NU",
+      "version": 1,
+      "name": "Sales & Outreach"
+    },
+    "customer_support": {
+      "id": "agent_01AdFTzGVKyRPBuMFshDTfGw",
+      "version": 1,
+      "name": "Customer Support"
+    },
+    "legal_drafter": {
+      "id": "agent_011a759vM4F3AmvYhvngsjyF",
+      "version": 1,
+      "name": "Legal & Policy Drafter"
+    },
+    "social_media": {
+      "id": "agent_01A2Z6HnNVhL7ySf58XdJ9Hy",
+      "version": 1,
+      "name": "Social Media Manager"
+    },
+    "hr_recruiting": {
+      "id": "agent_01VSe7jpfSfRN4vrzEDmeeZB",
+      "version": 1,
+      "name": "HR & Recruiting"
     }
   },
-  "environmentId": "env_01K7LWSnffDQZScenvZJtthM"
+  "environmentId": "env_01K7LWSnffDQZScenvZJtthM",
+  "toolkit": {
+    "id": "skill_01Kq4G8tPQWshNHAsSM1BLfG",
+    "version": "skver_011RyWmKHr72KnAzx9tvGj9M",
+    "hash": "d95851237fb717bc"
+  }
 }
