@@ -6,7 +6,8 @@
 //   2. has Baba make a small file and downloads it,
 //   3. asks for a change that needs approval (renaming the test workspace), approves it, and checks
 //      the card isn't shown twice and Baba carries on,
-//   4. switches the chat's model to Sonnet 5.5 · Low part-way and checks Baba still remembers the chat,
+//   4. switches the chat's model part-way (to Sonnet 5.5 · Low, or SMOKE_SECOND_MODEL) and checks Baba
+//      still remembers the chat,
 //   5. reloads and checks everything was saved (messages, the model, one approval card),
 // then deletes the chat. It costs a few cents (Baba's usual cost for 4 short messages).
 //
@@ -15,17 +16,35 @@
 //   SMOKE_EMAIL     the test account (made by npm run smoke:setup)
 //   SMOKE_PASSWORD
 //   SMOKE_HEADED=1  watch it in a visible browser
+//   SMOKE_SECOND_MODEL  the model for step 4, as the picker shows it (default "Sonnet 5.5 · Low"; for a
+//                   test on the cheapest model only, "Haiku 5.5 · Medium")
 // A failure saves a screenshot to test-results/smoke-failure.png.
 import { mkdirSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 import { chromium } from "@playwright/test";
 
 const MINUTE = 60_000;
+const FIRST_MODEL = { model: "Haiku 5.5", effort: "Low" };
+const PICKER_MODELS = ["Opus 5.5", "Sonnet 5.5", "Haiku 5.5"];
+const PICKER_EFFORTS = ["Low", "Medium", "High"];
+
+/** Step 4's model from SMOKE_SECOND_MODEL ("Haiku 5.5 · Medium"): one the picker offers, other than the first. */
+export function secondModelFrom(env) {
+  const raw = (env.SMOKE_SECOND_MODEL ?? "").trim();
+  if (!raw) return { model: "Sonnet 5.5", effort: "Low" };
+  const [model, effort] = raw.split("·").map((part) => part.trim());
+  if (!PICKER_MODELS.includes(model) || !PICKER_EFFORTS.includes(effort)) {
+    throw new Error(`SMOKE_SECOND_MODEL "${raw}" isn't one the picker offers: write it like "Haiku 5.5 · Medium" (${PICKER_MODELS.join(", ")}; ${PICKER_EFFORTS.join(", ")}).`);
+  }
+  if (model === FIRST_MODEL.model && effort === FIRST_MODEL.effort) throw new Error(`SMOKE_SECOND_MODEL must differ from the first model (${FIRST_MODEL.model} · ${FIRST_MODEL.effort}).`);
+  return { model, effort };
+}
 
 /**
  * Runs the smoke test. Returns { ok, steps, cost }. Never throws.
  * For tests of this script: `setupContext(context)` runs before the page opens, `signedIn` skips
  * signing in (the context already has a session), `checkWorkspaceName` / `checkHealth: false` skip those checks.
+ * `secondModel` is the model step 4 switches to (see secondModelFrom).
  */
 export async function smoke({
   baseUrl = "http://localhost:3000",
@@ -38,7 +57,10 @@ export async function smoke({
   checkWorkspaceName = true,
   checkHealth = true,
   turnTimeoutMs = 5 * MINUTE,
+  secondModel = { model: "Sonnet 5.5", effort: "Low" },
 } = {}) {
+  const second = `${secondModel.model} · ${secondModel.effort}`;
+  const first = `${FIRST_MODEL.model} · ${FIRST_MODEL.effort}`;
   baseUrl = baseUrl.replace(/\/$/, "");
   const runId = `${Date.now().toString(36).slice(-5)}${Math.floor(Math.random() * 90 + 10)}`;
   const code = `KESTREL${Math.floor(1000 + Math.random() * 9000)}`;
@@ -132,14 +154,14 @@ export async function smoke({
       });
     }
 
-    await step("Start a new chat on Haiku 5.5 · Low", async () => {
+    await step(`Start a new chat on ${first}`, async () => {
       await page.goto("/ask");
       await page.locator("#composer-input").waitFor();
       const newChat = page.getByRole("button", { name: /New chat/ }).or(page.getByRole("link", { name: /New chat/ })).first();
       if (await newChat.isVisible().catch(() => false)) await newChat.click();
-      await pickModel("Haiku 5.5", "Low");
+      await pickModel(FIRST_MODEL.model, FIRST_MODEL.effort);
       const label = await pillText();
-      if (!label.includes("Haiku 5.5 · Low")) throw new Error(`the model button shows "${label}"`);
+      if (!label.includes(first)) throw new Error(`the model button shows "${label}"`);
     });
 
     await step("Baba replies", async () => {
@@ -197,10 +219,10 @@ export async function smoke({
       if (leftover) throw new Error('"This was already decided" is shown');
     });
 
-    await step("Switch the chat to Sonnet 5.5 · Low part-way", async () => {
-      await pickModel("Sonnet 5.5", "Low");
+    await step(`Switch the chat to ${second} part-way`, async () => {
+      await pickModel(secondModel.model, secondModel.effort);
       const pending = await pillText();
-      if (!pending.includes("Sonnet 5.5 · Low")) throw new Error(`the model button shows "${pending}"`);
+      if (!pending.includes(second)) throw new Error(`the model button shows "${pending}"`);
       const mentionsBefore = await babaSays(code).count();
       await send("What was the code word I asked you to remember at the start of this chat? Reply with only the code word.");
       await turnFinished();
@@ -213,7 +235,7 @@ export async function smoke({
         throw new Error(`Baba didn't repeat the code word ${code} on the new model (its last reply: "${last}")`);
       });
       const label = await pillText();
-      if (!label.includes("Sonnet 5.5 · Low") || label.includes("Haiku")) throw new Error(`after the switch the model button shows "${label}"`);
+      if (!label.includes(second) || label.includes(first)) throw new Error(`after the switch the model button shows "${label}"`);
       return "Baba still knew the code word on the new model";
     });
 
@@ -229,7 +251,7 @@ export async function smoke({
       if (cards !== 1) throw new Error(`${cards} approval cards after reloading`);
       if (!(await approvalCards().first().getByText(/Approved/).count())) throw new Error("the approval card no longer shows Approved");
       const label = await pillText();
-      if (!label.includes("Sonnet 5.5 · Low")) throw new Error(`after reloading the model button shows "${label}"`);
+      if (!label.includes(second)) throw new Error(`after reloading the model button shows "${label}"`);
       if (checkWorkspaceName && !(await page.getByText(workspaceName).count())) throw new Error(`the workspace isn't called "${workspaceName}"`);
       // The cost shows in Task details once Claude has reported it (not waited for)
       const costSection = page.locator("section", { has: page.getByRole("heading", { name: "Cost so far" }) }).first();
@@ -275,6 +297,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
     process.exit(1);
   }
   const result = await smoke({
+    secondModel: secondModelFrom(process.env),
     baseUrl: process.env.SMOKE_URL || "http://localhost:3000",
     email: process.env.SMOKE_EMAIL,
     password: process.env.SMOKE_PASSWORD,

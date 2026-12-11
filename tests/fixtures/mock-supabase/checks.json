@@ -1,0 +1,163 @@
+{
+ "workspaces": {
+  "quality": [
+   "economy",
+   "balanced",
+   "best"
+  ]
+ },
+ "workspace_invites": {
+  "status": [
+   "pending",
+   "accepted",
+   "revoked",
+   "declined"
+  ]
+ },
+ "files": {
+  "kind": [
+   "document",
+   "spreadsheet",
+   "presentation",
+   "website",
+   "app",
+   "other"
+  ]
+ },
+ "workflows": {
+  "frequency": [
+   "manual",
+   "daily",
+   "weekly",
+   "monthly"
+  ]
+ },
+ "integrations": {
+  "status": [
+   "connected",
+   "error",
+   "disconnected"
+  ]
+ },
+ "tool_approvals": {
+  "status": [
+   "pending",
+   "approved",
+   "rejected",
+   "failed"
+  ]
+ },
+ "notifications": {
+  "kind": [
+   "info",
+   "success",
+   "warning",
+   "danger"
+  ]
+ },
+ "memory_entries": {
+  "category": [
+   "company",
+   "brand",
+   "products",
+   "audience",
+   "policy",
+   "style",
+   "fact",
+   "other"
+  ],
+  "source": [
+   "user",
+   "baba",
+   "feedback"
+  ]
+ },
+ "sites": {
+  "status": [
+   "preview",
+   "production_requested",
+   "disabled"
+  ],
+  "domain_status": [
+   "validating",
+   "deploying",
+   "live",
+   "failed"
+  ]
+ },
+ "custom_agents": {
+  "model": [
+   "claude-sonnet-5-5",
+   "claude-haiku-5-5"
+  ],
+  "provider": [
+   "anthropic",
+   "openai",
+   "google"
+  ]
+ },
+ "agent_registry": {
+  "model": [
+   "claude-opus-5-5",
+   "claude-sonnet-5-5",
+   "claude-haiku-5-5"
+  ]
+ },
+ "error_events": {
+  "source": [
+   "server",
+   "browser",
+   "baba-task"
+  ]
+ },
+ "workspace_requests": {
+  "status": [
+   "pending",
+   "approved",
+   "declined"
+  ]
+ },
+ "trusted_actions": {
+  "kind": [
+   "vercel_deploy",
+   "cloudflare_deploy"
+  ]
+ },
+ "vercel_deploys": {
+  "status": [
+   "building",
+   "ready",
+   "failed",
+   "canceled",
+   "timeout"
+  ],
+  "source": [
+   "site",
+   "zip",
+   "rebuild",
+   "rollback"
+  ]
+ },
+ "waitlist_entries": {
+  "status": [
+   "waiting",
+   "invited",
+   "declined",
+   "joined"
+  ]
+ },
+ "message_feedback": {
+  "rating": [
+   "up",
+   "down"
+  ],
+  "status": [
+   "open",
+   "resolved"
+  ],
+  "lesson_scope": [
+   "workspace",
+   "everyone"
+  ]
+ }
+}

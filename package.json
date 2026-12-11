@@ -14,6 +14,7 @@
     "baba:check-toolkit": "node --env-file-if-exists=.env.local scripts/check-toolkit.mjs",
     "test:toolkit-live": "node --env-file-if-exists=.env.local tests/live/toolkit-live.mjs",
     "test:team-live": "node --env-file-if-exists=.env.local tests/live/team-live.mjs",
+    "test:website-live": "node --env-file-if-exists=.env.local tests/live/website-live.mjs",
     "email:test": "node --env-file=.env.local scripts/test-email.mjs",
     "admin:bootstrap": "node --env-file=.env.local scripts/bootstrap-admin.mjs",
     "test": "tsx --conditions=react-server --test tests/unit/*.test.ts",

@@ -167,6 +167,32 @@ function reportMarkdown(rows, total) {
   return lines.join("\n");
 }
 
+/**
+ * Makes the TEST team: the test skill and environment, a copy of every specialist, and TEST Baba with
+ * the copies as its team. Every id goes in the lock as it is made (Baba first, so the cleanup archives
+ * it before its team). Returns TEST Baba's agent id.
+ */
+export async function createTestTeam(client, team, lock, save, log) {
+  const toolkit = await syncToolkit(client, lock, { skillName: SKILL_NAME, displayName: SKILL_DISPLAY, save, log });
+  const env = await client.beta.environments.create({ name: ENV_NAME, config: team.environment.config });
+  lock.environmentId = env.id;
+  save();
+  // A copy of every specialist (Baba's instructions name them all), then Baba with the copies as its team
+  const specialistIds = [];
+  for (const { key, ...config } of team.specialists) {
+    const name = `${AGENT_PREFIX}${config.name}`;
+    const agent = await client.beta.agents.create({ ...team.withToolkit(config, toolkit), name });
+    lock.agents[key] = { id: agent.id, name };
+    specialistIds.push(agent.id);
+    save();
+  }
+  const { key: babaKey, ...babaConfig } = team.baba;
+  const baba = await client.beta.agents.create({ ...babaConfig, name: BABA_NAME, multiagent: team.babaMultiagent(specialistIds) });
+  lock.agents = { [babaKey]: { id: baba.id, name: BABA_NAME }, ...lock.agents };
+  save();
+  return baba.id;
+}
+
 /** The whole run. `client` is an Anthropic client; everything it creates is removed again. */
 export async function runTeamLive({ client, team, checksDir, only = [], log = console.log }) {
   assertCheapModels(team);
@@ -185,24 +211,7 @@ export async function runTeamLive({ client, team, checksDir, only = [], log = co
       const stuck = await cleanup(client, lock, save, log);
       if (stuck.length) throw new Error(`couldn't remove what an earlier run left: ${stuck.join("; ")}`);
     }
-    const toolkit = await syncToolkit(client, lock, { skillName: SKILL_NAME, displayName: SKILL_DISPLAY, save, log });
-    const env = await client.beta.environments.create({ name: ENV_NAME, config: team.environment.config });
-    lock.environmentId = env.id;
-    save();
-    // A copy of every specialist (Baba's instructions name them all), then Baba with the copies as its team
-    const specialistIds = [];
-    for (const { key, ...config } of team.specialists) {
-      const name = `${AGENT_PREFIX}${config.name}`;
-      const agent = await client.beta.agents.create({ ...team.withToolkit(config, toolkit), name });
-      lock.agents[key] = { id: agent.id, name };
-      specialistIds.push(agent.id);
-      save();
-    }
-    const { key: babaKey, ...babaConfig } = team.baba;
-    const baba = await client.beta.agents.create({ ...babaConfig, name: BABA_NAME, multiagent: team.babaMultiagent(specialistIds) });
-    // Baba first in the lock, so the cleanup archives it before its team
-    lock.agents = { [babaKey]: { id: baba.id, name: BABA_NAME }, ...lock.agents };
-    save();
+    const babaId = await createTestTeam(client, team, lock, save, log);
 
     const scenarios = SCENARIOS.filter((s) => !only.length || only.includes(s.key));
     for (const scenario of scenarios) {
@@ -214,7 +223,7 @@ export async function runTeamLive({ client, team, checksDir, only = [], log = co
       const expected = specialist ? `${AGENT_PREFIX}${specialist.name}` : null;
       log(`Running ${scenario.key} through Baba (cap $${SESSION_BUDGET_USD.toFixed(2)})…`);
       const out = await runSession(client, {
-        agent: baba.id,
+        agent: babaId,
         environmentId: lock.environmentId,
         message: scenario.message,
         budgetUsd: SESSION_BUDGET_USD,
