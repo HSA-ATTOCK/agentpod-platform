@@ -25,10 +25,11 @@ export const bookingTools = [
       time_zone: { type: "string", description: "The business's time zone, e.g. Europe/London, America/New_York, Asia/Karachi" },
       services: {
         type: "array",
-        description: "What can be booked (1-20). The ids customers' links use are made from the names (\"Check-up\" becomes check-up).",
+        description: "What can be booked (1-20). The ids customers' links use are made from the names (\"Check-up\" becomes check-up). When renaming a service, pass its current id so the website's links to it keep working.",
         items: {
           type: "object",
           properties: {
+            id: { type: "string", description: "Only when renaming an existing service: its current id (the setup reply lists each service's link, ending ?service=<id>)" },
             name: { type: "string", description: "e.g. Check-up" },
             minutes: { type: "integer", description: "How long it takes, 5-480" },
             price: { type: "string", description: "As shown to customers, e.g. £45 or from $30 (optional)" },

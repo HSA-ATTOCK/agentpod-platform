@@ -89,7 +89,21 @@ function number(input: Input, key: string, min: number, max: number, message: st
   return n;
 }
 
-function parseServices(value: unknown): BookingService[] | string {
+/** A short id from a name with no Latin letters (the same name always gives the same id). */
+function nameId(name: string) {
+  let h = 0x811c9dc5;
+  for (const ch of name) {
+    h ^= ch.codePointAt(0)!;
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return `service-${h.toString(36)}`;
+}
+
+/**
+ * Each service's id is what the website's "Book" links use (?service=<id>), so it shouldn't change:
+ * made from the name, or kept from the current page when the service is renamed with its id.
+ */
+function parseServices(value: unknown, current: readonly BookingService[]): BookingService[] | string {
   if (!Array.isArray(value) || value.length === 0) return "Add at least one service (a name and how many minutes it takes).";
   if (value.length > 20) return "At most 20 services.";
   const out: BookingService[] = [];
@@ -101,7 +115,8 @@ function parseServices(value: unknown): BookingService[] | string {
     if (!Number.isInteger(minutes) || minutes < 5 || minutes > 480) return `"${name}" needs a length between 5 and 480 minutes.`;
     const price = text(item.price).slice(0, 40) || null;
     const description = text(item.description).slice(0, 200) || null;
-    const id = slug(name) || `service-${i + 1}`;
+    const keep = typeof item.id === "string" && current.some((s) => s.id === item.id) ? item.id : "";
+    const id = keep || slug(name) || nameId(name);
     if (out.some((s) => s.id === id)) return `"${name}" is listed twice.`;
     out.push({ id, name, minutes, price, description });
   }
@@ -138,7 +153,7 @@ export function parseBookingSetup(input: Input, current: BookingSettings | null)
 
   let services = current?.services ?? [];
   if (has(input, "services") || !current) {
-    const parsed = parseServices(input.services);
+    const parsed = parseServices(input.services, current?.services ?? []);
     if (typeof parsed === "string") return fail(parsed);
     services = parsed;
   }

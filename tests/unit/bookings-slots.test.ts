@@ -86,6 +86,24 @@ test("capacity: a slot is full once that many bookings overlap it", () => {
   assert.deepEqual(starts(2, [...one, ...one]), starts(1, one));
 });
 
+test("capacity counts the busiest moment, not every booking the time touches", () => {
+  // Room for two: 09:00-10:00 and 10:00-11:00 never overlap, so 09:30-10:30 has only one other person at any moment
+  const backToBack = [
+    { start: at("2027-01-11T09:00:00Z"), end: at("2027-01-11T10:00:00Z") },
+    { start: at("2027-01-11T10:00:00Z"), end: at("2027-01-11T11:00:00Z") },
+  ];
+  const starts = (rules: SlotRules, booked: typeof backToBack) => daySlots(rules, 60, "2027-01-11", { ...empty, booked }).map((s) => iso(s.start));
+  assert.ok(starts({ ...base, capacity: 2 }, backToBack).includes("2027-01-11T09:30:00Z"));
+  assert.ok(starts({ ...base, capacity: 2 }, [backToBack[1], backToBack[0]]).includes("2027-01-11T09:30:00Z"), "in any order");
+  // With a 15-minute gap after each booking, both are "busy" from 10:00 to 10:15: full then
+  assert.ok(!starts({ ...base, capacity: 2, bufferMinutes: 15 }, backToBack).includes("2027-01-11T09:30:00Z"));
+  // Two bookings that really overlap fill the moment they share
+  const overlapping = [backToBack[0], { start: at("2027-01-11T09:30:00Z"), end: at("2027-01-11T10:30:00Z") }];
+  assert.ok(!starts({ ...base, capacity: 2 }, overlapping).includes("2027-01-11T09:00:00Z"));
+  assert.ok(starts({ ...base, capacity: 3 }, overlapping).includes("2027-01-11T09:00:00Z"));
+  assert.ok(starts({ ...base, capacity: 2 }, overlapping).includes("2027-01-11T10:30:00Z"), "after both have ended");
+});
+
 test("findSlot accepts only a start time the page would offer", () => {
   assert.equal(findSlot(base, 60, at("2027-01-11T09:30:00Z"), empty)?.end, at("2027-01-11T10:30:00Z"));
   assert.equal(findSlot(base, 60, at("2027-01-11T09:40:00Z"), empty), null, "not on the 30-minute steps");

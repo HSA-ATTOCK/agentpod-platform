@@ -112,3 +112,22 @@ test("the summary says exactly what customers will be offered", () => {
   assert.match(text, /Please arrive 5 minutes early\./);
   assert.match(describeBookingSettings({ ...s, enabled: false }, { siteName: "Smile Dental", url: "u" }), /: off/);
 });
+
+test("service ids in website links stay put: names without Latin letters, reordering and renaming", () => {
+  const a = { name: "مشاورت", minutes: 30 };
+  const b = { name: "معائنہ", minutes: 45 };
+  const one = ok({ ...first, services: [a, b] }).services;
+  const two = ok({ ...first, services: [b, a] }).services;
+  assert.notEqual(one[0].id, one[1].id);
+  assert.match(one[0].id, /^[a-z0-9-]+$/, "safe in a link");
+  assert.equal(two.find((x) => x.name === a.name)!.id, one[0].id, "reordering doesn't move a link to another service");
+
+  // Renaming with the existing id keeps the website's links working
+  const current = ok(first);
+  const renamed = ok({ services: [{ id: "check-up", name: "Dental check", minutes: 30 }, { name: "Hygienist visit", minutes: 45 }] }, current).services;
+  assert.equal(renamed[0].id, "check-up");
+  assert.equal(renamed[0].name, "Dental check");
+  // An id that isn't one of this page's services is ignored
+  assert.equal(ok({ services: [{ id: "made-up", name: "Whitening", minutes: 60 }] }, current).services[0].id, "whitening");
+  assert.match(err({ services: [{ id: "check-up", name: "A", minutes: 30 }, { id: "check-up", name: "B", minutes: 30 }] }, current), /twice/);
+});

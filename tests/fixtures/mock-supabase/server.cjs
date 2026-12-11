@@ -281,7 +281,18 @@ http
           const gap = (page.buffer_minutes || 0) * 60000;
           const start = Date.parse(a.p_starts_at);
           const end = Date.parse(a.p_ends_at);
-          const taken = (data.bookings || []).filter((b) => b.page_id === page.id && b.status === "confirmed" && Date.parse(b.starts_at) < end + gap && Date.parse(b.ends_at) > start - gap).length;
+          // The most bookings at any one moment (as the migration and slots.ts peakBookings count)
+          const points = [];
+          for (const b of data.bookings || []) {
+            if (b.page_id !== page.id || b.status !== "confirmed") continue;
+            const s = Math.max(Date.parse(b.starts_at), start);
+            const e = Math.min(Date.parse(b.ends_at), end) + gap;
+            if (s < e) points.push([s, 1], [e, -1]);
+          }
+          points.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+          let running = 0;
+          let taken = 0;
+          for (const [, change] of points) taken = Math.max(taken, (running += change));
           if (taken >= (page.capacity || 1)) return json(res, 200, null);
           const d = a.p_details || {};
           const now = new Date().toISOString();

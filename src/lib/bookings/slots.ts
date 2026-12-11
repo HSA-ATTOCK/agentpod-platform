@@ -70,13 +70,35 @@ export function localDate(ms: number, timeZone: string) {
   return `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")}`;
 }
 
+/**
+ * The most bookings at any one moment from `from` to `to`. Each booking keeps its place until its
+ * end plus the gap, so back-to-back bookings (one ends as the next starts) never count twice.
+ * The bookings migration's book_slot counts the same way.
+ */
+export function peakBookings(booked: readonly Span[], from: number, to: number, gap: number) {
+  const points: [number, number][] = [];
+  for (const b of booked) {
+    const start = Math.max(b.start, from);
+    const end = Math.min(b.end + gap, to);
+    if (start < end) points.push([start, 1], [end, -1]);
+  }
+  // At the same moment, a booking ending frees its place before the next one takes it
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0;
+  let peak = 0;
+  for (const [, change] of points) {
+    now += change;
+    peak = Math.max(peak, now);
+  }
+  return peak;
+}
+
 /** Whether a slot is free of calendar busy times and has room left. */
 function isFree(rules: SlotRules, start: number, end: number, ctx: SlotContext) {
   const gap = rules.bufferMinutes * MIN;
   const own = new Set(ctx.ownEventIds ?? []);
   if (ctx.busy.some((b) => !(b.id && own.has(b.id)) && overlaps(b, start - gap, end + gap))) return false;
-  const taken = ctx.booked.filter((b) => overlaps(b, start - gap, end + gap)).length;
-  return taken < rules.capacity;
+  return peakBookings(ctx.booked, start, end + gap, gap) < rules.capacity;
 }
 
 /** The start times offered on a local date for a service of `minutes`, earliest first. */

@@ -61,6 +61,8 @@ create table if not exists public.bookings (
   cancel_token_hash text not null unique,
   -- The event added to the business's calendar, if any
   calendar_provider text,
+  -- The calendar account the event went into (null: the workspace's default account)
+  calendar_account text,
   calendar_event_id text,
   calendar_error text,
   created_at timestamptz not null default now(),
@@ -119,12 +121,24 @@ begin
     return null;
   end if;
   gap := make_interval(mins => page.buffer_minutes);
-  select count(*) into taken
-    from public.bookings b
-    where b.page_id = p_page_id
-      and b.status = 'confirmed'
-      and b.starts_at < p_ends_at + gap
-      and b.ends_at > p_starts_at - gap;
+  -- The most bookings at any one moment of the new time. Each booking keeps its place until its
+  -- end plus the gap; at the same moment, one ending frees its place before the next takes it.
+  -- (src/lib/bookings/slots.ts peakBookings counts the same way.)
+  select coalesce(max(running), 0) into taken
+    from (
+      select sum(change) over (order by moment, change rows unbounded preceding) as running
+        from (
+          select greatest(b.starts_at, p_starts_at) as moment, 1 as change
+            from public.bookings b
+            where b.page_id = p_page_id and b.status = 'confirmed'
+              and b.starts_at < p_ends_at + gap and b.ends_at + gap > p_starts_at
+          union all
+          select least(b.ends_at, p_ends_at) + gap, -1
+            from public.bookings b
+            where b.page_id = p_page_id and b.status = 'confirmed'
+              and b.starts_at < p_ends_at + gap and b.ends_at + gap > p_starts_at
+        ) points
+    ) moments;
   if taken >= page.capacity then
     return null;
   end if;

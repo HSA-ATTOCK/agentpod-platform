@@ -115,6 +115,19 @@ test("the gap between bookings and cancelled bookings", { skip }, () => {
   assert.match(sql(book("2027-01-11T08:30Z", "2027-01-11T09:30Z", "Dan")), /^[0-9a-f-]{36}$/, "a cancelled booking frees its time");
 });
 
+test("room for two: the busiest moment counts, not every booking the time touches", { skip }, () => {
+  sql(`update public.booking_pages set capacity = 2, buffer_minutes = 0 where id = '${PAGE}'; delete from public.bookings`);
+  sql(book("2027-01-11T09:00Z", "2027-01-11T10:00Z", "Ann"));
+  sql(book("2027-01-11T10:00Z", "2027-01-11T11:00Z", "Ben"));
+  assert.match(sql(book("2027-01-11T09:30Z", "2027-01-11T10:30Z", "Cat")), /^[0-9a-f-]{36}$/, "only one other person at any moment");
+  assert.equal(sql(book("2027-01-11T09:45Z", "2027-01-11T10:15Z", "Dan")), "full", "Ann and Cat at 09:45, Ben and Cat at 10:00");
+  sql(`update public.booking_pages set buffer_minutes = 15 where id = '${PAGE}'; delete from public.bookings`);
+  sql(book("2027-01-12T09:00Z", "2027-01-12T10:00Z", "Eve"));
+  sql(book("2027-01-12T10:00Z", "2027-01-12T11:00Z", "Fay"));
+  assert.equal(sql(book("2027-01-12T09:30Z", "2027-01-12T10:30Z", "Gus")), "full", "both busy from 10:00 to 10:15 with the gap");
+  sql(`update public.booking_pages set capacity = 1, buffer_minutes = 0 where id = '${PAGE}'`);
+});
+
 test("a page that's switched off takes no bookings", { skip }, () => {
   sql(`update public.booking_pages set enabled = false, buffer_minutes = 0 where id = '${PAGE}'; delete from public.bookings`);
   assert.equal(sql(book("2027-01-12T09:00Z", "2027-01-12T10:00Z", "Ann")), "full");

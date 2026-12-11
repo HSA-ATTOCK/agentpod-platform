@@ -42,6 +42,8 @@ let calendarDown = false;
 let createDown = false;
 let created: CalendarEvent[] = [];
 let removed: string[] = [];
+let removeDown = false;
+let calendarAccounts: (string | null)[] = [];
 const calendar: CalendarApi = {
   async busy() {
     if (calendarDown) throw new Error("The Google sign-in has expired. Reconnect Google on Baba's Integrations page.");
@@ -53,6 +55,7 @@ const calendar: CalendarApi = {
     return `evt${created.length}`;
   },
   async remove(id) {
+    if (removeDown) throw new Error("Google Calendar said: Boom");
     removed.push(id);
   },
 };
@@ -62,7 +65,10 @@ const deps = {
     mails.push(m);
     return true;
   },
-  calendar: async () => calendar,
+  calendar: async (_provider: string, account: string | null) => {
+    calendarAccounts.push(account);
+    return calendar;
+  },
 };
 const scope = (role = "owner", user = OWNER, workspaceId = WS) => ({ workspaceId, userId: user, role, deps });
 
@@ -216,6 +222,9 @@ test("booking: confirmed, added to the calendar, the customer emailed with a can
   assert.match(customer.subject, /Smile Dental/);
   assert.match(customer.text, /Check-up/);
   assert.match(customer.text, /Mon 11 Jan.*09:00/);
+  assert.match(customer.text, /09:00 \(Europe\/London time\)/, "the customer's email says which time zone");
+  assert.match(result.when, /\(Europe\/London time\)$/, "and so does the 'You're booked' page");
+  assert.equal(created[0].title, "Check-up: Ann Lee", "the business's own calendar needs no zone");
   assert.match(customer.text, new RegExp(result.reference));
   assert.match(customer.text, /Please arrive 5 minutes early\./);
   assert.equal(customer.replyTo, "hello@smile.example");
@@ -318,6 +327,7 @@ test("the customer cancels from the email link: once, and not after it has start
   assert.equal(await bk.bookingByToken(OTHER_SLUG, token), null, "the link only works on its own website");
   const shown = await bk.bookingByToken(SLUG, token);
   assert.equal(shown?.booking.customer_name, "Dan");
+  assert.match(shown!.when, /\(Europe\/London time\)$/, "the cancel page says which time zone");
 
   mails = [];
   const cancelled = await bk.cancelByToken(SLUG, token, deps);
@@ -326,7 +336,7 @@ test("the customer cancels from the email link: once, and not after it has start
   assert.equal(row.status, "cancelled");
   assert.equal(row.cancelled_by, "customer");
   assert.deepEqual(removed, [row.calendar_event_id]);
-  assert.ok(mails.some((m) => m.to === "dan@example.com" && /cancelled/i.test(m.subject)));
+  assert.ok(mails.some((m) => m.to === "dan@example.com" && /cancelled/i.test(m.subject) && /\(Europe\/London time\)/.test(m.text)));
   assert.ok((await notes(OWNER)).some((n) => /cancelled/i.test(n.title) && n.body.includes("Dan")));
   const twice = await bk.cancelByToken(SLUG, token, deps);
   assert.equal((twice as { reason: string }).reason, "already");
@@ -350,6 +360,12 @@ test("Baba's tools: list, free times and the business cancelling, each kept to i
   assert.doesNotMatch(list.text, /Dan/, "cancelled bookings are left out unless asked");
   assert.match((await bk.runBookingTool("bookings_list", { include_cancelled: true }, scope())).text, /Dan.*cancelled/);
   assert.match((await bk.runBookingTool("bookings_list", {}, scope("owner", STRANGER, OTHER_WS))).text, /no booking page|No bookings/i);
+  // Only the days asked for, in the page's own time zone (Fay is Tuesday 12th at 11:00)
+  const monday = await bk.runBookingTool("bookings_list", { from: "2027-01-11", to: "2027-01-11" }, scope());
+  assert.match(monday.text, /Ann Lee/);
+  assert.doesNotMatch(monday.text, /Fay/, "Tuesday's booking isn't Monday's");
+  assert.match((await bk.runBookingTool("bookings_list", { from: "2027-01-12", to: "2027-01-12" }, scope())).text, /Fay/);
+  assert.match((await bk.runBookingTool("bookings_list", { from: "2027-01-13", to: "2027-01-14" }, scope())).text, /No bookings/);
 
   const times = await bk.runBookingTool("bookings_free_times", { service: "Hygienist visit", date: "2027-01-12" }, scope());
   assert.equal(times.isError, false, times.text);
@@ -585,4 +601,35 @@ test("the website page: link, status and upcoming bookings; owners cancel and pa
   assert.equal((await bk.createBooking(SLUG, form({ start: "2027-01-19T09:00:00.000Z", email: "hal@example.com" }), deps) as { reason: string }).reason, "closed");
   assert.ok((await bk.setBookingPageEnabled({ workspaceId: WS, userId: OWNER }, SITE, true)).ok);
   assert.equal((await bk.siteBookingsView(WS, SITE, deps))!.enabled, true);
+});
+
+test("cancelling removes the event from the calendar it went into; if it can't, owners and admins are told", async () => {
+  await patch("booking_pages", `site_id=eq.${SITE}`, { calendar_account: "first@smile.example" });
+  mails = [];
+  const ivy = await bk.createBooking(SLUG, form({ start: "2027-01-18T09:00:00.000Z", email: "ivy@example.com", name: "Ivy" }), deps);
+  assert.ok(ivy.ok, JSON.stringify(ivy));
+  // The business then switches to another calendar account
+  await patch("booking_pages", `site_id=eq.${SITE}`, { calendar_account: "second@smile.example" });
+  calendarAccounts = [];
+  removed = [];
+  assert.ok((await bk.cancelByToken(SLUG, cancelLink(mails.find((m) => m.to === "ivy@example.com")!), deps)).ok);
+  assert.deepEqual(calendarAccounts, ["first@smile.example"], "removed from the account the event went into");
+  assert.equal(removed.length, 1);
+
+  // The calendar won't remove it: the booking is still cancelled, and owners and admins are asked to remove it themselves
+  mails = [];
+  const jo = await bk.createBooking(SLUG, form({ start: "2027-01-18T10:00:00.000Z", email: "jo@example.com", name: "Jo" }), deps);
+  assert.ok(jo.ok, JSON.stringify(jo));
+  removeDown = true;
+  try {
+    assert.ok((await bk.cancelByToken(SLUG, cancelLink(mails.find((m) => m.to === "jo@example.com")!), deps)).ok);
+  } finally {
+    removeDown = false;
+  }
+  assert.equal((await bookingRows()).find((b) => b.customer_email === "jo@example.com")!.status, "cancelled");
+  const note = (await notes(OWNER)).find((n) => /calendar/i.test(n.title) && n.body.includes("Jo"));
+  assert.ok(note, "owners are told to remove it from the calendar");
+  assert.match(note!.body, /Boom/);
+  assert.ok((await notes(ADMIN)).some((n) => /calendar/i.test(n.title) && n.body.includes("Jo")), "and admins");
+  await patch("booking_pages", `site_id=eq.${SITE}`, { calendar_account: null });
 });

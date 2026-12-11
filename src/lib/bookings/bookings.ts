@@ -88,6 +88,7 @@ export type BookingRow = {
   cancelled_by: "customer" | "business" | null;
   calendar_event_id: string | null;
   calendar_provider: string | null;
+  calendar_account: string | null;
   calendar_error: string | null;
   created_at: string;
 };
@@ -272,6 +273,11 @@ export function whenLabel(s: BookingSettings, start: number) {
   return `${dayLabel(date)} ${date.slice(0, 4)}, ${timeLabel(start, s.timeZone, s.clock)}`;
 }
 
+/** For customers, who may be elsewhere: "Mon 11 Jan 2027, 09:00 (Europe/London time)". */
+export function customerWhen(s: BookingSettings, start: number) {
+  return `${whenLabel(s, start)} (${s.timeZone.replace(/_/g, " ")} time)`;
+}
+
 export type BookingResult =
   | { ok: true; reference: string; service: string; when: string; business: string; note: string | null; email: string }
   | { ok: false; reason: "invalid" | "taken" | "closed" | "limit" | "calendar" | "spam"; message: string };
@@ -308,7 +314,7 @@ export async function createBooking(slug: string, form: Record<string, string | 
     .eq("status", "confirmed")
     .gte("created_at", new Date(Date.now() - REPEAT_WINDOW).toISOString())
     .limit(1)) as { data: { reference: string }[] | null };
-  if (same?.length) return { ok: true, reference: same[0].reference, service: service.name, when: whenLabel(s, start), business: loaded.site.name, note: s.confirmationNote, email };
+  if (same?.length) return { ok: true, reference: same[0].reference, service: service.name, when: customerWhen(s, start), business: loaded.site.name, note: s.confirmationNote, email };
 
   // Bookings are timed by the real clock (created_at is set by the database)
   const { count } = await table("bookings")
@@ -362,7 +368,7 @@ export async function createBooking(slug: string, form: Record<string, string | 
         end,
         timeZone: s.timeZone,
       });
-      await table("bookings").update({ calendar_provider: s.calendarProvider, calendar_event_id: eventId }).eq("id", id);
+      await table("bookings").update({ calendar_provider: s.calendarProvider, calendar_account: s.calendarAccount, calendar_event_id: eventId }).eq("id", id);
     } catch (e) {
       const why = (e instanceof Error ? e.message : "The calendar didn't answer.").slice(0, 300);
       await table("bookings").update({ calendar_provider: s.calendarProvider, calendar_error: why }).eq("id", id);
@@ -375,7 +381,7 @@ export async function createBooking(slug: string, form: Record<string, string | 
     to: email,
     business: loaded.site.name,
     service: service.name,
-    when,
+    when: customerWhen(s, start),
     reference,
     note: s.confirmationNote,
     cancelUrl: `${bookingUrl(slug)}/cancel?token=${token}`,
@@ -391,7 +397,7 @@ export async function createBooking(slug: string, form: Record<string, string | 
     (lastHour ?? 0) <= MANAGER_EMAILS_PER_HOUR,
     deps,
   );
-  return { ok: true, reference, service: service.name, when, business: loaded.site.name, note: s.confirmationNote, email };
+  return { ok: true, reference, service: service.name, when: customerWhen(s, start), business: loaded.site.name, note: s.confirmationNote, email };
 }
 
 async function pageForBooking(pageId: string) {
@@ -409,7 +415,7 @@ export async function bookingByToken(slug: string, token: string) {
   if (!booking) return null;
   const loaded = await pageForBooking(booking.page_id);
   if (!loaded || loaded.site.slug !== slug) return null;
-  return { booking, loaded, when: whenLabel(loaded.settings, Date.parse(booking.starts_at)) };
+  return { booking, loaded, when: customerWhen(loaded.settings, Date.parse(booking.starts_at)) };
 }
 
 /** Cancels a confirmed booking: frees the time, removes the calendar event, emails the customer, tells the managers. */
@@ -421,12 +427,28 @@ async function cancelBooking(booking: BookingRow, loaded: LoadedPage, by: "custo
     .select("id")) as { data: { id: string }[] | null };
   if (!changed?.length) return false;
   const s = loaded.settings;
-  if (booking.calendar_event_id && (booking.calendar_provider === "google" || booking.calendar_provider === "microsoft")) {
+  const provider = booking.calendar_provider;
+  if (booking.calendar_event_id && (provider === "google" || provider === "microsoft")) {
+    // From the calendar the event went into, even if the page now uses another one
+    let problem: string | null = null;
     try {
-      const api = await (deps.calendar ?? defaultCalendar)(booking.calendar_provider, s.calendarAccount, loaded.site.workspace_id);
-      await api?.remove(booking.calendar_event_id);
+      const api = await (deps.calendar ?? defaultCalendar)(provider, booking.calendar_account, loaded.site.workspace_id);
+      if (api) await api.remove(booking.calendar_event_id);
+      else problem = `${providerName(provider)} isn't connected any more.`;
     } catch (e) {
-      console.error("[bookings] couldn't remove a calendar event:", e instanceof Error ? e.message : e);
+      problem = e instanceof Error ? e.message : String(e);
+    }
+    if (problem) {
+      // Left in the calendar, the event would keep the time busy for new customers
+      console.error("[bookings] couldn't remove a calendar event:", problem);
+      const at = whenLabel(s, Date.parse(booking.starts_at));
+      await tellManagers(
+        loaded.site,
+        "Remove a cancelled booking from your calendar",
+        `${booking.service_name}: ${booking.customer_name}, ${at} (ref ${booking.reference}) is cancelled, but Baba couldn't remove it from your ${providerName(provider)} calendar: ${problem.slice(0, 200)} Please delete the event yourself, or that time stays busy for new bookings.`,
+        false,
+        deps,
+      );
     }
   }
   const when = whenLabel(s, Date.parse(booking.starts_at));
@@ -435,7 +457,7 @@ async function cancelBooking(booking: BookingRow, loaded: LoadedPage, by: "custo
     to: booking.customer_email,
     business: loaded.site.name,
     service: booking.service_name,
-    when,
+    when: customerWhen(s, Date.parse(booking.starts_at)),
     reference: booking.reference,
     byBusiness: by === "business",
     reason,
@@ -625,8 +647,13 @@ async function listTool(input: Input, scope: BookingScope) {
     pageIds = pages.filter((p) => p.site_id === site.id).map((p) => p.id);
   }
   const now = (scope.deps?.now ?? Date.now)();
-  const from = /^\d{4}-\d{2}-\d{2}$/.test(str(input, "from")) ? Date.parse(`${str(input, "from")}T00:00:00Z`) - DAY / 2 : now - 2 * 3_600_000;
-  const to = /^\d{4}-\d{2}-\d{2}$/.test(str(input, "to")) ? Date.parse(`${str(input, "to")}T00:00:00Z`) + 1.5 * DAY : now + 366 * DAY;
+  const isDate = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const fromDate = isDate(str(input, "from")) ? str(input, "from") : "";
+  const toDate = isDate(str(input, "to")) ? str(input, "to") : "";
+  // Wide enough for every time zone (UTC-12 to UTC+14); each booking's own date is checked below
+  const HOUR = 3_600_000;
+  const from = fromDate ? Date.parse(`${fromDate}T00:00:00Z`) - 15 * HOUR : now - 2 * HOUR;
+  const to = toDate ? Date.parse(`${toDate}T00:00:00Z`) + DAY + 15 * HOUR : now + 366 * DAY;
   let query = table("bookings")
     .select("*")
     .eq("workspace_id", scope.workspaceId)
@@ -637,9 +664,13 @@ async function listTool(input: Input, scope: BookingScope) {
     .limit(100);
   if (input.include_cancelled !== true) query = query.eq("status", "confirmed");
   const { data } = (await query) as { data: BookingRow[] | null };
-  const rows = data ?? [];
-  if (!rows.length) return { text: "No bookings in that time.", isError: false };
   const byId = new Map(pages.map((p) => [p.id, settingsOf(p)]));
+  // The dates asked for are the business's own dates, in each page's time zone
+  const rows = (data ?? []).filter((b) => {
+    const date = localDate(Date.parse(b.starts_at), byId.get(b.page_id)!.timeZone);
+    return (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
+  });
+  if (!rows.length) return { text: "No bookings in that time.", isError: false };
   const sites = new Map<string, string>();
   if (pages.length > 1) {
     const { data: siteRows } = await db().from("sites").select("id, name").in("id", pages.map((p) => p.site_id));

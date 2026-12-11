@@ -489,6 +489,7 @@ export type Database = {
           cancelled_at: string | null
           cancel_token_hash: string
           calendar_provider: string | null
+          calendar_account: string | null
           calendar_event_id: string | null
           calendar_error: string | null
           created_at: string
@@ -513,6 +514,7 @@ export type Database = {
           cancelled_at?: string | null
           cancel_token_hash: string
           calendar_provider?: string | null
+          calendar_account?: string | null
           calendar_event_id?: string | null
           calendar_error?: string | null
           created_at?: string
@@ -537,6 +539,7 @@ export type Database = {
           cancelled_at?: string | null
           cancel_token_hash?: string
           calendar_provider?: string | null
+          calendar_account?: string | null
           calendar_event_id?: string | null
           calendar_error?: string | null
           created_at?: string
