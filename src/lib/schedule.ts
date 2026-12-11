@@ -29,7 +29,7 @@ type LocalParts = { year: number; month: number; day: number; hour: number; minu
 const WEEKDAYS: Record<string, number> = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
 
 /** The wall-clock date and time at `utcMs` in `timeZone`. */
-function localParts(utcMs: number, timeZone: string): LocalParts {
+export function localParts(utcMs: number, timeZone: string): LocalParts {
   const parts = new Intl.DateTimeFormat("en-US", {
     timeZone,
     year: "numeric",
@@ -52,7 +52,7 @@ function localParts(utcMs: number, timeZone: string): LocalParts {
 }
 
 /** UTC time of a wall-clock moment in `timeZone` (e.g. 13:27 in Asia/Karachi → 08:27Z). */
-function zonedToUtc(year: number, month: number, day: number, hour: number, minute: number, timeZone: string) {
+export function zonedToUtc(year: number, month: number, day: number, hour: number, minute: number, timeZone: string) {
   const asIfUtc = Date.UTC(year, month - 1, day, hour, minute);
   let guess = asIfUtc;
   // Two passes settle the offset, including around daylight-saving changes

@@ -407,3 +407,81 @@ export function waitlistInviteEmail(input: { to: string; name: string; url: stri
     text: `You're in. Create your account with this email address (${input.to}) and you can start straight away.\n\nCreate my account: ${input.url}`,
   };
 }
+
+/** A table of label/value rows for booking emails (values are plain text). */
+function detailTable(rows: [string, string][]) {
+  const cell = "padding:6px 0;vertical-align:top;font-size:14px;line-height:1.5;border-bottom:1px solid #f4f4f5";
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px">${rows
+    .map(([label, value]) => `<tr><td style="${cell};width:35%;padding-right:12px;color:#71717a">${escape(label)}</td><td style="${cell};color:#0a0a0a;font-weight:600;word-break:break-word">${escape(value)}</td></tr>`)
+    .join("")}</table>`;
+}
+
+type BookingEmailInput = { to: string; business: string; service: string; when: string; reference: string; contactPhone: string | null };
+
+/** To a business's customer: their booking is confirmed, with a link to cancel. Shows the business's name, not Baba's. */
+export function bookingConfirmationEmail(input: BookingEmailInput & { note: string | null; cancelUrl: string }): Email {
+  const call = input.contactPhone ? ` or call ${input.contactPhone}` : "";
+  return {
+    to: input.to,
+    subject: `Booking confirmed: ${input.service} at ${input.business}, ${input.when}`.slice(0, 150),
+    fromName: input.business,
+    html: layout({
+      brandName: input.business,
+      heading: "You're booked in",
+      paragraphs: [`Your booking with <strong>${escape(input.business)}</strong> is confirmed.`],
+      extra:
+        detailTable([
+          ["What", input.service],
+          ["When", input.when],
+          ["Reference", input.reference],
+        ]) +
+        (input.note ? `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3f3f46">${escape(input.note).replace(/\r?\n/g, "<br>")}</p>` : "") +
+        `<p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#71717a">Can't make it? <a href="${escape(input.cancelUrl)}" style="color:#4d7c0f">Cancel this booking</a>${escape(call)}.</p>`,
+      footer: `You're getting this email because you booked with ${escape(input.business)} online. Bookings are handled by Baba.`,
+      preheader: `${input.service}, ${input.when}. Reference ${input.reference}.`,
+    }),
+    text: [
+      `Your booking with ${input.business} is confirmed.`,
+      "",
+      `What: ${input.service}`,
+      `When: ${input.when}`,
+      `Reference: ${input.reference}`,
+      ...(input.note ? ["", input.note] : []),
+      "",
+      `Can't make it? Cancel here: ${input.cancelUrl}${call}`,
+    ].join("\n"),
+  };
+}
+
+/** To a business's customer: their booking was cancelled (by them, or by the business with its reason). */
+export function bookingCancelledEmail(input: BookingEmailInput & { byBusiness: boolean; reason: string | null; bookUrl: string }): Email {
+  const who = input.byBusiness ? `${input.business} had to cancel your booking.` : `Your booking with ${input.business} is cancelled, as you asked.`;
+  const again = input.byBusiness ? "Sorry for the trouble. You can pick another time here:" : "If you'd like another time, you can book again here:";
+  return {
+    to: input.to,
+    subject: `Booking cancelled: ${input.service} at ${input.business}, ${input.when}`.slice(0, 150),
+    fromName: input.business,
+    html: layout({
+      brandName: input.business,
+      heading: "Booking cancelled",
+      paragraphs: [escape(who), ...(input.reason ? [`<em>&ldquo;${escape(input.reason)}&rdquo;</em>`] : [])],
+      extra:
+        detailTable([
+          ["What", input.service],
+          ["When", input.when],
+          ["Reference", input.reference],
+        ]) + `<p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#3f3f46">${escape(again)} <a href="${escape(input.bookUrl)}" style="color:#4d7c0f">book again</a>${input.contactPhone ? `, or call ${escape(input.contactPhone)}` : ""}.</p>`,
+      footer: `You're getting this email because you booked with ${escape(input.business)} online. Bookings are handled by Baba.`,
+    }),
+    text: [
+      who,
+      ...(input.reason ? ["", `"${input.reason}"`] : []),
+      "",
+      `What: ${input.service}`,
+      `When: ${input.when}`,
+      `Reference: ${input.reference}`,
+      "",
+      `${again} ${input.bookUrl}${input.contactPhone ? ` (or call ${input.contactPhone})` : ""}`,
+    ].join("\n"),
+  };
+}

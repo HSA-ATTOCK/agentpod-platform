@@ -272,6 +272,29 @@ http
       if (p.startsWith("/storage/v1/")) return json(res, 404, { error: "not found" });
       if (p.startsWith("/rest/v1/rpc/")) {
         const fn = p.slice("/rest/v1/rpc/".length);
+        // A stand-in copy of the bookings migration's book_slot (same overlap rule), for app tests with
+        // STORE=1. The real function, with its lock, is tested on PostgreSQL in tests/unit/bookings-sql.test.ts.
+        if (fn === "book_slot" && process.env.STORE === "1") {
+          const a = body ? JSON.parse(body) : {};
+          const page = (data.booking_pages || []).find((r) => r.id === a.p_page_id);
+          if (!page || page.enabled === false) return json(res, 200, null);
+          const gap = (page.buffer_minutes || 0) * 60000;
+          const start = Date.parse(a.p_starts_at);
+          const end = Date.parse(a.p_ends_at);
+          const taken = (data.bookings || []).filter((b) => b.page_id === page.id && b.status === "confirmed" && Date.parse(b.starts_at) < end + gap && Date.parse(b.ends_at) > start - gap).length;
+          if (taken >= (page.capacity || 1)) return json(res, 200, null);
+          const d = a.p_details || {};
+          const now = new Date().toISOString();
+          const row = {
+            id: crypto.randomUUID(), workspace_id: page.workspace_id, site_id: page.site_id, page_id: page.id, reference: d.reference,
+            service_name: d.service_name, service_minutes: Number(d.service_minutes), starts_at: new Date(start).toISOString(), ends_at: new Date(end).toISOString(),
+            customer_name: d.customer_name, customer_email: d.customer_email, customer_phone: d.customer_phone ?? null, note: d.note ?? null,
+            status: "confirmed", cancelled_by: null, cancelled_at: null, cancel_token_hash: d.cancel_token_hash,
+            calendar_provider: null, calendar_event_id: null, calendar_error: null, created_at: now, updated_at: now,
+          };
+          (data.bookings = data.bookings || []).push(row);
+          return json(res, 200, row.id);
+        }
         if (fn in RPC) return json(res, 200, RPC[fn]);
         return json(res, 404, { code: "PGRST202", message: `Could not find the function public.${fn}` });
       }

@@ -391,6 +391,159 @@ export type Database = {
         }
         Relationships: []
       }
+      booking_pages: {
+        Row: {
+          id: string
+          workspace_id: string
+          site_id: string
+          enabled: boolean
+          time_zone: string
+          services: Json
+          hours: Json
+          closed_dates: Json
+          min_notice_minutes: number
+          max_days_ahead: number
+          buffer_minutes: number
+          step_minutes: number
+          capacity: number
+          clock: string
+          calendar_provider: string | null
+          calendar_account: string | null
+          contact_email: string | null
+          contact_phone: string | null
+          confirmation_note: string | null
+          calendar_warned_at: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          site_id: string
+          enabled?: boolean
+          time_zone: string
+          services?: Json
+          hours?: Json
+          closed_dates?: Json
+          min_notice_minutes?: number
+          max_days_ahead?: number
+          buffer_minutes?: number
+          step_minutes?: number
+          capacity?: number
+          clock?: string
+          calendar_provider?: string | null
+          calendar_account?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          confirmation_note?: string | null
+          calendar_warned_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          site_id?: string
+          enabled?: boolean
+          time_zone?: string
+          services?: Json
+          hours?: Json
+          closed_dates?: Json
+          min_notice_minutes?: number
+          max_days_ahead?: number
+          buffer_minutes?: number
+          step_minutes?: number
+          capacity?: number
+          clock?: string
+          calendar_provider?: string | null
+          calendar_account?: string | null
+          contact_email?: string | null
+          contact_phone?: string | null
+          confirmation_note?: string | null
+          calendar_warned_at?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      bookings: {
+        Row: {
+          id: string
+          workspace_id: string
+          site_id: string
+          page_id: string
+          reference: string
+          service_name: string
+          service_minutes: number
+          starts_at: string
+          ends_at: string
+          customer_name: string
+          customer_email: string
+          customer_phone: string | null
+          note: string | null
+          status: string
+          cancelled_by: string | null
+          cancelled_at: string | null
+          cancel_token_hash: string
+          calendar_provider: string | null
+          calendar_event_id: string | null
+          calendar_error: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          site_id: string
+          page_id: string
+          reference: string
+          service_name: string
+          service_minutes: number
+          starts_at: string
+          ends_at: string
+          customer_name: string
+          customer_email: string
+          customer_phone?: string | null
+          note?: string | null
+          status?: string
+          cancelled_by?: string | null
+          cancelled_at?: string | null
+          cancel_token_hash: string
+          calendar_provider?: string | null
+          calendar_event_id?: string | null
+          calendar_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          site_id?: string
+          page_id?: string
+          reference?: string
+          service_name?: string
+          service_minutes?: number
+          starts_at?: string
+          ends_at?: string
+          customer_name?: string
+          customer_email?: string
+          customer_phone?: string | null
+          note?: string | null
+          status?: string
+          cancelled_by?: string | null
+          cancelled_at?: string | null
+          cancel_token_hash?: string
+          calendar_provider?: string | null
+          calendar_event_id?: string | null
+          calendar_error?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           prefs: Json
@@ -1880,6 +2033,7 @@ export type Database = {
       decline_invite: { Args: { invite_id: string }; Returns: undefined }
       my_account_has_password: { Args: Record<PropertyKey, never>; Returns: boolean }
       ensure_workspace: { Args: Record<PropertyKey, never>; Returns: string }
+      book_slot: { Args: { p_page_id: string; p_starts_at: string; p_ends_at: string; p_details: Json }; Returns: string | null }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       transfer_ownership: { Args: { ws: string; new_owner: string }; Returns: undefined }
       my_invites: {

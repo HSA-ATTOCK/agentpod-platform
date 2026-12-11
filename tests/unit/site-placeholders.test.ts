@@ -52,3 +52,20 @@ test("the site's own address is filled in, without touching the base path", () =
   );
   assert.equal(fillPlaceholders(xml, { basePath: "", formEndpoint: "", siteUrl: "https://cafe.com" }), "<loc>https://cafe.com/menu</loc><loc>https://cafe.com</loc>");
 });
+
+test("Book buttons: __BABA_BOOKING_URL__ becomes the site's booking page on Baba's address", () => {
+  const html = '<a href="__BABA_BOOKING_URL__">Book now</a><a href="__BABA_BOOKING_URL__?service=check-up">Book a check-up</a>';
+  // Preview on Baba's own address (relative form endpoint)
+  assert.equal(fillPlaceholders(html, { basePath: "/preview/abcdefghijklmnop", formEndpoint: "/api/forms/abcdefghijklmnop" }), '<a href="/book/abcdefghijklmnop">Book now</a><a href="/book/abcdefghijklmnop?service=check-up">Book a check-up</a>');
+  // AWS preview, live site, Vercel and Cloudflare: the full address
+  assert.equal(
+    fillPlaceholders(html, { basePath: "", formEndpoint: "https://app.example.com/api/forms/abcdefghijklmnop" }),
+    '<a href="https://app.example.com/book/abcdefghijklmnop">Book now</a><a href="https://app.example.com/book/abcdefghijklmnop?service=check-up">Book a check-up</a>',
+  );
+  // Inside Next.js page data the text lengths are recalculated too
+  const raw = '<a href="__BABA_BOOKING_URL__">Book</a>';
+  const flight = `1:T${Buffer.byteLength(raw).toString(16)},${raw}\n`;
+  const filled = fillPlaceholders(flight, { basePath: "", formEndpoint: "https://app.example.com/api/forms/abcdefghijklmnop" });
+  const text = '<a href="https://app.example.com/book/abcdefghijklmnop">Book</a>';
+  assert.equal(filled, `1:T${Buffer.byteLength(text).toString(16)},${text}\n`);
+});

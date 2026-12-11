@@ -44,6 +44,7 @@ export function layout({
   footer = ACCOUNT_FOOTER,
   preheader,
   logoUrl = defaultLogoUrl(),
+  brandName,
 }: {
   heading: string;
   /** Ready-made HTML, one per paragraph. */
@@ -56,6 +57,11 @@ export function layout({
   preheader?: string;
   /** Where the logo image is; null shows a plain "B" tile. Defaults to the site's own copy. */
   logoUrl?: string | null;
+  /**
+   * Another business's name in place of Baba's logo and name (emails to a business's own customers, such as
+   * booking confirmations). Plain text.
+   */
+  brandName?: string;
 }) {
   const body = paragraphs.map((p) => `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#3f3f46">${p}</p>`).join("");
   const cta = button
@@ -69,18 +75,22 @@ export function layout({
   const preview = previewHtml
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent">${previewHtml}${"&#8203;&nbsp;".repeat(40)}</div>`
     : "";
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>Baba</title></head>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${brandName ? escape(brandName) : "Baba"}</title></head>
 <body style="margin:0;padding:0;background:#f4f4f5;font-family:${FONT};-webkit-text-size-adjust:100%">${preview}
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f4f5;padding:32px 12px"><tr><td align="center">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:540px">
       <tr><td style="padding:0 4px 16px">
         <table role="presentation" cellpadding="0" cellspacing="0"><tr>
           ${
-            logoUrl
-              ? `<td style="width:32px;height:32px;vertical-align:middle"><img src="${escape(logoUrl)}" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;border-radius:9px"></td>`
-              : `<td style="width:32px;height:32px;background:#141f08;border-radius:9px;text-align:center;vertical-align:middle;font-size:17px;font-weight:800;color:#a3e635;font-family:${FONT}">B</td>`
+            brandName
+              ? `<td style="font-size:18px;font-weight:700;color:#0a0a0a;font-family:${FONT}">${escape(brandName)}</td>`
+              : `${
+                  logoUrl
+                    ? `<td style="width:32px;height:32px;vertical-align:middle"><img src="${escape(logoUrl)}" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border:0;border-radius:9px"></td>`
+                    : `<td style="width:32px;height:32px;background:#141f08;border-radius:9px;text-align:center;vertical-align:middle;font-size:17px;font-weight:800;color:#a3e635;font-family:${FONT}">B</td>`
+                }
+          <td style="padding-left:10px;font-size:18px;font-weight:700;color:#0a0a0a;font-family:${FONT}">Baba</td>`
           }
-          <td style="padding-left:10px;font-size:18px;font-weight:700;color:#0a0a0a;font-family:${FONT}">Baba</td>
         </tr></table>
       </td></tr>
       <tr><td style="background:#ffffff;border:1px solid #e4e4e7;border-radius:16px;padding:32px">

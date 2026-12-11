@@ -6,12 +6,16 @@
  * - "__BABA_FORM_ENDPOINT__": where forms post (Baba's form endpoint for this site).
  * - "https://__baba_site__": the site's own full address (sitemap, canonical and share links), so a
  *   site never points at a made-up domain: the preview link, the live address or the user's domain.
+ * - "__BABA_BOOKING_URL__": the site's online booking page on Baba's address (/book/<slug>), worked out from
+ *   the form address, so "Book" buttons work on the preview, the live site, Vercel and Cloudflare alike.
  * No "server-only" import: unit tests use this file directly.
  */
 
 export const BASE_PATH_TOKEN = "/__baba_base__";
 export const FORM_ENDPOINT_TOKEN = "__BABA_FORM_ENDPOINT__";
 export const SITE_URL_TOKEN = "https://__baba_site__";
+/** Where "Book" buttons link: the site's online booking page on Baba's address (/book/<slug>). */
+export const BOOKING_URL_TOKEN = "__BABA_BOOKING_URL__";
 
 // Files that can contain the placeholders (Next.js puts the base path in HTML, JS, CSS and its .txt route data)
 const TEXT_TYPES = new Set(["html", "htm", "css", "js", "mjs", "json", "txt", "xml", "svg", "webmanifest"]);
@@ -43,7 +47,12 @@ function fillText(text: string, { basePath, formEndpoint, siteUrl }: Placeholder
   // A link to the home page is written as href="/__baba_base__"; with an empty base path it must stay "/", not ""
   // (only in HTML attributes: in scripts, "" is the right value for "no base path")
   if (basePath === "") out = out.replace(/(<[^<>]*\s(?:href|src|action)=)(["'])\/__baba_base__(?=[?#"'])/gi, "$1$2/");
-  return out.split(BASE_PATH_TOKEN).join(basePath).split(FORM_ENDPOINT_TOKEN).join(formEndpoint);
+  return out.split(BASE_PATH_TOKEN).join(basePath).split(FORM_ENDPOINT_TOKEN).join(formEndpoint).split(BOOKING_URL_TOKEN).join(bookingUrlFor(formEndpoint));
+}
+
+/** "/api/forms/<slug>" (or the full address) → "/book/<slug>" on the same address. */
+export function bookingUrlFor(formEndpoint: string) {
+  return formEndpoint.replace(/\/api\/forms\/([a-z0-9]+)$/, "/book/$1");
 }
 
 /**

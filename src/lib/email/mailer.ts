@@ -28,13 +28,22 @@ function getTransporter() {
   return transporter;
 }
 
-export type Email = { to: string; subject: string; html: string; text: string; replyTo?: string };
+export type Email = {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+  replyTo?: string;
+  /** The sender's name shown in the inbox (default EMAIL_FROM_NAME or "Baba"); the address is always GMAIL_USER. */
+  fromName?: string;
+};
 
 /** Sends one email. Returns false (and logs) instead of throwing, so a mail problem never breaks a page. */
 export async function sendEmail(email: Email): Promise<boolean> {
   if (!isEmailConfigured()) return false;
   try {
-    const name = process.env.EMAIL_FROM_NAME || "Baba";
+    // No quotes or line breaks in a display name
+    const name = email.fromName?.replace(/["\r\n<>]/g, "").trim().slice(0, 70) || process.env.EMAIL_FROM_NAME || "Baba";
     await getTransporter().sendMail({
       from: { name, address: process.env.GMAIL_USER! },
       to: email.to,
