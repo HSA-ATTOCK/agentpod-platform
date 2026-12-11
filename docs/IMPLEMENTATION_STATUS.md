@@ -70,7 +70,8 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | PostgreSQL / MySQL, read-only | IMPLEMENTED (SQL safety unit-tested) |
 | Revocation, reconnect state, audit of connections and every tool call | IMPLEMENTED |
 | QuickBooks, Xero (reports and records), Shopify (orders, products, customers, inventory, sales totals) — read-only | IMPLEMENTED (Shopify signature check and store addresses unit-tested) |
-| Notion, Teams, Search Console, Google Ads, Salesforce | NOT_STARTED as native integrations; usable through API keys where the service offers them |
+| Google Search Console and Google Analytics 4, read-only (sites, search performance by query/page/country/device/date, page index check, sitemaps, GA4 properties and reports), asked for as an extra Google permission only when wanted | PARTIAL: every call, its defaults, input checks and Google's error replies unit-tested against a fake Google (11 cases); not yet run against a real Google account (needs the three APIs switched on in the Google app's project) |
+| Notion, Teams, Google Ads, Salesforce | NOT_STARTED as native integrations; usable through API keys where the service offers them |
 | MCP servers | NOT_STARTED |
 
 ### Websites and apps (PRD §9, §10)

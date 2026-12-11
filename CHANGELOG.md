@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2027-01-06
+- **New: SEO with your real Google numbers.** Baba can now read Google Search Console and Google Analytics 4 (read-only):
+  - clicks, impressions, click-through rate and position by query, page, country, device or date;
+  - whether Google has indexed a page, and why not;
+  - your sitemaps;
+  - any Analytics report.
+
+  Ask "how is my website doing in Google?". Baba asks once for the extra permission (a button that signs in with your Google account again), or use Integrations → Google → **Allow SEO data**. People who only connect Gmail aren't asked for it. Marketing & SEO now builds audits and plans on those numbers instead of estimates. If the workspace uses its own Google app, three Google APIs need switching on once; Baba says which, with a link. Tested against a fake Google (every call, the defaults, wrong input, and Google's "permission missing", "API switched off" and "no access to this site" replies). Not yet tried with a real Google account. Needs `npm run baba:setup`.
 - **New: monthly "What Baba did" email.** Settings → Notifications → **Monthly report** (off by default). On the 1st of each month at 08:00 in your time zone, you get an email about the month before. It covers:
   - tasks finished and not finished, and what they cost;
   - workflow runs and actions you approved;

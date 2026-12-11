@@ -1,4 +1,5 @@
 import "server-only";
+import { GOOGLE_ACCESS, hasAccess, type GoogleAccess } from "./google/access";
 import { fetch as undiciFetch } from "undici";
 import { isBabaHost } from "@/lib/app-host";
 import { publicOnlyAgent } from "@/lib/net/public-only";
@@ -143,7 +144,15 @@ export async function listConnectionsText(workspaceId: string) {
   lines.push(
     google.length
       ? `Google accounts (Gmail, Drive, Sheets, Calendar):\n${google
-          .map((a) => `- ${a.email}${a.isDefault ? " (default)" : ""}${a.status === "error" ? " — needs reconnecting" : ""}`)
+          .map(
+            (a) =>
+              `- ${a.email}${a.isDefault ? " (default)" : ""}${a.status === "error" ? " — needs reconnecting" : ""}${
+                (Object.keys(GOOGLE_ACCESS) as GoogleAccess[])
+                  .filter((x) => hasAccess(a.scopes, x))
+                  .map((x) => `; also ${GOOGLE_ACCESS[x].label}`)
+                  .join("")
+              }`,
+          )
           .join("\n")}`
       : "Google: not connected yet. Use request_connection (service \"google\"): it shows a Connect button, or first a one-time setup card if this workspace hasn't added its Google app.",
   );

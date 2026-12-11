@@ -20,6 +20,12 @@ export const connectionTools = [
       properties: {
         service: { type: "string", enum: ["google", "slack", "hubspot", "microsoft", "quickbooks", "xero", "shopify"] },
         reason: { type: "string", description: "One short sentence: why you need it (shown on the button card)" },
+        access: {
+          type: "array",
+          items: { type: "string", enum: ["seo", "business"] },
+          description:
+            "Google only: extra permissions to ask for on top of Gmail, Drive and Calendar. \"seo\": read Search Console and Google Analytics. \"business\": Google Business Profile (reviews, replies, hours, posts). The user signs in again with the same account to allow it.",
+        },
       },
       required: ["service", "reason"],
     },

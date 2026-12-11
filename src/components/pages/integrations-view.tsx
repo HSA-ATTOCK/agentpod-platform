@@ -19,7 +19,16 @@ import { integrationCatalog, type Integration } from "@/config/integrations";
 import { routes } from "@/config/routes";
 import { cn } from "@/lib/utils";
 
-export type GoogleAccountRow = { id: string; email: string; isDefault: boolean; status: string; connectedBy: string | null; createdAt: string };
+export type GoogleAccountRow = {
+  id: string;
+  email: string;
+  isDefault: boolean;
+  status: string;
+  connectedBy: string | null;
+  createdAt: string;
+  /** Read-only Search Console and Analytics allowed (asked for separately). */
+  seo?: boolean;
+};
 export type ApiKeyRow = { id: string; name: string; host: string; connectedBy: string | null; createdAt: string };
 
 type IntegrationsViewProps = {
@@ -34,6 +43,8 @@ type IntegrationsViewProps = {
 };
 
 const CONNECT_GOOGLE = `/api/integrations/google/connect?return=${encodeURIComponent(routes.integrations)}`;
+/** The same sign-in, also asking for read-only Search Console and Analytics. */
+const ALLOW_GOOGLE_SEO = `${CONNECT_GOOGLE}&access=seo`;
 
 export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleConfigured, keysAvailable, canManage, flash }: IntegrationsViewProps) {
   const router = useRouter();
@@ -199,7 +210,7 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                 <BrandLogo brand="google" name="Google" size="sm" />
                 <div>
                   <h3 className="font-medium text-foreground">Google accounts</h3>
-                  <p className="text-xs text-muted">Gmail, Drive, Sheets and Calendar. Baba uses the default unless you name another.</p>
+                  <p className="text-xs text-muted">Gmail, Drive, Sheets and Calendar, plus read-only Search Console and Analytics where you allow it. Baba uses the default unless you name another.</p>
                 </div>
               </div>
               {canManage && googleConfigured && (
@@ -248,6 +259,7 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                         <span className="truncate">{account.email}</span>
                         {account.isDefault && <Badge tone="accent">Default</Badge>}
                         {account.status === "error" && <Badge tone="danger">Reconnect</Badge>}
+                        {account.seo && <Badge>Search Console + Analytics</Badge>}
                       </p>
                       <p className="text-[11px] text-subtle">
                         Added <LocalTime iso={account.createdAt} format="date" />
@@ -255,7 +267,16 @@ export function IntegrationsView({ googleAccounts, googleApp, apiKeys, googleCon
                       </p>
                     </div>
                     {canManage && (
-                      <div className="flex gap-1">
+                      <div className="flex flex-wrap gap-1">
+                        {!account.seo && googleConfigured && (
+                          <a
+                            href={ALLOW_GOOGLE_SEO}
+                            title="Sign in with this account again and allow read-only Search Console and Google Analytics, for SEO with real numbers"
+                            className={buttonClasses({ size: "sm", variant: "ghost" })}
+                          >
+                            Allow SEO data
+                          </a>
+                        )}
                         {!account.isDefault && (
                           <Button size="sm" variant="ghost" loading={busy === `make_default-${account.id}`} onClick={() => googleAction(account, "make_default")}>
                             Make default

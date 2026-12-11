@@ -79,10 +79,10 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
           hadError = true;
           break;
         case "connect_request":
-          items.push({ id: `connect_request-${event.id}`, type: "connect_request", service: event.service, reason: event.reason, status: "pending" });
+          items.push({ id: `connect_request-${event.id}`, type: "connect_request", service: event.service, reason: event.reason, status: "pending", access: event.access });
           break;
         case "google_app_request":
-          items.push({ id: `google_app_request-${event.id}`, type: "google_app_request", redirectUri: event.redirectUri, reason: event.reason, status: "pending" });
+          items.push({ id: `google_app_request-${event.id}`, type: "google_app_request", redirectUri: event.redirectUri, reason: event.reason, status: "pending", access: event.access });
           break;
         case "key_request":
           items.push({

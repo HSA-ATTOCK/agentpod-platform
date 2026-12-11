@@ -403,6 +403,18 @@ Run these in the Supabase SQL editor, in order. Each is safe to run again.
 
 Then deploy. No new settings: the monthly report goes through the same Gmail sender and the same 5-minute timer as the daily briefing (or `/api/cron/briefings` when `BABA_SCHEDULER=off`).
 
+### C22. SEO with real numbers (Search Console and Analytics) (2027-01)
+
+1. Run `npm run baba:setup` (adds the six read-only `search_console_*` and `analytics_*` tools and their rules to Baba, and tells Marketing & SEO to build on real numbers).
+2. In each Google app's Cloud project (yours, if you set `GOOGLE_CLIENT_ID`, and each workspace's own): APIs & Services → Library → enable **Google Search Console API**, **Google Analytics Admin API** and **Google Analytics Data API**. On the OAuth consent screen, the two new permissions (`webmasters.readonly`, `analytics.readonly`) are "sensitive". An app in Testing mode can use them straight away for its test users. A published app needs Google's verification for them first.
+3. Deploy. Nothing to run in the database.
+
+How it works:
+- Connecting Google still asks only for Gmail, Drive and Calendar.
+- Search Console and Analytics are asked for separately, only when wanted. Baba shows an **Allow Search Console and Analytics** button, or the user picks **Allow SEO data** on Integrations. This signs in again with `include_granted_scopes`, so the account keeps what it already allowed.
+- Granted permissions are stored on the connection (`integrations.scopes`). The tools check them before calling Google.
+- Code: `src/lib/integrations/google/access.ts` (permissions) and `src/lib/integrations/google/seo-api.ts` (the calls).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

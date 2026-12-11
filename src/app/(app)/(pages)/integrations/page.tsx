@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { hasAccess } from "@/lib/integrations/google/access";
 import { Suspense } from "react";
 import { NativeIntegrations, type NativeService } from "@/components/integrations/native-integrations";
 import { CloudflareIntegration } from "@/components/integrations/cloudflare-integration";
@@ -29,7 +30,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
   // Members can see what's connected (never the secrets: those are in a server-only table)
   const { data: rows } = await ctx.supabase
     .from("integrations")
-    .select("id, provider, status, account_email, label, is_default, config, connected_by, created_at")
+    .select("id, provider, status, account_email, label, is_default, config, connected_by, created_at, scopes")
     .eq("workspace_id", ctx.workspace.id)
     .order("created_at", { ascending: true });
 
@@ -52,6 +53,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
       status: r.status,
       connectedBy: nameOf(r.connected_by),
       createdAt: r.created_at,
+      seo: hasAccess(r.scopes, "seo"),
     }));
   const apiKeys: ApiKeyRow[] = (rows ?? [])
     .filter((r) => r.provider === "api_key")

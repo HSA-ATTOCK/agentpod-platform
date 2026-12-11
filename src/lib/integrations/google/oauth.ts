@@ -2,6 +2,7 @@ import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { decrypt, encrypt } from "../crypto";
+import { BASE_GOOGLE_SCOPES, scopesFor, type GoogleAccess } from "./access";
 import { likeExact } from "@/lib/utils";
 
 /**
@@ -16,16 +17,12 @@ import { likeExact } from "@/lib/utils";
 
 export const GOOGLE_PROVIDER = "google";
 
-/** What Baba may do. Sending and creating events still need a person's approval in Baba. */
-export const GOOGLE_SCOPES = [
-  "openid",
-  "email",
-  "https://www.googleapis.com/auth/gmail.readonly",
-  "https://www.googleapis.com/auth/gmail.compose",
-  "https://www.googleapis.com/auth/drive.readonly",
-  "https://www.googleapis.com/auth/drive.file",
-  "https://www.googleapis.com/auth/calendar.events",
-];
+/**
+ * What Baba may do. Sending and creating events still need a person's approval in Baba.
+ * Extra permissions (Search Console and Analytics, Business Profile) are asked for only when
+ * wanted: see ./access.ts.
+ */
+export const GOOGLE_SCOPES = BASE_GOOGLE_SCOPES;
 
 /** A shared Google app provided by the platform (optional). */
 export function isGoogleConfigured() {
@@ -170,14 +167,16 @@ export function newNonce() {
   return randomBytes(16).toString("base64url");
 }
 
-export function authorizeUrl(origin: string, state: string, client: GoogleClient) {
+/** The Google sign-in page. `access` adds extra permissions to the normal ones. */
+export function authorizeUrl(origin: string, state: string, client: GoogleClient, access: GoogleAccess[] = []) {
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   url.searchParams.set("client_id", client.id);
   url.searchParams.set("redirect_uri", redirectUri(origin));
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", GOOGLE_SCOPES.join(" "));
+  url.searchParams.set("scope", scopesFor(access).join(" "));
   url.searchParams.set("access_type", "offline"); // gives a refresh token
   url.searchParams.set("prompt", "consent select_account"); // refresh token + choose which account
+  // Keeps what the account already allowed (asking for Search Console later doesn't drop Gmail)
   url.searchParams.set("include_granted_scopes", "true");
   url.searchParams.set("state", state);
   return url.toString();
@@ -281,13 +280,13 @@ export async function completeConnection(input: {
   return email;
 }
 
-export type GoogleAccount = { id: string; email: string; isDefault: boolean; status: string; client: "workspace" | "platform" };
+export type GoogleAccount = { id: string; email: string; isDefault: boolean; status: string; client: "workspace" | "platform"; scopes: string[] };
 
 /** The workspace's connected Google accounts, default first. */
 export async function listGoogleAccounts(workspaceId: string): Promise<GoogleAccount[]> {
   const { data } = await getSupabaseAdmin()
     .from("integrations")
-    .select("id, account_email, is_default, status, created_at, config")
+    .select("id, account_email, is_default, status, created_at, config, scopes")
     .eq("workspace_id", workspaceId)
     .eq("provider", GOOGLE_PROVIDER)
     .order("is_default", { ascending: false })
@@ -298,6 +297,7 @@ export async function listGoogleAccounts(workspaceId: string): Promise<GoogleAcc
     isDefault: r.is_default,
     status: r.status,
     client: (r.config as { oauth_client?: "workspace" | "platform" } | null)?.oauth_client ?? "platform",
+    scopes: r.scopes ?? [],
   }));
 }
 
@@ -323,7 +323,7 @@ export async function googleAccessToken(workspaceId: string, accountEmail?: stri
   if (!data) throw new Error(`The connection for ${account.email} is incomplete. Reconnect it in Integrations.`);
 
   if (data.access_token_enc && data.access_token_expires_at && Date.parse(data.access_token_expires_at) > Date.now()) {
-    return { token: decrypt(data.access_token_enc), email: account.email };
+    return { token: decrypt(data.access_token_enc), email: account.email, scopes: account.scopes };
   }
 
   try {
@@ -339,7 +339,7 @@ export async function googleAccessToken(workspaceId: string, accountEmail?: stri
       })
       .eq("integration_id", account.id);
     if (account.status !== "connected") await admin.from("integrations").update({ status: "connected" }).eq("id", account.id);
-    return { token: tokens.access_token, email: account.email };
+    return { token: tokens.access_token, email: account.email, scopes: account.scopes };
   } catch (error) {
     // Revoked or expired for good: show it on the Integrations page
     await admin.from("integrations").update({ status: "error" }).eq("id", account.id);

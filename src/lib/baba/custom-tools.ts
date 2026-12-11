@@ -10,6 +10,7 @@ import {
   connectionNeedsApproval,
   listConnectionsText,
 } from "@/lib/integrations/connections";
+import { GOOGLE_ACCESS, parseAccess as parseGoogleAccess } from "@/lib/integrations/google/access";
 import { googleClientFor } from "@/lib/integrations/google/oauth";
 import {
   approvalSummary as googleApprovalSummary,
@@ -454,6 +455,9 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
     }
 
     if (event.name === "request_connection") {
+      // Extra Google permissions (read-only Search Console and Analytics, Business Profile)
+      const access = parseGoogleAccess(Array.isArray(input.access) ? (input.access as unknown[]).map(String) : str(input, "access"));
+      const extra = access.length ? { access } : {};
       if (str(input, "service") !== "google") {
         await sendResult(sessionId, event.id, "Supported services: google, slack, hubspot, microsoft, quickbooks, xero, shopify.", true);
         return "handled";
@@ -470,6 +474,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
           id: event.id,
           redirectUri: `${serverOrigin()}/api/integrations/google/callback`,
           reason: str(input, "reason"),
+          ...extra,
         });
         await sendResult(
           sessionId,
@@ -484,11 +489,13 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         emit({ type: "step", id: stepId, label: "Setting up Google for this workspace", status: "done" });
         return "handled";
       }
-      emit({ type: "connect_request", id: event.id, service: "google", reason: str(input, "reason") });
+      emit({ type: "connect_request", id: event.id, service: "google", reason: str(input, "reason"), ...extra });
       await sendResult(
         sessionId,
         event.id,
-        "A 'Connect Google' button is now shown in the chat. Stop here: ask the user to click it, sign in, and tell you when it's done. Then check with list_connections.",
+        access.length
+          ? `An 'Allow ${access.map((a) => GOOGLE_ACCESS[a].label).join(" and ")}' button is now shown in the chat. Stop here: ask the user to click it, sign in with the Google account that has it and allow it, and tell you when it's done. Then try again.`
+          : "A 'Connect Google' button is now shown in the chat. Stop here: ask the user to click it, sign in, and tell you when it's done. Then check with list_connections.",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });

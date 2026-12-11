@@ -32,15 +32,28 @@ const SERVICES = {
   shopify: { name: "Shopify", what: "Orders, products, customers and stock (read-only)", connect: "/api/integrations/oauth/shopify/connect" },
 } as const;
 
+/** Extra Google permissions, asked for only when Baba needs them. */
+const GOOGLE_EXTRAS = {
+  seo: { title: "Search Console and Analytics", what: "Read your Google Search Console and Google Analytics numbers (read-only)" },
+  business: { title: "Google Business Profile", what: "Your Business Profile: reviews, replies, opening hours and posts (changes need your approval)" },
+} as const;
+
 /** "Connect …" button that Baba put in the chat. Signs in in a small window, so the chat stays put. */
 export function ConnectRequestCard({ item, canManage, conversationId, onUpdate, onSend, busy }: Shared & { item: ConnectItem }) {
   const [error, setError] = useState<string | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const service = SERVICES[item.service] ?? SERVICES.google;
+  const base = SERVICES[item.service] ?? SERVICES.google;
+  // Google with extra permissions (e.g. Search Console): same sign-in, asking for a bit more
+  const extras = item.service === "google" ? (item.access ?? []).filter((a) => a in GOOGLE_EXTRAS) : [];
+  const service = extras.length
+    ? { ...base, name: extras.map((a) => GOOGLE_EXTRAS[a].title).join(" and "), what: extras.map((a) => GOOGLE_EXTRAS[a].what).join("; ") }
+    : base;
+  const verb = extras.length ? "Allow" : "Connect";
   // Shopify signs in per store
   const [shop, setShop] = useState("");
   const needsShop = item.service === "shopify";
-  const connectUrl = (extra: string) => `${service.connect}?${extra}${needsShop ? `&shop=${encodeURIComponent(shop.trim())}` : ""}`;
+  const connectUrl = (extra: string) =>
+    `${service.connect}?${extra}${needsShop ? `&shop=${encodeURIComponent(shop.trim())}` : ""}${extras.length ? `&access=${extras.join(",")}` : ""}`;
 
   // The sign-in window reports back with postMessage (only from our own origin)
   useEffect(() => {
@@ -49,6 +62,7 @@ export function ConnectRequestCard({ item, canManage, conversationId, onUpdate, 
       if (event.origin !== window.location.origin) return;
       const data = event.data as { type?: string; provider?: string; ok?: boolean; account?: string; error?: string };
       if (data?.type !== "baba-connect" || (data.provider && data.provider !== item.service)) return;
+      // (Google extras come back as provider "google" too)
       setWaiting(false);
       if (data.ok) {
         setError(null);
@@ -85,14 +99,14 @@ export function ConnectRequestCard({ item, canManage, conversationId, onUpdate, 
   }
 
   return (
-    <section aria-label={`Connect ${service.name}`} className="rounded-card border border-border bg-surface-raised p-4">
+    <section aria-label={`${verb} ${service.name}`} className="rounded-card border border-border bg-surface-raised p-4">
       <div className="flex items-start gap-3">
         <span className="flex size-9 shrink-0 items-center justify-center rounded-control border border-info/20 bg-info/10 text-info">
           <Link2 aria-hidden="true" className="size-4" />
         </span>
         <div className="min-w-0 flex-1 space-y-3">
           <div>
-            <h3 className="text-sm font-semibold text-foreground">Connect {service.name}</h3>
+            <h3 className="text-sm font-semibold text-foreground">{verb} {service.name}</h3>
             <p className="text-xs text-muted">
               {service.what}
               {item.reason ? `: ${item.reason}` : "."}
@@ -118,7 +132,7 @@ export function ConnectRequestCard({ item, canManage, conversationId, onUpdate, 
               )}
               <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" onClick={connect} loading={waiting} loadingText={`Waiting for ${service.name}…`}>
-                  Connect {service.name}
+                  {verb} {service.name}
                 </Button>
                 {waiting && (
                   <button type="button" onClick={connect} className="text-xs text-muted hover:text-foreground">
@@ -241,7 +255,7 @@ type GoogleAppItem = Extract<ChatItem, { type: "google_app_request" }>;
 
 const GOOGLE_STEPS = [
   "Go to console.cloud.google.com and sign in. Create a project (top bar → project menu → New project), e.g. \"Baba\".",
-  "APIs & Services → Library: search for and Enable the Gmail API, Google Drive API and Google Calendar API.",
+  "APIs & Services → Library: search for and Enable the Gmail API, Google Drive API and Google Calendar API. For SEO numbers also enable the Google Search Console API, Google Analytics Admin API and Google Analytics Data API.",
   "APIs & Services → OAuth consent screen (Google Auth Platform): choose External, app name \"Baba\", your email as support and developer contact. Under Audience → Test users, add every Gmail address you want to connect.",
   "Credentials → Create credentials → OAuth client ID → Application type: Web application.",
   "Under Authorised redirect URIs, click Add URI and paste the address below exactly. Then click Create.",
@@ -265,7 +279,7 @@ export function GoogleAppCard({ item, ...shared }: Shared & { item: GoogleAppIte
     return (
       <ConnectRequestCard
         {...shared}
-        item={{ id: item.id, type: "connect_request", service: "google", reason: item.reason, status: item.connectStatus ?? "pending", account: item.account }}
+        item={{ id: item.id, type: "connect_request", service: "google", reason: item.reason, status: item.connectStatus ?? "pending", account: item.account, access: item.access }}
         onUpdate={(patch) => {
           const p = patch as { status?: "pending" | "connected"; account?: string };
           onUpdate({ connectStatus: p.status, account: p.account } as Partial<ChatItem>);

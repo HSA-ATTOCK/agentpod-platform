@@ -807,9 +807,9 @@ export function AskBaba({
               : event.type === "vercel_request"
               ? { id: itemId, type: "vercel_request", mode: event.mode, reason: event.reason, project: event.project, variables: event.variables, status: "pending" }
               : event.type === "connect_request"
-              ? { id: itemId, type: "connect_request", service: event.service, reason: event.reason, status: "pending" }
+              ? { id: itemId, type: "connect_request", service: event.service, reason: event.reason, status: "pending", access: event.access }
               : event.type === "google_app_request"
-                ? { id: itemId, type: "google_app_request", redirectUri: event.redirectUri, reason: event.reason, status: "pending" }
+                ? { id: itemId, type: "google_app_request", redirectUri: event.redirectUri, reason: event.reason, status: "pending", access: event.access }
                 : {
                   id: itemId,
                   type: "key_request",

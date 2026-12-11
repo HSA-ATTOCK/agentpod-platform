@@ -121,6 +121,8 @@ export type ChatItem =
       reason: string;
       status: "pending" | "connected";
       account?: string;
+      /** Google only: extra permissions asked for (Search Console and Analytics, Business Profile). */
+      access?: ("seo" | "business")[];
     }
   /** Secure setup card for the workspace's own Google app, then its Connect button. */
   | {
@@ -128,6 +130,7 @@ export type ChatItem =
       type: "google_app_request";
       redirectUri: string;
       reason: string;
+      access?: ("seo" | "business")[];
       status: "pending" | "saved";
       connectStatus?: "pending" | "connected";
       account?: string;

@@ -1,6 +1,8 @@
 import "server-only";
 import { findSessionFile, getClaude } from "@/lib/baba/server";
+import { GOOGLE_ACCESS, accessForTool, hasAccess } from "./access";
 import { googleAccessToken } from "./oauth";
+import { SEO_TOOL_LABELS, SEO_TOOL_NAMES, createGoogleSeoApi, runSeoTool } from "./seo-api";
 
 /**
  * Runs Baba's Google tools (defined in baba/google-tools.mjs) with the workspace's token.
@@ -17,6 +19,8 @@ export const GOOGLE_TOOL_NAMES = new Set([
   "drive_save_output",
   "calendar_list_events",
   "calendar_create_event",
+  // Read-only Search Console and Analytics (need the extra "seo" permission)
+  ...SEO_TOOL_NAMES,
 ]);
 
 /** Tools that change something outside Baba and must be approved first. */
@@ -406,6 +410,7 @@ export const TOOL_LABELS: Record<string, string> = {
   drive_save_output: "Saving to Google Drive",
   calendar_list_events: "Checking the calendar",
   calendar_create_event: "Creating a calendar event",
+  ...SEO_TOOL_LABELS,
 };
 
 /** Runs a Google tool. Returns { text, isError } for Claude. */
@@ -419,7 +424,16 @@ export async function runGoogleTool(name: string, input: Input, ctx: ToolContext
       };
     }
     const token = auth.token;
+    // Search Console, Analytics and Business Profile need a permission given separately
+    const access = accessForTool(name);
+    if (access && !hasAccess(auth.scopes, access)) {
+      return {
+        text: `${auth.email} hasn't given Baba ${GOOGLE_ACCESS[access].label} access yet. Call request_connection with service "google" and access ["${access}"] so the user gets a button to allow it, then stop and wait.`,
+        isError: true,
+      };
+    }
     const result = await (async () => {
+    if (SEO_TOOL_NAMES.has(name)) return { text: await runSeoTool(name, input, createGoogleSeoApi(token)), isError: false };
     switch (name) {
       case "gmail_search":
         return { text: await gmailSearch(token, input), isError: false };
