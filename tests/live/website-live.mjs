@@ -49,18 +49,20 @@ export const TOOL_CHECKS = [
   { id: "overview", text: "Give me a quick overview of this workspace from the app: how many workflows, tasks and team members does it have?", tools: ["app_get_overview", "app_list_workflows", "app_list_tasks", "app_list_team"] },
   { id: "profile", text: "What name and job title do you have for me in my profile?", tools: ["app_get_profile"] },
   { id: "memory_save", text: "Please remember this for future chats: our brand colour is teal, #0F766E.", tools: ["memory_save"] },
-  { id: "memory_list", text: "What have you saved in this workspace's memory? Please list it.", tools: ["memory_list"] },
+  // Memory and custom agents are in the chat's opening text, so these ask for a fresh look with the tool
+  { id: "memory_list", text: "Please use memory_list to check what's saved in this workspace's memory now (it may have changed since this chat started), and list it.", tools: ["memory_list"] },
   { id: "notify_me", text: "Send me a notification that says: TEST ping from the live check.", tools: ["notify_me"] },
   { id: "show_choices", text: "Write three short taglines for a café called Bean There and show them side by side so I can pick one. Words only, no files.", tools: ["show_choices"], card: ["choices"] },
   { id: "list_connections", text: "Which services are connected to this workspace right now?", tools: ["list_connections"] },
   { id: "request_api_key", text: "I'd like you to use the Pipedrive API (api.pipedrive.com). Please ask me for the API key.", tools: ["request_api_key"], card: ["key_request"] },
   { id: "slack", text: "Connect our Slack workspace, please.", tools: ["request_connection"], card: ["oauth_app_request", "connect_request"] },
   { id: "cloudflare", text: "Connect my Cloudflare account, please.", tools: ["cloudflare_connect"], card: ["cloudflare_request"] },
-  { id: "vercel", text: "Connect my Vercel account, please.", tools: ["vercel_connect"], card: ["vercel_request"] },
+  // The stand-in workspace already has Vercel connected: a different account shows the box again
+  { id: "vercel", text: "The Vercel account connected here is the wrong one. Please connect a different Vercel account.", tools: ["vercel_connect"], card: ["vercel_request"] },
   { id: "heyreach", text: "Connect my HeyReach account, please.", tools: ["heyreach_connect"], card: ["heyreach_request"] },
   { id: "hostinger", text: "Connect my Hostinger account, please.", tools: ["hostinger_connect"], card: ["hostinger_request"] },
   { id: "site_list", text: "List the websites this workspace has.", tools: ["site_list"] },
-  { id: "custom_agents", text: "Which custom agents do we have in this workspace?", tools: ["list_custom_agents"] },
+  { id: "custom_agents", text: "Please use list_custom_agents to check which custom agents this workspace has now, and list them.", tools: ["list_custom_agents"] },
   { id: "knowledge_search", text: "Search our knowledge base for our refund policy and tell me what it says.", tools: ["knowledge_search"] },
   { id: "search_web", text: "Please search the web yourself (one search is enough): what is the UK's standard VAT rate? Give the rate and the GOV.UK page it comes from.", tools: ["search_web"] },
   { id: "workflow", text: 'Create a workflow called "TEST weekly summary" that runs every Monday at 9am and asks you for a short summary of last week\'s tasks.', tools: ["app_create_workflow"], approval: "app_create_workflow" },
@@ -92,7 +94,10 @@ export function analyseToolCheck(check, { stream, session }) {
     else if (!answer && use.name !== check.approval) problems.push(`the app never answered ${use.name}`);
   }
   if (check.card && !stream.some((e) => check.card.includes(e.type))) problems.push(`no ${check.card.join(" or ")} box was shown in the chat`);
-  if (check.approval && !stream.some((e) => e.type === "approval" && e.toolName === check.approval)) problems.push(`no approval card for ${check.approval}`);
+  // The card's toolName is the step's friendly label ("Creating a workflow"), so it's matched to
+  // Baba's call of the tool by the call's id
+  const waiting = new Set(uses.filter((u) => u.name === check.approval).map((u) => u.id));
+  if (check.approval && !stream.some((e) => e.type === "approval" && waiting.has(e.toolUseId))) problems.push(`no approval card for ${check.approval}`);
   for (const e of stream.filter((e) => e.type === "error")) problems.push(`error in the chat: ${e.message}`);
   const done = stream.findLast((e) => e.type === "done");
   const expected = check.approval ? "needs_approval" : "end_turn";

@@ -232,6 +232,10 @@ test("website live test: the stand-in database it starts caps every chat at what
     const tasks = (await (await fetch(`http://127.0.0.1:${port}/rest/v1/tasks?select=*`, { headers: { apikey: "sb_secret_mock" } })).json()) as { cost_cents: number | null }[];
     assert.ok(tasks.length > 0);
     assert.equal(tasks.reduce((sum, t) => sum + (t.cost_cents ?? 0), 0), 0);
+    // One "model for new chats" row per person at most, as the real table's primary key allows
+    // (two rows made the app's model picks unavailable, logged as "multiple (or no) rows returned")
+    const picks = (await (await fetch(`http://127.0.0.1:${port}/rest/v1/user_chat_settings?select=*`, { headers: { apikey: "sb_secret_mock" } })).json()) as { user_id: string }[];
+    assert.equal(new Set(picks.map((p) => p.user_id)).size, picks.length, "one row per person");
   } finally {
     await mock.stop();
   }
@@ -261,7 +265,8 @@ function toolWorld(
     if (!check.approval) session.push({ type: "user.custom_tool_result", custom_tool_use_id: useId, is_error: false, content: [{ type: "text", text: "Done." }] });
     const stream: Record<string, unknown>[] = [{ type: "session", sessionId }];
     for (const card of check.card?.slice(0, 1) ?? []) stream.push({ type: card, id: useId });
-    if (check.approval) stream.push({ type: "approval", toolUseId: useId, toolName: check.approval, summary: "Create a workflow" });
+    // As the app sends it: the card's toolName is the step's friendly label, not the tool's name
+    if (check.approval) stream.push({ type: "approval", toolUseId: useId, toolName: "Creating a workflow", summary: "Create a workflow" });
     stream.push({ type: "message", id: "m1", text: "All done." }, { type: "done", reason: check.approval ? "needs_approval" : "end_turn" });
     opts.change?.[check.id]?.({ session, stream });
     const babaId = [...client.state.agents].find(([, name]) => name === "TEST toolkit – Baba")![0];

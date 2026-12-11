@@ -93,6 +93,8 @@ data.workspace_invites = data.workspace_invites.map((r, i) => ({ ...r, email: `n
 data.tool_approvals = data.tool_approvals.map((a) => ({ ...a, status: "pending" }));
 data.integrations = [];
 data.integration_credentials = [];
+// One row per person at most (user_id is the real table's primary key): start with none, as a new account does
+data.user_chat_settings = [];
 // ---- Feedback check: a chat with a Done block and a reply, plus some likes and dislikes ----
 {
   const conv = uuid("conversations", 1);
