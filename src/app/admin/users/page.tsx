@@ -65,7 +65,10 @@ async function Content({ searchParams }: { searchParams: Promise<{ status?: stri
             <Td className="text-xs">
               {u.workspaces.map((w) => (
                 <p key={w.id}>
-                  {w.name} <span className="text-subtle">({w.role})</span>
+                  <Link href={`${routes.admin}/workspaces/${w.id}`} className="text-accent hover:underline">
+                    {w.name}
+                  </Link>{" "}
+                  <span className="text-subtle">({w.role})</span>
                 </p>
               ))}
             </Td>

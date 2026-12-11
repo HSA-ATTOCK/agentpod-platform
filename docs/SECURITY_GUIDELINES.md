@@ -6,7 +6,7 @@ How Baba protects data, and the rules to keep when changing it.
 
 - New accounts are **pending** until a platform administrator approves them. Every table has a restrictive Row Level Security policy (`private.mfa_ok()`) that requires an **approved** account and, when two-step verification is on, a verified session. A pending, rejected or suspended user gets no rows from the API, whatever they send.
 - Workspaces isolate customers: every row carries `workspace_id`, and RLS lets only members read it; owners/admins can change settings.
-- The platform admin area (`/admin`) and `/api/admin` check `platform_accounts.is_admin` on the server for every request. The first admin is created with `npm run admin:bootstrap` (needs the server secret key); there is no public route for it.
+- The platform admin area (`/admin`) and `/api/admin` check `platform_accounts.is_admin` on the server for every request (a unit test checks that every admin page and admin API route does this itself). Platform admins can read every workspace's chats and data, read-only (Admin → Workspaces → a workspace). Each visit and file download is recorded in the audit log. Stored keys and tokens are never shown, and files are always sent as downloads, so a customer's HTML file never runs on the admin's site. Say in your privacy policy that platform administrators can access customer data for support and safety. The first admin is created with `npm run admin:bootstrap` (needs the server secret key); there is no public route for it.
 - Security headers on every page (no framing, no MIME sniffing, HSTS, restricted browser features). Baba requests are rate limited per person.
 
 ## Secrets
