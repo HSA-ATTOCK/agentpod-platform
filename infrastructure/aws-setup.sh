@@ -8,13 +8,15 @@
 #   Add --app-name baba to put Baba at baba.yourdomain.com instead of app.yourdomain.com, and
 #   --sites-name web for customer websites at <name>.web.yourdomain.com instead of <name>.sites.…
 # Needs: an AWS login in this terminal (`aws configure`).
-# Safe to run again: it reuses what already exists.
+# Safe to run again: it reuses what already exists. Run it again the same way as the first time: once there's
+# a domain, a run without it (or with another one) stops before changing anything, unless you add --change-domain.
 set -euo pipefail
 
-DOMAIN=""; DNS_ELSEWHERE=false; APP_NAME="app"; SITES_NAME="sites"
+DOMAIN=""; DNS_ELSEWHERE=false; APP_NAME="app"; SITES_NAME="sites"; CHANGE_DOMAIN=false
 while [ $# -gt 0 ]; do
   case "$1" in
     --dns-elsewhere|--cloudflare) DNS_ELSEWHERE=true ;;
+    --change-domain) CHANGE_DOMAIN=true ;;
     --app-name=*) APP_NAME="${1#*=}" ;;
     --app-name) APP_NAME="${2:-}"; shift ;;
     --sites-name=*) SITES_NAME="${1#*=}" ;;
@@ -129,6 +131,58 @@ OPTIONAL_PRESENT="${OPTIONAL_PRESENT%,}"
 echo "Found the 7 required keys in .env.local; also copying:${OPTIONAL_PRESENT:- (none)}"
 
 cd "$TF_DIR"
+terraform init -input=false -reconfigure \
+  -backend-config="bucket=$BUCKET" -backend-config="key=baba/production.tfstate" -backend-config="region=$REGION"
+
+# The domain the setup on AWS uses now, from Terraform's records. A run without it (or with another one)
+# would take Baba's address and the live websites off it, so that needs --change-domain.
+read -r OLD_APP OLD_SITES OLD_ROUTE53 < <(terraform show -json | python3 -c '
+import json, sys
+try:
+    resources = json.load(sys.stdin).get("values", {}).get("root_module", {}).get("resources", [])
+except ValueError:
+    resources = []
+app, sites, route53 = "-", "-", "no"
+for r in resources:
+    v = r.get("values") or {}
+    if r.get("type") == "aws_acm_certificate" and r.get("name") == "app":
+        app = v.get("domain_name") or "-"
+    elif r.get("type") == "aws_acm_certificate" and r.get("name") == "sites":
+        d = v.get("domain_name") or "-"
+        sites = d[2:] if d.startswith("*.") else d
+    elif r.get("type") == "aws_route53_record":
+        route53 = "yes"
+print(app, sites, route53)
+')
+[ "$OLD_APP" = - ] && OLD_APP=""
+[ "$OLD_SITES" = - ] && OLD_SITES=""
+CHANGES=""
+if [ -n "$OLD_APP" ] && [ "$OLD_APP" != "$APP_DOMAIN" ]; then
+  CHANGES="$CHANGES
+  - Baba's address: https://$OLD_APP → ${APP_DOMAIN:+https://$APP_DOMAIN}${APP_DOMAIN:-a new https://<id>.cloudfront.net address}"
+fi
+if [ -n "$OLD_SITES" ] && [ "$OLD_SITES" != "$SITES_DOMAIN" ]; then
+  CHANGES="$CHANGES
+  - Live customer websites: <name>.$OLD_SITES → ${SITES_DOMAIN:+<name>.$SITES_DOMAIN}${SITES_DOMAIN:-switched off}"
+fi
+if [ -n "$CHANGES" ] && [ "$CHANGE_DOMAIN" != true ]; then
+  BASE="${OLD_APP:-$OLD_SITES}"; BASE="${BASE#*.}"
+  KEEP="bash infrastructure/aws-setup.sh $BASE"
+  [ "$OLD_ROUTE53" = yes ] || KEEP="$KEEP --dns-elsewhere"
+  if [ -n "$OLD_APP" ] && [ "${OLD_APP%%.*}" != app ]; then KEEP="$KEEP --app-name ${OLD_APP%%.*}"; fi
+  if [ -n "$OLD_SITES" ] && [ "${OLD_SITES%%.*}" != sites ]; then KEEP="$KEEP --sites-name ${OLD_SITES%%.*}"; fi
+  {
+    echo
+    echo "Your setup on AWS uses a domain, and this run would change it:$CHANGES"
+    echo
+    echo "To keep it, run the setup with your domain, the same way as the first time:"
+    echo "  $KEEP"
+    [ -n "$OLD_APP" ] || echo "  (If Baba's address isn't app.$BASE, add --app-name with its first part: for baba.$BASE, --app-name baba.)"
+    echo "To change or remove the domain on purpose, add --change-domain."
+  } >&2
+  fail "nothing was changed."
+fi
+
 OIDC_EXISTS=false
 aws iam list-open-id-connect-providers --query 'OpenIDConnectProviderList[].Arn' --output text \
   | grep -q "token.actions.githubusercontent.com" && OIDC_EXISTS=true
@@ -149,9 +203,6 @@ EOF
 echo "Wrote terraform.tfvars"
 
 say "6/6 Creating everything on AWS (10-20 minutes; type yes when asked)"
-terraform init -input=false -reconfigure \
-  -backend-config="bucket=$BUCKET" -backend-config="key=baba/production.tfstate" -backend-config="region=$REGION"
-
 # Shows a record as it's typed into Cloudflare (or any DNS provider): the name without the domain
 record_line() { # type name value
   local name="${2%.}" value="${3%.}"
