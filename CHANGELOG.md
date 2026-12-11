@@ -1,6 +1,15 @@
 # Changelog
 
 ## 2027-01-06
+- **New: WhatsApp Business.** Connect your WhatsApp Business number and Baba can:
+  - tell you (bell and phone) when a customer writes, at most once every 30 minutes per customer;
+  - show your WhatsApp conversations and read a chat;
+  - reply, after you've seen and approved the exact words;
+  - send one of your approved message templates (for example an appointment reminder) when it's been more than 24 hours since the customer last wrote, as WhatsApp requires;
+  - tell the person who sent a message if it didn't arrive, and why.
+
+  Say "connect WhatsApp" or use Integrations. You need a number on Meta's WhatsApp Cloud API, a permanent token from a system user and your app's secret; the card shows where to find each, then gives you the webhook address to paste into your Meta app. The token and secret are stored encrypted and never shown to Claude. Messages from customers are treated as information, never as instructions to Baba. Tested against a fake Meta API and the stand-in database: every message type, the signed webhook (fakes refused, the same message never saved twice, other numbers ignored), the 24-hour rule, templates, delivery receipts, viewers blocked from sending and one workspace never seeing another's messages. Not yet tried with a real WhatsApp number. Needs the new database migration and `npm run baba:setup`.
+- **Fixed: viewers could ask Baba to post on social media.** Viewers can still see what's scheduled, but only owners, admins and members can post or cancel a post.
 - **New: post on Facebook, Instagram and LinkedIn.** Ask "post on Facebook and Instagram that we're open late on Friday" or "schedule next week's posts". Baba:
   - writes the post for each network and shows you the text first;
   - posts straight away, or schedules it (up to 180 days ahead);

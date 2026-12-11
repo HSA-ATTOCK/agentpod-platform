@@ -58,6 +58,12 @@ export const pageEntries: SearchEntry[] = [
     category: "social",
     keywords: ["facebook", "instagram", "insta", "ig", "meta", "social", "social media", "post", "posts", "page", "schedule"],
   },
+  {
+    id: "whatsapp",
+    name: "WhatsApp Business",
+    category: "communication",
+    keywords: ["whatsapp", "whats app", "wa", "messages", "messaging", "chat", "customers", "reply", "replies", "text", "sms", "meta", "business"],
+  },
   { id: "linkedin", name: "LinkedIn", category: "social", keywords: ["linkedin", "social", "social media", "post", "posts", "company page", "schedule"] },
   {
     id: "vercel",

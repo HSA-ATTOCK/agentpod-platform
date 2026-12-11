@@ -1,7 +1,7 @@
 // A stand-in Supabase (auth + PostgREST) with made-up sample data, so every signed-in screen can be
 // opened in a browser without a real database (used by npm run test:website-live). Not a real
-// database: filters are approximate (MOCK_EXACT_FILTERS=1 makes gt/gte/lt/lte real). Writes are
-// echoed, or kept in memory with STORE=1.
+// database: filters are approximate (MOCK_EXACT_FILTERS=1 makes gt/gte/lt/lte real; col->>key reads
+// inside a JSON column). Writes are echoed, or kept in memory with STORE=1.
 //   node tests/fixtures/mock-supabase/server.cjs     (MOCK_PORT, default 54399)
 // It also answers a few Claude API calls for screens that read costs (point ANTHROPIC_BASE_URL at it
 // only when testing without real Claude).
@@ -195,7 +195,11 @@ function applyFilters(rows, params) {
       }
       return true;
     };
-    out = out.filter((r) => (key in r ? (not ? !test(r[key]) : test(r[key])) : true));
+    // config->>hookId: a value inside a JSON column (like the real database)
+    const arrow = key.indexOf("->>");
+    const col = arrow > 0 ? key.slice(0, arrow) : key;
+    const read = (r) => (arrow > 0 ? (r[col] && typeof r[col] === "object" ? r[col][key.slice(arrow + 3)] ?? null : null) : r[col]);
+    out = out.filter((r) => (col in r ? (not ? !test(read(r)) : test(read(r))) : true));
   }
   return out;
 }

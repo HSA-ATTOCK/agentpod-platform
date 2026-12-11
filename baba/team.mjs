@@ -10,6 +10,7 @@ import { HEYREACH_RULES, heyreachTools } from "./heyreach-tools.mjs";
 import { HOSTINGER_RULES, hostingerTools } from "./hostinger-tools.mjs";
 import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
+import { WHATSAPP_RULES, whatsappTools } from "./whatsapp-tools.mjs";
 /**
  * Baba's agent team — the single source of truth for every agent's
  * name, model, instructions and tools.
@@ -927,13 +928,14 @@ export const baba = {
     WORKSPACE_RULES,
     NATIVE_RULES,
     SOCIAL_RULES,
+    WHATSAPP_RULES,
     VERCEL_RULES,
     HOSTINGER_RULES,
     CLOUDFLARE_RULES,
     HEYREACH_RULES,
     CHOICE_RULES,
   ].join("\n"),
-  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
+  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
 };
 
 /**

@@ -340,6 +340,57 @@ export type Database = {
         }
         Relationships: []
       }
+      whatsapp_messages: {
+        Row: {
+          id: string
+          workspace_id: string
+          integration_id: string | null
+          wa_message_id: string
+          direction: string
+          contact_wa_id: string
+          contact_name: string | null
+          type: string
+          body: string
+          status: string
+          error: string | null
+          sent_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          integration_id?: string | null
+          wa_message_id: string
+          direction: string
+          contact_wa_id: string
+          contact_name?: string | null
+          type?: string
+          body?: string
+          status?: string
+          error?: string | null
+          sent_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          integration_id?: string | null
+          wa_message_id?: string
+          direction?: string
+          contact_wa_id?: string
+          contact_name?: string | null
+          type?: string
+          body?: string
+          status?: string
+          error?: string | null
+          sent_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       notification_preferences: {
         Row: {
           prefs: Json

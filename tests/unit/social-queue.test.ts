@@ -287,3 +287,17 @@ test("nothing is posted while maintenance mode is on", async () => {
   const run = await social.runDueSocialPosts({ now: new Date("2026-12-13T08:01:00Z"), deps });
   assert.equal(run.posted, 1);
 });
+
+test("viewers can read but can't post or cancel", async () => {
+  calls = [];
+  const viewer = { ...scope(), role: "viewer" };
+  const post = await social.runSocialTool("social_post", { network: "facebook", text: "Hello" }, viewer);
+  assert.equal(post.isError, true);
+  assert.match(post.text, /Viewers/);
+  const cancel = await social.runSocialTool("social_cancel_post", { post_id: randomUUID() }, viewer);
+  assert.equal(cancel.isError, true);
+  assert.match(cancel.text, /Viewers/);
+  assert.equal(calls.length, 0, "nothing sent");
+  const read = await social.runSocialTool("social_scheduled_posts", {}, viewer);
+  assert.equal(read.isError, false, read.text);
+});

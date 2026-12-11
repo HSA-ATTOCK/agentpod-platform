@@ -448,6 +448,31 @@ How it works:
 - Code: `src/lib/integrations/social-api.ts` (the calls), `src/lib/integrations/social.ts` (tools and queue), `src/lib/integrations/oauth-apps.ts` (sign-in).
 - Not tried against real Facebook, Instagram or LinkedIn accounts (only fakes). Meta recommends "Facebook Login for Business" for business tools; Baba uses the standard Facebook Login with the permissions above. If Meta's sign-in rejects the permissions for your app type, the error shows on Integrations.
 
+### C25. WhatsApp Business (2027-01)
+
+1. Run the migration `supabase/migrations/20270110090000_whatsapp_messages.sql` (SQL editor, or `supabase db push`). It adds the `whatsapp_messages` table (messages customers sent and messages Baba sent, with delivery status). Only the server reads and writes it.
+2. Run `npm run baba:setup` (adds the six `whatsapp_*` tools and their rules to Baba).
+3. Deploy. No server-wide keys are needed: each workspace connects its own number.
+
+Each workspace connects through the card in the chat or on Integrations (owners and admins only):
+- A Meta app at developers.facebook.com with the WhatsApp product added, and a WhatsApp Business number on the Cloud API.
+- The **phone number ID** and **WhatsApp Business account ID** (WhatsApp > API Setup in the app).
+- A **permanent access token** from a system user in Meta Business settings (business.facebook.com > Settings > System users), with `whatsapp_business_messaging` and `whatsapp_business_management` and the WhatsApp account assigned. The temporary 24-hour token from API Setup works for a quick try but stops the next day.
+- The **app secret** (App settings > Basic). It is used to check that webhook calls really come from Meta.
+
+Baba checks the number with Meta before saving, subscribes the app to the WhatsApp account, and then shows a **Callback URL** (`<your address>/api/whatsapp/webhook/<random id>`) and a **Verify token**. In the Meta app: WhatsApp > Configuration > Webhook > Edit, paste both, then subscribe to the `messages` field. The app must be switched to **Live** for real customers' messages to arrive. The Integrations card shows "Webhook needed" until Meta has checked the address once.
+
+How it works:
+- The token and app secret are encrypted the same way as other connections (`INTEGRATIONS_ENCRYPTION_KEY`, or the Supabase secret key if that isn't set) and never shown to Claude or in the chat.
+- Webhook calls are refused unless their `X-Hub-Signature-256` matches the app secret. Messages for other phone numbers on the same Meta app are ignored. Each message is saved once, even when Meta sends it twice. If saving fails the webhook answers 500 so Meta tries again. During maintenance it answers 503 and Meta retries later.
+- A new message notifies owners and admins (bell and push), at most once every 30 minutes per customer.
+- Sending: free text only within 24 hours of the customer's last message; otherwise an approved template. Every send waits for approval showing the exact text (templates are filled in on the card). Sends are never "trusted actions". Viewers can't send.
+- Delivery receipts update each message (sent, delivered, read; never backwards). A failed message notifies the person who sent it with WhatsApp's reason in plain words.
+- Templates with a photo, video or document header, named values, or buttons that need values aren't supported yet; Baba says so and suggests a text-only template.
+- Reconnecting with a new token keeps the same Callback URL and Verify token. Disconnecting stops the webhook (404).
+- Code: `src/lib/integrations/whatsapp-api.ts` (the calls and message text), `src/lib/integrations/whatsapp.ts` (connection, webhook, tools), `src/app/api/whatsapp/webhook/[hook]/route.ts`.
+- Not tried against a real WhatsApp Business number (only fakes of Meta's API and the stand-in database).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

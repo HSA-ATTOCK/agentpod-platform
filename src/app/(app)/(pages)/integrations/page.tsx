@@ -7,6 +7,7 @@ import { HostingerIntegration } from "@/components/integrations/hostinger-integr
 import { HeyReachSection } from "@/components/integrations/heyreach-integration";
 import { IntegrationSearchProvider, SearchVisible } from "@/components/integrations/integration-search";
 import { VercelIntegration } from "@/components/integrations/vercel-integration";
+import { WhatsAppSection } from "@/components/integrations/whatsapp-integration";
 import { IntegrationsView, type ApiKeyRow, type GoogleAccountRow } from "@/components/pages/integrations-view";
 import { listOAuthAccounts, oauthAppId, oauthRedirectUri, PROVIDERS, type OAuthProvider } from "@/lib/integrations/oauth-apps";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
@@ -17,6 +18,7 @@ import { cloudflareSummary } from "@/lib/integrations/cloudflare";
 import { hostingerSummary } from "@/lib/integrations/hostinger";
 import { heyreachOrgSummary, heyreachSummary } from "@/lib/integrations/heyreach";
 import { vercelSummary } from "@/lib/integrations/vercel";
+import { whatsappSummary } from "@/lib/integrations/whatsapp";
 import { isAdminConfigured } from "@/lib/supabase/admin";
 
 export const metadata: Metadata = { title: "Integrations" };
@@ -105,6 +107,10 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
         steps: PROVIDERS[key].setup.steps,
       }));
 
+  // The webhook details are for the people who can set it up in Meta
+  const whatsapp = admin ? await whatsappSummary(ctx.workspace.id) : null;
+  const whatsappShown = whatsapp && !canManage(ctx.workspace.role) ? { ...whatsapp, webhookUrl: "", verifyToken: "" } : whatsapp;
+
   return (
     // One search box filters every section on the page
     <IntegrationSearchProvider>
@@ -119,6 +125,9 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
           flash={{ connected: one(params.connected), account: one(params.account), error: one(params.error) }}
         />
         <NativeIntegrations services={native} canManage={canManage(ctx.workspace.role)} available={admin} />
+        <SearchVisible id="whatsapp">
+          <WhatsAppSection connection={whatsappShown} canManage={canManage(ctx.workspace.role)} available={admin} />
+        </SearchVisible>
         <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} org={admin ? await heyreachOrgSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">

@@ -25,6 +25,8 @@ import { NATIVE_LABELS, NATIVE_NEEDS_APPROVAL, NATIVE_TOOL_NAMES, nativeApproval
 import { isOAuthProvider, oauthClientFor, PROVIDERS } from "@/lib/integrations/oauth-apps";
 import { SOCIAL_LABELS, SOCIAL_NEEDS_APPROVAL, SOCIAL_TOOL_NAMES, socialApprovalSummary } from "@/lib/integrations/social-api";
 import { runSocialTool } from "@/lib/integrations/social";
+import { WHATSAPP_CARD_TOOLS, WHATSAPP_LABELS, WHATSAPP_NEEDS_APPROVAL, WHATSAPP_TOOL_NAMES, whatsappApprovalSummary } from "@/lib/integrations/whatsapp-api";
+import { runWhatsAppTool, whatsappApprovalText, whatsappSummary } from "@/lib/integrations/whatsapp";
 import {
   HOSTINGER_CARD_TOOLS,
   HOSTINGER_LABELS,
@@ -105,7 +107,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -124,7 +126,7 @@ function label(name: string, input: Input) {
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
       if (name.startsWith("heyreach_")) return heyreachLabel(name, input) ?? name;
-      return SOCIAL_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -138,6 +140,7 @@ function summary(name: string, input: Input) {
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return cloudflareApprovalSummary(name, input);
   if (HEYREACH_TOOL_NAMES.has(name)) return heyreachApprovalSummary(name, input);
   if (SOCIAL_TOOL_NAMES.has(name)) return socialApprovalSummary(name, input);
+  if (WHATSAPP_TOOL_NAMES.has(name)) return whatsappApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
 }
 
@@ -147,7 +150,7 @@ function summary(name: string, input: Input) {
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -199,7 +202,8 @@ function heyreachFiles(sessionId: string): HeyReachFiles {
 
 async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (NATIVE_TOOL_NAMES.has(name)) return runNativeTool(name, input, { workspaceId: scope.workspaceId });
-  if (SOCIAL_TOOL_NAMES.has(name)) return runSocialTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id });
+  if (SOCIAL_TOOL_NAMES.has(name)) return runSocialTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
+  if (WHATSAPP_TOOL_NAMES.has(name)) return runWhatsAppTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
   if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
@@ -415,7 +419,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -589,6 +593,32 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         sessionId,
         event.id,
         "A secure 'Connect Hostinger' box is now shown in the chat. It explains how to make an API token in hPanel (Account → API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "whatsapp_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect WhatsApp. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await whatsappSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(
+          sessionId,
+          event.id,
+          `WhatsApp is already connected (${current.number}).${current.verified ? "" : " Customers' messages only arrive once the webhook is set up in Meta: the Integrations page shows the address and verify token to paste there."} Carry on. Only if it stopped working, call whatsapp_connect with reconnect: true.`,
+          false,
+        );
+        return "handled";
+      }
+      emit({ type: "whatsapp_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect WhatsApp' box is now shown in the chat. It lists what to copy from Meta (the phone number ID and WhatsApp Business Account ID from WhatsApp → API Setup, a permanent token made for a system user in Business Settings, and the app secret), with boxes to paste them into, never into the chat. After saving, it shows the webhook address and verify token to paste into Meta so customers' messages reach Baba. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
@@ -772,7 +802,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         type: "approval",
         toolUseId: event.id,
         toolName: stepLabel,
-        summary: summary(event.name, input),
+        summary: WHATSAPP_NEEDS_APPROVAL.has(event.name) ? await whatsappApprovalText(event.name, input, scope.workspaceId) : summary(event.name, input),
         fresh,
         ...(offer ? { trust: { label: offer.label, durations: offer.durations } } : {}),
       });

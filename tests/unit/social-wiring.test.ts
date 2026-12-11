@@ -38,7 +38,7 @@ test("the server asks before posting, shows exactly what goes out, and runs the 
   const tools = read("src/lib/baba/custom-tools.ts");
   assert.match(tools, /SOCIAL_NEEDS_APPROVAL\.has\(name\)/);
   assert.match(tools, /if \(SOCIAL_TOOL_NAMES\.has\(name\)\) return socialApprovalSummary\(name, input\);/);
-  assert.match(tools, /if \(SOCIAL_TOOL_NAMES\.has\(name\)\) return runSocialTool\(name, input, \{ workspaceId: scope\.workspaceId, userId: scope\.ctx\.user\.id \}\);/);
+  assert.match(tools, /if \(SOCIAL_TOOL_NAMES\.has\(name\)\) return runSocialTool\(name, input, \{ workspaceId: scope\.workspaceId, userId: scope\.ctx\.user\.id, role: scope\.ctx\.workspace\.role \}\);/);
   assert.match(tools, /!SOCIAL_TOOL_NAMES\.has\(event\.name\)/, "not refused as an unknown tool");
   assert.match(tools, /SOCIAL_LABELS\[name\]/);
   const outside = /const OUTSIDE_CONTENT =\s*\/(.*)\/;/.exec(tools)![1];

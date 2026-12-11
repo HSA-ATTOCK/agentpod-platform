@@ -778,6 +778,7 @@ export function AskBaba({
         case "db_request":
         case "vercel_request":
         case "hostinger_request":
+        case "whatsapp_request":
         case "cloudflare_request":
         case "heyreach_request":
         case "oauth_app_request":
@@ -801,6 +802,8 @@ export function AskBaba({
               ? { id: itemId, type: "db_request", engine: event.engine, reason: event.reason, status: "pending" }
               : event.type === "hostinger_request"
               ? { id: itemId, type: "hostinger_request", reason: event.reason, status: "pending" }
+              : event.type === "whatsapp_request"
+              ? { id: itemId, type: "whatsapp_request", reason: event.reason, status: "pending" }
               : event.type === "cloudflare_request"
               ? { id: itemId, type: "cloudflare_request", reason: event.reason, status: "pending" }
               : event.type === "heyreach_request"

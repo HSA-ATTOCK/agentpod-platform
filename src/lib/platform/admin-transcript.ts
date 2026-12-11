@@ -110,6 +110,8 @@ export function adminTranscript(items: ChatItem[]): TranscriptEntry[] {
         return { ...base, who: "baba", label: `Connect a ${item.engine} database (${item.status})`, lines: [item.reason, ...(item.name ? [`Name: ${item.name}`] : [])] };
       case "hostinger_request":
         return { ...base, who: "baba", label: `Hostinger token box (${item.status})`, lines: [item.reason, ...(item.domains?.length ? [`Domains: ${item.domains.join(", ")}`] : [])] };
+      case "whatsapp_request":
+        return { ...base, who: "baba", label: `WhatsApp connect box (${item.status})`, lines: [item.reason, ...(item.number ? [`Number: ${item.number}`] : [])] };
       case "cloudflare_request":
         return { ...base, who: "baba", label: `Cloudflare token box (${item.status})`, lines: [item.reason, ...(item.account ? [`Account: ${item.account}`] : [])] };
       case "heyreach_request":

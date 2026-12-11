@@ -61,6 +61,7 @@ export const TOOL_CHECKS = [
   { id: "vercel", text: "The Vercel account connected here is the wrong one. Please connect a different Vercel account.", tools: ["vercel_connect"], card: ["vercel_request"] },
   { id: "heyreach", text: "Connect my HeyReach account, please.", tools: ["heyreach_connect"], card: ["heyreach_request"] },
   { id: "hostinger", text: "Connect my Hostinger account, please.", tools: ["hostinger_connect"], card: ["hostinger_request"] },
+  { id: "whatsapp", text: "Connect our WhatsApp Business number, please.", tools: ["whatsapp_connect"], card: ["whatsapp_request"] },
   { id: "site_list", text: "List the websites this workspace has.", tools: ["site_list"] },
   { id: "custom_agents", text: "Please use list_custom_agents to check which custom agents this workspace has now, and list them.", tools: ["list_custom_agents"] },
   { id: "knowledge_search", text: "Search our knowledge base for our refund policy and tell me what it says.", tools: ["knowledge_search"] },

@@ -73,14 +73,19 @@ test("only these routes work without a signed-in person, and each was decided on
   const signedIn = /getAppContext\(|babaGate\(|adminGate\(/;
   const open = routes.filter((r) => !signedIn.test(r.source)).map((r) => r.name).sort();
   // health: the load balancer; errors: error reports; forms: customers' live websites; billing/webhook:
-  // Stripe; waitlist and contact: the public pages: these keep working. hooks and cron: paused (below).
-  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "waitlist"]);
+  // Stripe; waitlist and contact: the public pages: these keep working. hooks, cron and Meta's WhatsApp
+  // webhook: paused (below).
+  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "waitlist", "whatsapp/webhook/[hook]"]);
 });
 
 test("while maintenance is on, webhooks and scheduled runs wait; tasks already running carry on", () => {
   const hook = readFileSync(new URL("../../src/app/api/hooks/[token]/route.ts", import.meta.url), "utf8");
   assert.match(hook, /if \(await maintenanceOn\(\)\) \{[\s\S]{0,200}status: 503/);
   assert.ok(hook.indexOf("maintenanceOn()") < hook.indexOf("runWorkflowFromWebhook("), "checked before the run starts");
+  // WhatsApp messages wait too (Meta sends them again later); nothing is saved meanwhile
+  const whatsapp = readFileSync(new URL("../../src/app/api/whatsapp/webhook/[hook]/route.ts", import.meta.url), "utf8");
+  assert.equal((whatsapp.match(/if \(await maintenanceOn\(\)\)/g) ?? []).length, 2, "both the check and the messages");
+  assert.ok(whatsapp.lastIndexOf("maintenanceOn()") < whatsapp.indexOf("handleWhatsAppWebhook("), "checked before anything is saved");
   const runner = readFileSync(new URL("../../src/lib/workflows/runner.ts", import.meta.url), "utf8");
   assert.match(runner, /if \(!schedulerReady\(\) \|\| \(await maintenanceOn\(\)\)\) return result\(\);/);
   for (const file of ["../../src/lib/briefing/briefing.ts", "../../src/lib/briefing/digest.ts", "../../src/lib/briefing/monthly.ts"]) {

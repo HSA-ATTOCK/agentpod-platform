@@ -25,7 +25,7 @@ import {
 
 type Input = Record<string, unknown>;
 type Result = { text: string; isError: boolean };
-export type SocialScope = { workspaceId: string; userId: string; now?: Date; deps?: SocialDeps };
+export type SocialScope = { workspaceId: string; userId: string; role?: string; now?: Date; deps?: SocialDeps };
 type Payload = { text: string; link?: string; linkTitle?: string; photoUrl?: string; company?: string };
 
 /** A post approved for a time that has just passed goes out straight away; much later, it's refused. */
@@ -197,6 +197,9 @@ async function cancel(input: Input, scope: SocialScope) {
 
 /** Runs one social media tool as the person in the chat. */
 export async function runSocialTool(name: string, input: Input, scope: SocialScope): Promise<Result> {
+  if ((name === "social_post" || name === "social_cancel_post") && scope.role === "viewer") {
+    return { text: "Viewers can't post or cancel posts. Ask an owner, admin or member.", isError: true };
+  }
   try {
     if (name === "social_accounts") return { text: await accountsText(scope), isError: false };
     if (name === "social_post") return { text: await postNow(input, scope), isError: false };

@@ -235,6 +235,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `HeyReach organisation (agency key): connected (${(heyreachOrgRow.config as { workspaces?: number } | null)?.workspaces ?? 0} workspaces). Use heyreach_org_read and, for changes, heyreach_org_manage.`
       : "HeyReach organisation (agency key): not connected. Only needed to manage HeyReach workspaces, users, workspace API keys or move senders between workspaces: then use heyreach_org_connect.",
   );
+  const { data: whatsappRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("label, config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "whatsapp")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    whatsappRow
+      ? `WhatsApp Business: connected (${whatsappRow.label})${(whatsappRow.config as { webhookVerifiedAt?: string } | null)?.webhookVerifiedAt ? "" : ", but customers' messages only arrive once the webhook is set up in Meta (the Integrations page shows how)"}. Use whatsapp_conversations, whatsapp_read, whatsapp_templates, whatsapp_send and whatsapp_send_template.`
+      : "WhatsApp Business: not connected. Use whatsapp_connect: it shows a secure box for the number's details from Meta.",
+  );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
   return lines.join("\n\n");
 }
