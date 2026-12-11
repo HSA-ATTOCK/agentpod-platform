@@ -6,7 +6,7 @@
   - The customer gets a confirmation email with a link to cancel. Each booking is added to your calendar.
   - Owners and admins are told (bell, phone and email) about every new booking and every time a customer cancels. The website's page in Baba lists upcoming bookings, and owners and admins can cancel one (the customer is emailed) or pause bookings.
   - If Baba can't read your calendar, the booking page stops taking bookings (so nothing is double-booked) and owners and admins are told, at most every 6 hours.
-  - Ask Baba "what bookings do I have this week?" or "cancel booking BK-…". Baba asks before it cancels.
+  - Ask Baba "what bookings do I have this week?" or "cancel booking V7BVRE" (the reference in the customer's email). Baba asks before it cancels.
   - The booking page keeps working while Baba is in maintenance, like your website's forms.
 - **New: WhatsApp Business.** Connect your WhatsApp Business number and Baba can:
   - tell you (bell and phone) when a customer writes, at most once every 30 minutes per customer;
