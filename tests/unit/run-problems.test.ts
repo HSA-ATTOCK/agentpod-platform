@@ -109,6 +109,17 @@ test("a command that ends by counting matches (grep -c) and counts 0 is an answe
     ...bash("c", "grep '^ - ' site-check.log | sort | uniq -c; echo ---IMGS; grep -ci broken imgs.log\n", "109 problem(s) found\n---IMGS\n0\n"),
     ...bash("d", "grep --count BROKEN imgs.log", "0"),
     ...bash("e", "node check.mjs 2>&1 | tail -3; grep -c 'a;b|c' out/index.html 2>&1", "OK\n0"),
+    // The two commands exactly as the QA Reviewer ran them (a background run in brackets, quotes with spaces)
+    ...bash(
+      "f",
+      "cd /tmp/baba-work/qa-stanzacleans && (nohup node imgs.mjs http://127.0.0.1:3000/__baba_base__ > imgs.log 2>&1 &); sleep 200; tail -5 imgs.log; grep -c BROKEN imgs.log",
+      "0",
+    ),
+    ...bash(
+      "g",
+      "cd /tmp/baba-work/qa-stanzacleans && grep '^ - ' site-check.log | sed 's/http[^ ]*//' | sort | uniq -c; grep -c '^OK' site-check.log; grep -c '^PROBLEMS' site-check.log; tail -3 site-check.log | cut -c1-200; echo ---IMGS; cat imgs.log | tail -5; grep -c BROKEN imgs.log",
+      "109 - image doesn't load: (web address)\n0\n1\n109 problem(s) found\n---IMGS\n0",
+    ),
   ]);
   assert.deepEqual(problems, []);
 
