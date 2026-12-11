@@ -83,6 +83,10 @@ export async function sendMonthlyReport(userId: string, workspaceId: string, mon
   return { sent };
 }
 
+// The database doesn't have the table until its migration is run (deploys don't run migrations)
+const isMissingTable = (error: unknown) => error instanceof Error && /monthly_reports/.test(error.message) && /schema cache|does not exist/i.test(error.message);
+let warnedMissingTable = false;
+
 /**
  * Sends the monthly reports that are due (the 1st from 08:00 in each person's time zone; a missed
  * 1st still goes on the 2nd or 3rd). Each one is claimed first, so it goes out once even with
@@ -94,7 +98,16 @@ export async function runDueMonthlyReports() {
   const db = getSupabaseAdmin();
   const rows = await allRows((from, to) =>
     db.from("monthly_reports").select("user_id, workspace_id, last_month").eq("enabled", true).order("user_id").order("workspace_id").range(from, to),
-  );
+  ).catch((error: unknown) => {
+    if (!isMissingTable(error)) throw error;
+    // Not set up yet: nobody can have switched it on, so there's nothing to send. Said once per
+    // server (it runs every 5 minutes), not on every check.
+    if (!warnedMissingTable) {
+      warnedMissingTable = true;
+      console.warn("[monthly report] Monthly reports are off: the database has no monthly_reports table. Run supabase/migrations/20270108090000_monthly_reports.sql in the Supabase SQL editor.");
+    }
+    return [];
+  });
   if (!rows.length) return { sent: 0 };
   const zones = await approvedTimeZones(db, rows.map((r) => r.user_id));
   let sent = 0;
