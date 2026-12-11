@@ -3,6 +3,8 @@ import { allRows } from "@/lib/data/all-rows";
 import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
 import { briefingEmail } from "@/lib/email/templates";
+import { hasAccess } from "@/lib/integrations/google/access";
+import { BusinessError, createBusinessProfileApi, recentReviews } from "@/lib/integrations/google/business-api";
 import { googleAccessToken, listGoogleAccounts } from "@/lib/integrations/google/oauth";
 import { shopifyGraphql } from "@/lib/integrations/native-tools";
 import { listOAuthAccounts, oauthAccessToken } from "@/lib/integrations/oauth-apps";
@@ -211,6 +213,42 @@ async function activity(workspaceId: string): Promise<BriefingSection> {
 }
 
 // ---------------------------------------------------------------------------
+// Google reviews (Business Profile), when a Google account has allowed it
+// ---------------------------------------------------------------------------
+
+const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
+
+async function reviews(workspaceId: string): Promise<BriefingSection | null> {
+  const account = (await listGoogleAccounts(workspaceId)).find((account) => hasAccess(account.scopes, "business"));
+  if (!account) return null;
+  const google = await googleAccessToken(workspaceId, account.email);
+  if (!google) return null;
+  const title = "Google reviews";
+  try {
+    const found = await recentReviews(createBusinessProfileApi(google.token, { fetch: timedFetch }), Date.now() - 86_400_000);
+    if (!found.length) return { title, lines: ["No new Google reviews in the last 24 hours."] };
+    const total = found.reduce((n, place) => n + place.reviews.length, 0);
+    const lines = [`${total} new Google review${total === 1 ? "" : "s"} in the last 24 hours:`];
+    for (const place of found) {
+      for (const r of place.reviews.slice(0, 5)) {
+        const where = found.length > 1 ? `${clip(place.title, 30)}, ` : "";
+        lines.push(`${r.stars}★ ${where}${clip(r.author, 30)}: ${r.text ? `"${clip(r.text, 80)}"` : "(stars only)"}${r.replied ? "" : " (no reply yet)"}`);
+      }
+    }
+    if (found.some((place) => place.reviews.some((r) => !r.replied))) lines.push("Ask Baba to draft replies: you approve each one before it's posted.");
+    return { title, lines };
+  } catch (error) {
+    if (error instanceof BusinessError && error.notApproved) {
+      return {
+        title,
+        lines: ["Google's request limit stopped Baba reading your reviews. If Business Profile hasn't worked with Baba before, Google probably hasn't approved your Google Cloud project yet: ask Baba how to apply."],
+      };
+    }
+    throw error;
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Build, send, schedule
 // ---------------------------------------------------------------------------
 
@@ -223,6 +261,7 @@ export async function buildBriefing(workspaceId: string, timeZone: string): Prom
       part("your email", () => inbox(workspaceId)),
       part("your accounting", () => invoices(workspaceId, date)),
       part("your shop", () => shop(workspaceId)),
+      part("your Google reviews", () => reviews(workspaceId)),
       activity(workspaceId),
     ])
   ).filter((s): s is BriefingSection => Boolean(s));

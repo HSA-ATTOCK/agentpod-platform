@@ -255,7 +255,7 @@ type GoogleAppItem = Extract<ChatItem, { type: "google_app_request" }>;
 
 const GOOGLE_STEPS = [
   "Go to console.cloud.google.com and sign in. Create a project (top bar → project menu → New project), e.g. \"Baba\".",
-  "APIs & Services → Library: search for and Enable the Gmail API, Google Drive API and Google Calendar API. For SEO numbers also enable the Google Search Console API, Google Analytics Admin API and Google Analytics Data API.",
+  "APIs & Services → Library: search for and Enable the Gmail API, Google Drive API and Google Calendar API. For SEO numbers also enable the Google Search Console API, Google Analytics Admin API and Google Analytics Data API. For your Business Profile also enable the My Business Account Management API, My Business Business Information API, Google My Business API and Business Profile Performance API (Google must also approve the project for these: apply via developers.google.com/my-business/content/prereqs).",
   "APIs & Services → OAuth consent screen (Google Auth Platform): choose External, app name \"Baba\", your email as support and developer contact. Under Audience → Test users, add every Gmail address you want to connect.",
   "Credentials → Create credentials → OAuth client ID → Application type: Web application.",
   "Under Authorised redirect URIs, click Add URI and paste the address below exactly. Then click Create.",

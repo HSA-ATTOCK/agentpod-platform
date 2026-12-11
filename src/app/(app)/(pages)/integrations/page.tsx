@@ -54,6 +54,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
       connectedBy: nameOf(r.connected_by),
       createdAt: r.created_at,
       seo: hasAccess(r.scopes, "seo"),
+      business: hasAccess(r.scopes, "business"),
     }));
   const apiKeys: ApiKeyRow[] = (rows ?? [])
     .filter((r) => r.provider === "api_key")

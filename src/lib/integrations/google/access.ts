@@ -1,3 +1,4 @@
+import { BUSINESS_TOOL_NAMES } from "./business-api";
 import { SEO_TOOL_NAMES } from "./seo-api";
 
 /**
@@ -28,7 +29,7 @@ export const GOOGLE_ACCESS = {
   business: {
     label: "Business Profile",
     scopes: ["https://www.googleapis.com/auth/business.manage"],
-    tools: new Set<string>(),
+    tools: BUSINESS_TOOL_NAMES,
   },
 } as const;
 

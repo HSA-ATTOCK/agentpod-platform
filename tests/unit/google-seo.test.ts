@@ -301,7 +301,7 @@ test("baba: the SEO tools are defined for Baba, read-only, and wired to the Goog
   for (const name of SEO_TOOL_NAMES) assert.match(defs, new RegExp(`name: "${name}"`), name);
   assert.match(defs, /search_console_\* and analytics_\*/);
   const tools = read("src/lib/integrations/google/tools.ts");
-  assert.match(tools, /GOOGLE_TOOL_NAMES = new Set\(\[[\s\S]*\.\.\.SEO_TOOL_NAMES,\s*\]\)/, "Baba's Google tools include them");
+  assert.match(tools, /GOOGLE_TOOL_NAMES = new Set\(\[[^\]]*\.\.\.SEO_TOOL_NAMES,[^\]]*\]\)/, "Baba's Google tools include them");
   assert.match(tools, /if \(SEO_TOOL_NAMES\.has\(name\)\) return \{ text: await runSeoTool\(name, input, createGoogleSeoApi\(token\)\)/);
   assert.match(tools, /hasAccess\(auth\.scopes, access\)/, "checks the account's permissions before calling Google");
   const approvals = tools.match(/NEEDS_APPROVAL = new Set\(\[([^\]]*)\]\)/)![1];

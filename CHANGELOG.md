@@ -1,6 +1,13 @@
 # Changelog
 
 ## 2027-01-06
+- **New: Google Business Profile.** Baba can now look after your listing on Google Search and Maps:
+  - read your reviews and average rating, and reply (or remove a reply);
+  - change your weekly opening hours and special days;
+  - publish update posts, with an optional button and photo;
+  - show how often people saw you on Google and how many called, clicked to your website, asked for directions or booked.
+
+  Ask "any new Google reviews?" or use Integrations → Google → **Allow Business Profile**. Every reply, hours change and post is public, so each one waits for your OK and shows exactly what will appear (for hours, the whole new week). The daily briefing now lists new reviews too. Google must first approve your Google Cloud project for its Business Profile APIs (every project starts with none); until then Baba says so and points you to Google's form. Tested against a fake Google (every call, hours across midnight and special days, wrong input refused before anything is sent, and Google's "not approved", "permission missing", "not a manager" and "review gone" replies). Not yet tried with a real Business Profile. Needs `npm run baba:setup`.
 - **New: SEO with your real Google numbers.** Baba can now read Google Search Console and Google Analytics 4 (read-only):
   - clicks, impressions, click-through rate and position by query, page, country, device or date;
   - whether Google has indexed a page, and why not;

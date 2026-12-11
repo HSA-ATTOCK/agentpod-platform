@@ -1,6 +1,7 @@
 import "server-only";
 import { findSessionFile, getClaude } from "@/lib/baba/server";
 import { GOOGLE_ACCESS, accessForTool, hasAccess } from "./access";
+import { BUSINESS_NEEDS_APPROVAL, BUSINESS_TOOL_LABELS, BUSINESS_TOOL_NAMES, businessApprovalSummary, createBusinessProfileApi, runBusinessTool } from "./business-api";
 import { googleAccessToken } from "./oauth";
 import { SEO_TOOL_LABELS, SEO_TOOL_NAMES, createGoogleSeoApi, runSeoTool } from "./seo-api";
 
@@ -21,10 +22,12 @@ export const GOOGLE_TOOL_NAMES = new Set([
   "calendar_create_event",
   // Read-only Search Console and Analytics (need the extra "seo" permission)
   ...SEO_TOOL_NAMES,
+  // Google Business Profile (needs the extra "business" permission; changes need approval)
+  ...BUSINESS_TOOL_NAMES,
 ]);
 
 /** Tools that change something outside Baba and must be approved first. */
-export const NEEDS_APPROVAL = new Set(["gmail_send", "calendar_create_event"]);
+export const NEEDS_APPROVAL = new Set(["gmail_send", "calendar_create_event", ...BUSINESS_NEEDS_APPROVAL]);
 
 type Input = Record<string, unknown>;
 export type ToolContext = { workspaceId: string; sessionId: string };
@@ -388,6 +391,7 @@ async function calendarCreate(token: string, input: Input) {
 
 /** Short description of a sensitive call, for the approval card and email. */
 export function approvalSummary(name: string, input: Input) {
+  if (BUSINESS_TOOL_NAMES.has(name)) return businessApprovalSummary(name, input);
   const s = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : "");
   const from = s("account") ? `From: ${s("account")}\n` : "";
   if (name === "gmail_send") {
@@ -411,6 +415,7 @@ export const TOOL_LABELS: Record<string, string> = {
   calendar_list_events: "Checking the calendar",
   calendar_create_event: "Creating a calendar event",
   ...SEO_TOOL_LABELS,
+  ...BUSINESS_TOOL_LABELS,
 };
 
 /** Runs a Google tool. Returns { text, isError } for Claude. */
@@ -434,6 +439,7 @@ export async function runGoogleTool(name: string, input: Input, ctx: ToolContext
     }
     const result = await (async () => {
     if (SEO_TOOL_NAMES.has(name)) return { text: await runSeoTool(name, input, createGoogleSeoApi(token)), isError: false };
+    if (BUSINESS_TOOL_NAMES.has(name)) return { text: await runBusinessTool(name, input, createBusinessProfileApi(token)), isError: false };
     switch (name) {
       case "gmail_search":
         return { text: await gmailSearch(token, input), isError: false };

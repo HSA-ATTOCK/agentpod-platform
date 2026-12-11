@@ -415,6 +415,19 @@ How it works:
 - Granted permissions are stored on the connection (`integrations.scopes`). The tools check them before calling Google.
 - Code: `src/lib/integrations/google/access.ts` (permissions) and `src/lib/integrations/google/seo-api.ts` (the calls).
 
+### C23. Google Business Profile (2027-01)
+
+1. Run `npm run baba:setup` (adds the eight `business_profile_*` tools and their rules to Baba).
+2. Ask Google for access. Google starts every Cloud project at 0 requests a minute for the Business Profile APIs. Whoever owns the Google Cloud project (yours, if you set `GOOGLE_CLIENT_ID`, and each workspace's own) applies once with Google's access request form, linked from https://developers.google.com/my-business/content/prereqs (Google asks for a verified Business Profile that has been active for some time; the page gives the current rules). Approval usually takes a few days. Until then every call gets "quota exceeded"; Baba explains this instead of failing silently.
+3. In the same Cloud project: APIs & Services → Library → enable **My Business Account Management API**, **My Business Business Information API**, **Google My Business API** and **Business Profile Performance API**. On the OAuth consent screen, the new permission (`business.manage`) is "sensitive": fine for test users in Testing mode, but a published app needs Google's verification for it.
+4. Deploy. Nothing to run in the database.
+
+How it works:
+- Asked for separately, like Search Console: Baba shows an **Allow Business Profile** button, or the user picks it on Integrations. Granted permissions are stored on the connection (`integrations.scopes`) and checked before each call.
+- Reading reviews, posts, hours and numbers happens straight away. Replying to a review, removing a reply, changing hours and publishing a post each wait for approval, showing exactly what will be public. They are never "trusted actions".
+- The daily briefing adds a "Google reviews" section (new reviews in the last 24 hours, first 3 profiles) for the first Google account that has allowed Business Profile.
+- Code: `src/lib/integrations/google/business-api.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).
