@@ -19,7 +19,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runSession } from "../../scripts/lib/run-session.mjs";
+import { answerWithSearch, runSession } from "../../scripts/lib/run-session.mjs";
 import { syncToolkit } from "../../scripts/toolkit-skill.mjs";
 
 export const SKILL_NAME = "baba-toolkit-test";
@@ -242,6 +242,8 @@ export async function runLive({ client, team, checksDir, only = [], log = consol
         budgetUsd: SESSION_BUDGET_USD,
         timeoutMs: SESSION_TIMEOUT_MS,
         title: `${AGENT_PREFIX}${scenario.key}`,
+        // Specialists that research search with search_web, which the app runs: run it here too
+        answerCustomTool: answerWithSearch(client),
       });
       // An unknown cost counts as the whole cap, so the $5 limit still holds
       total += out.costUsd ?? SESSION_BUDGET_USD;

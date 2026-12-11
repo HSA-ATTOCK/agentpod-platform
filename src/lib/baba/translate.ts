@@ -45,6 +45,7 @@ export function describeCommand(command: string): string {
 export function describeTool(name: string, input: ToolInput): string {
   switch (name) {
     case "web_search":
+    case "search_web":
       return "Searching the web";
     case "web_fetch": {
       try {
@@ -73,6 +74,7 @@ export function describeTool(name: string, input: ToolInput): string {
 function toolDetail(name: string, input: ToolInput): string | undefined {
   switch (name) {
     case "web_search":
+    case "search_web":
       return str(input, "query") ? `Search: “${clip(str(input, "query"), 160)}”` : undefined;
     case "web_fetch":
       return str(input, "url") ? clip(str(input, "url"), 200) : undefined;

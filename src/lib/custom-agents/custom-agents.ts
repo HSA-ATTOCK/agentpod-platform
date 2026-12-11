@@ -132,12 +132,16 @@ function claudeConfig(workspaceId: string, input: CustomAgentInput) {
   };
 }
 
+/** Web tools that run on our server, so an agent with web access may use them without listing them. */
+const WEB_TOOLS = new Set(["search_web", "read_web_page"]);
+const workspaceToolsNamed = (...names: string[]) => (workspaceTools as ToolDefinition[]).filter((t) => names.includes(t.name));
+
 /**
- * A custom agent's tools. Web access is web_search plus read_web_page (run on our server):
- * web_fetch follows the sandbox's network rules, which allow no websites, so it always failed.
+ * A custom agent's tools. Web access is search_web plus read_web_page, both run on our server:
+ * the built-in web_search and web_fetch follow the sandbox's network rules, which allow no
+ * websites, so they found nothing.
  */
 function agentTools(webAccess: boolean, tools: string[]) {
-  const readPage = (workspaceTools as ToolDefinition[]).find((t) => t.name === "read_web_page");
   return [
     {
       type: "agent_toolset_20260401" as const,
@@ -149,12 +153,12 @@ function agentTools(webAccess: boolean, tools: string[]) {
         { name: "edit" as const, enabled: true },
         { name: "glob" as const, enabled: true },
         { name: "grep" as const, enabled: true },
-        { name: "web_search" as const, enabled: webAccess },
+        { name: "web_search" as const, enabled: false },
         { name: "web_fetch" as const, enabled: false },
       ],
     },
     ...toolDefinitions(tools),
-    ...(webAccess && readPage ? [readPage] : []),
+    ...(webAccess ? workspaceToolsNamed("search_web", "read_web_page") : []),
   ];
 }
 
@@ -262,8 +266,8 @@ async function runAgentTool(
   input: Record<string, unknown>,
   sessionId: string,
 ): Promise<{ text: string; isError: boolean }> {
-  const webPage = name === "read_web_page" && agent.web_access === true;
-  if (!webPage && (!isAllowedTool(name) || !(agent.tools ?? []).includes(name))) return { text: `${agent.name} isn't allowed to use "${name}".`, isError: true };
+  const webTool = WEB_TOOLS.has(name) && agent.web_access === true;
+  if (!webTool && (!isAllowedTool(name) || !(agent.tools ?? []).includes(name))) return { text: `${agent.name} isn't allowed to use "${name}".`, isError: true };
   const r = GOOGLE_TOOL_NAMES.has(name)
     ? await runGoogleTool(name, input, { workspaceId: ctx.workspace.id, sessionId })
     : await runWorkspaceTool(name, input, { ctx, sessionId, conversationId: scope.conversationId });
@@ -415,7 +419,7 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
     budget: { type: "limit", max_list_cost: { amount: String(capCents), currency: "USD" } },
     metadata: { workspace_id: ctx.workspace.id, conversation_id: scope.conversationId, custom_agent_id: agent.id },
   });
-  // Agents saved before read_web_page still have web_fetch (which always fails): give this run today's tools
+  // Agents saved before search_web still have the built-in web search (which finds nothing): give this run today's tools
   if (agent.web_access) {
     await claude.beta.sessions
       .update(session.id, { agent: { tools: agentTools(true, agent.tools ?? []) as unknown as SessionAgentUpdate["tools"] } })

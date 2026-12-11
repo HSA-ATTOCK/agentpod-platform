@@ -48,11 +48,27 @@ test("the app shows every specialist (team page and the live team board)", async
   }
 });
 
+const searches = (a: Agent) => (a.tools as { name?: string }[]).some((t) => t.name === "search_web");
+
+test("web search runs on Baba's server: the built-in web_search is off for everyone, search_web is given instead", async () => {
+  const { specialists, baba } = await load();
+  const { environment } = (await import("../../baba/team.mjs")) as unknown as { environment: { config: { networking: { allowed_hosts: string[] } } } };
+  // The reason: the sandbox may reach no web host (nothing can be sent out from it), and then the
+  // built-in web_search finds nothing at all (live team test, 2026-12-11: "url_not_allowed")
+  assert.deepEqual(environment.config.networking.allowed_hosts, []);
+  for (const a of [...specialists, baba]) {
+    assert.equal(a.tools[0].configs.find((c) => c.name === "web_search")?.enabled, false, `${a.key} still has the built-in web_search`);
+    assert.doesNotMatch(a.system, /\bweb_search\b/, `${a.key}'s instructions still mention web_search`);
+  }
+  const researchers = ["research_analyst", "mobile_app_builder", "marketing_seo", "sales_outreach", "legal_drafter", "social_media", "hr_recruiting"];
+  assert.deepEqual(specialists.filter(searches).map((s) => s.key).sort(), [...researchers].sort());
+  assert.ok(searches(baba), "Baba can't search");
+});
+
 test("specialists that search the web follow the research rules", async () => {
   const { specialists } = await load();
   for (const s of specialists) {
-    const web = s.tools[0].configs.find((c) => c.name === "web_search")?.enabled;
-    if (!web || s.key === "mobile_app_builder") continue; // the app builder searches for library docs, not facts
+    if (!searches(s) || s.key === "mobile_app_builder") continue; // the app builder searches for library docs, not facts
     assert.match(s.system, /Research rules:/, s.key);
     assert.match(s.system, /Never invent or guess a URL/, s.key);
   }

@@ -351,3 +351,11 @@ test("website live test: no new chat starts once the run has cost $5, and `only`
     assert.equal(chats.length, 2);
   }
 });
+
+test("website live test: web search is checked through the real app (search_web runs on Baba's server)", async () => {
+  const live = (await import("../../tests/live/website-live.mjs")) as unknown as { TOOL_CHECKS: { id: string; tools: string[]; text: string }[] };
+  const check = live.TOOL_CHECKS.find((c) => c.id === "search_web");
+  assert.ok(check, "no search_web check");
+  assert.deepEqual(check.tools, ["search_web"]);
+  assert.match(check.text, /search the web/i);
+});

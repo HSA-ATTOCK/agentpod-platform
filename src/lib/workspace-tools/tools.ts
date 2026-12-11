@@ -11,6 +11,7 @@ import { deleteMemory, memoryText, saveMemory, searchKnowledge } from "@/lib/kno
 import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
 import { readWebPage } from "@/lib/site-import/read-page";
+import { runWebSearch } from "@/lib/web-search/run";
 import { listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
 
 /**
@@ -40,6 +41,7 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "db_query",
   "website_import",
   "read_web_page",
+  "search_web",
 ]);
 
 /** Changes a person must approve first. */
@@ -65,6 +67,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   db_query: "Querying your database (read-only)",
   website_import: "Reading the website: pages, logo, photos and documents",
   read_web_page: "Reading a web page",
+  search_web: "Searching the web",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -147,6 +150,8 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return await importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
       case "read_web_page":
         return await readWebPage(ctx, str(input, "url"));
+      case "search_web":
+        return await runWebSearch({ workspaceId: ctx.workspace.id, userId: ctx.user.id, conversationId: scope.conversationId }, str(input, "query"));
       default:
         return { text: `Unknown tool "${name}".`, isError: true };
     }

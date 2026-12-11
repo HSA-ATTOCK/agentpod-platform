@@ -187,9 +187,14 @@ Nothing to set up: deploy and run `npm run baba:setup` once. How it works, for w
 - Running Baba outside Docker: install Chromium and set `CHROMIUM_PATH` (for example `/usr/bin/chromium`) to enable the browser; without it, JavaScript-built pages are read from their raw HTML and the README says so.
 - Some sites block every automated visitor even in a browser (strong bot protection or a login). Baba then says so and asks for the content to be uploaded instead.
 
-### Reading web pages (read_web_page)
+### Searching the web and reading pages (search_web, read_web_page)
 
-Baba's sandbox network (`baba/team.mjs`, `environment`) allows only package registries, so code the agents run can't send data out. `web_fetch` follows that setting, so it is switched off. Baba (and custom agents with web access) read pages with the **`read_web_page`** tool instead. It runs on this server (`src/lib/site-import/read-page.ts`) with the same safe fetcher as "import a website": public addresses only, checked at connection time and after every redirect; ports 80/443; 5 MB and 25 s per page; 200 pages an hour per workspace. Your server needs normal outbound internet access for it. `web_search` is unaffected.
+Baba's sandbox network (`baba/team.mjs`, `environment`) allows only package registries, so code the agents run can't send data out. Claude's built-in `web_search` and `web_fetch` follow that setting too: with no web sites allowed, web search finds nothing and every fetch fails. So both are switched off, and two tools that run on this server take their place:
+
+- **`search_web`** (`src/lib/web-search/`): Baba, the specialists that research (Research Analyst, Marketing & SEO, Sales & Outreach, Legal & Policy Drafter, Social Media Manager, HR & Recruiting, Mobile App Builder) and custom agents with web access search with it. Each call is a separate Claude request on Claude Haiku 5.5 with Claude's web search (up to 3 searches). It returns a short answer, the pages it quotes (with the exact words) and the other results. One call costs about 1–2 cents ($10 per 1,000 searches, plus the tokens). That cost is added to the chat's running task, so it counts towards the workspace's daily and monthly limits, but not towards the per-chat cap. A workspace can make at most 100 searches an hour.
+- **`read_web_page`** (`src/lib/site-import/read-page.ts`): Baba (and custom agents with web access) read a page with it, using the same safe fetcher as "import a website". It accepts public addresses only, checked at connection time and after every redirect, on ports 80/443. The limits are 5 MB and 25 s per page and 200 pages an hour per workspace.
+
+Your server needs normal outbound internet access for `read_web_page`. `search_web` needs only the Claude API key the app already uses.
 
 ### C9. Vercel (putting websites and apps on the customer's own Vercel account)
 

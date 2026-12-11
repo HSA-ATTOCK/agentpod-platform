@@ -22,7 +22,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { runSession } from "../../scripts/lib/run-session.mjs";
+import { answerWithSearch, runSession } from "../../scripts/lib/run-session.mjs";
 import { syncToolkit } from "../../scripts/toolkit-skill.mjs";
 import { AGENT_PREFIX, ENV_NAME, SESSION_BUDGET_USD, SESSION_TIMEOUT_MS, SKILL_DISPLAY, SKILL_NAME, TOTAL_BUDGET_USD, analyse, assertCheapModels, cleanup, leftovers, liveApiKey } from "./toolkit-live.mjs";
 
@@ -229,7 +229,7 @@ export async function runTeamLive({ client, team, checksDir, only = [], log = co
         budgetUsd: SESSION_BUDGET_USD,
         timeoutMs: SESSION_TIMEOUT_MS,
         title: `${AGENT_PREFIX}team ${scenario.key}`,
-        answerCustomTool: notInTest,
+        answerCustomTool: answerWithSearch(client, notInTest),
         followThreads: true,
       });
       // An unknown cost counts as the whole cap, so the $5 limit still holds

@@ -62,6 +62,7 @@ export const TOOL_CHECKS = [
   { id: "site_list", text: "List the websites this workspace has.", tools: ["site_list"] },
   { id: "custom_agents", text: "Which custom agents do we have in this workspace?", tools: ["list_custom_agents"] },
   { id: "knowledge_search", text: "Search our knowledge base for our refund policy and tell me what it says.", tools: ["knowledge_search"] },
+  { id: "search_web", text: "Please search the web yourself (one search is enough): what is the UK's standard VAT rate? Give the rate and the GOV.UK page it comes from.", tools: ["search_web"] },
   { id: "workflow", text: 'Create a workflow called "TEST weekly summary" that runs every Monday at 9am and asks you for a short summary of last week\'s tasks.', tools: ["app_create_workflow"], approval: "app_create_workflow" },
 ];
 
