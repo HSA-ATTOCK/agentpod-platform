@@ -50,3 +50,44 @@ export function ErrorActions({ fingerprint, resolved }: { fingerprint: string; r
     </div>
   );
 }
+
+/** Admin → Errors: one click resolves every open error from an older version than the one running now. */
+export function ResolveOlderButton({ count, version }: { count: number; version: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+
+  async function run() {
+    setBusy(true);
+    setMessage(null);
+    const response = await fetch("/api/admin/errors", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action: "resolve-older" }),
+    }).catch(() => null);
+    setBusy(false);
+    const data = (await response?.json().catch(() => ({}))) as { error?: string; resolved?: number } | undefined;
+    if (!response?.ok) {
+      setMessage(data?.error ?? "Couldn't save that. Please try again.");
+      return;
+    }
+    router.refresh();
+  }
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-border bg-surface p-4">
+      <p className="min-w-0 flex-1 basis-64 text-sm text-muted">
+        {count === 1 ? "1 open error" : `${count} open errors`} last happened on an older version than the one running now (
+        <span className="font-mono">{version.slice(0, 7)}</span>). If they happen again on this version, they come back.
+      </p>
+      <Button size="sm" onClick={() => void run()} loading={busy} loadingText="Resolving…">
+        {count === 1 ? "Resolve it" : `Resolve all ${count}`}
+      </Button>
+      {message && (
+        <p role="alert" className="w-full text-xs text-danger">
+          {message}
+        </p>
+      )}
+    </div>
+  );
+}

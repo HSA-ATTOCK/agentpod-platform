@@ -1,7 +1,7 @@
 import { Clock, ShieldAlert, Wrench } from "lucide-react";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { connection } from "next/server";
+import { after, connection } from "next/server";
 import { Suspense } from "react";
 import { AuthSplitLayout } from "@/components/auth/auth-split-layout";
 import { ButtonLink } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { getAppContext, mfaPending } from "@/lib/data/context";
 import { getAccount, getPlatformSettings } from "@/lib/platform/account";
 import { noteMaintenanceVisitor } from "@/lib/platform/maintenance";
 import { notifyAdminsOfRegistration } from "@/lib/platform/registrations";
+import { notifyAdminsOfWorkspaceRequest } from "@/lib/platform/workspace-requests";
 import { getSupabaseServer } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "Account status" };
@@ -34,6 +35,11 @@ const COPY = {
   },
 } as const;
 
+const NO_WORKSPACE = {
+  title: "Your workspace is waiting for approval",
+  text: "You're not part of a workspace right now. We've asked Baba's administrator to set one up for you, and you'll get an email when it's ready. If a team invites you to their workspace, you'll join it the next time you open Baba.",
+};
+
 const PROBLEM = {
   title: "We couldn't open your workspace",
   text: "Your account is fine, but your workspace didn't load. Try again in a moment. If it keeps happening, sign out and back in, or contact us.",
@@ -56,6 +62,18 @@ async function Status() {
     if (!settings?.maintenanceMode || account.isAdmin) {
       if (await getAppContext()) redirect(routes.ask);
       if (await mfaPending(supabase)) redirect(`${routes.twoFactor}?next=${encodeURIComponent(routes.ask)}`);
+      // No workspace left (e.g. removed from the one they were invited to): one was asked for
+      const { data: request } = await supabase
+        .from("workspace_requests")
+        .select("id")
+        .eq("user_id", account.userId)
+        .eq("status", "pending")
+        .limit(1)
+        .maybeSingle();
+      if (request) {
+        after(() => notifyAdminsOfWorkspaceRequest(request.id).catch((e) => console.error("[pending] notify", e)));
+        return <StatusCard icon={Clock} title={NO_WORKSPACE.title} text={NO_WORKSPACE.text} email={account.email} />;
+      }
       return <StatusCard icon={ShieldAlert} title={PROBLEM.title} text={PROBLEM.text} email={account.email} />;
     }
     // Only people who run into maintenance get the "we're back" email when it ends

@@ -36,11 +36,18 @@ type QueryChain<T> = Result<T[]> & {
   eq(column: string, value: string): QueryChain<T>;
 };
 
+type UpdateChain = Result<null> & {
+  eq(column: "fingerprint", value: string): UpdateChain;
+  in(column: "fingerprint", values: string[]): UpdateChain;
+  is(column: "resolved_at", value: null): UpdateChain;
+  lte(column: "last_seen", value: string): UpdateChain;
+};
+
 type InsightsDb = {
   from(table: "app_events"): { insert(row: AppEventInsert): Result<null> };
   from(table: "error_events"): {
     select(columns: string): QueryChain<ErrorEventRow>;
-    update(values: Partial<ErrorEventRow>): { eq(column: "fingerprint", value: string): Result<null> };
+    update(values: Partial<ErrorEventRow>): UpdateChain;
     delete(): { eq(column: "fingerprint", value: string): Result<null> };
   };
   rpc(fn: "insights", args: { p_days: number }): Result<unknown>;

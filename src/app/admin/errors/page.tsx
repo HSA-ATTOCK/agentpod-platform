@@ -1,7 +1,7 @@
 import { Bug } from "lucide-react";
 import type { Metadata } from "next";
 import { AdminPage } from "@/components/admin/admin-page";
-import { ErrorActions } from "@/components/admin/error-actions";
+import { ErrorActions, ResolveOlderButton } from "@/components/admin/error-actions";
 import { LinkTabs } from "@/components/admin/link-tabs";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LocalTime } from "@/components/ui/local-time";
 import { routes } from "@/config/routes";
 import { listErrors, type ErrorFilter } from "@/lib/insights/admin";
+import { errorVersion, knownVersion, olderVersionFingerprints } from "@/lib/insights/versions";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
 
 export const metadata: Metadata = { title: "Errors" };
@@ -24,6 +25,8 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
   const [ctx, params] = await Promise.all([requirePlatformAdmin(), searchParams]);
   const filter: ErrorFilter = FILTERS.some((f) => f.value === params.show) ? (params.show as ErrorFilter) : "open";
   const { rows, missing } = await listErrors(ctx, filter);
+  const running = process.env.BABA_VERSION;
+  const older = filter === "open" ? olderVersionFingerprints(rows, running).length : 0;
 
   return (
     <div className="space-y-4">
@@ -40,6 +43,8 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
           description="Errors from the server, people's browsers and Baba tasks (failed tasks, and failed steps inside tasks that carried on) show up here, grouped by kind. Recording starts once the app runs in production."
         />
       ) : (
+        <>
+        {older > 0 && knownVersion(running) && <ResolveOlderButton count={older} version={running} />}
         <ul className="space-y-3">
           {rows.map((row) => (
             <li key={row.fingerprint} className="rounded-card border border-border bg-surface p-4">
@@ -58,6 +63,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
                   <p className="wrap-anywhere text-sm font-medium text-foreground">{row.message}</p>
                   <p className="text-xs text-muted">
                     {row.location && <span className="wrap-anywhere font-mono">{row.location} · </span>}
+                    {errorVersion(row.last_details) && <span className="font-mono">version {errorVersion(row.last_details)!.slice(0, 7)} · </span>}
                     Last <LocalTime iso={row.last_seen} format="relative" /> · first <LocalTime iso={row.first_seen} />
                   </p>
                 </div>
@@ -93,6 +99,7 @@ async function Content({ searchParams }: { searchParams: Promise<{ show?: string
             </li>
           ))}
         </ul>
+        </>
       )}
     </div>
   );

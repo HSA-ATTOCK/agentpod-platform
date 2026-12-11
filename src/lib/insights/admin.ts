@@ -1,6 +1,7 @@
 import "server-only";
 import type { AdminContext } from "@/lib/platform/admin";
 import { insightsDb, type ErrorEventRow } from "./db";
+import { olderVersionFingerprints } from "./versions";
 
 export type Insights = {
   days: number;
@@ -51,6 +52,30 @@ export async function setErrorResolved(_ctx: AdminContext, fingerprint: string, 
     .update({ resolved_at: resolved ? new Date().toISOString() : null })
     .eq("fingerprint", fingerprint);
   if (error) throw new Error(error.message);
+}
+
+/**
+ * Marks resolved every open error last seen on an older version than the one running now.
+ * Errors seen again after the list was read are left open, and any that happen again later reopen.
+ */
+export async function resolveOlderVersionErrors(_ctx: AdminContext): Promise<number> {
+  const startedAt = new Date().toISOString();
+  const { data, error } = await insightsDb().from("error_events").select("*").is("resolved_at", null).limit(1000);
+  if (error) throw new Error(error.message);
+  const fingerprints = olderVersionFingerprints(data ?? [], process.env.BABA_VERSION);
+  let resolved = 0;
+  for (let i = 0; i < fingerprints.length; i += 100) {
+    const batch = fingerprints.slice(i, i + 100);
+    const { error: updateError } = await insightsDb()
+      .from("error_events")
+      .update({ resolved_at: new Date().toISOString() })
+      .in("fingerprint", batch)
+      .is("resolved_at", null)
+      .lte("last_seen", startedAt);
+    if (updateError) throw new Error(updateError.message);
+    resolved += batch.length;
+  }
+  return resolved;
 }
 
 export async function deleteErrorGroup(_ctx: AdminContext, fingerprint: string) {
