@@ -82,7 +82,8 @@ function toFile(row: FileRow, conversationTitle: string | null = null): FileReco
   };
 }
 
-const FILE_COLUMNS = "id, claude_file_id, name, kind, size_bytes, created_at, conversation_id";
+// workspace_id: files linked from another row are checked against the workspace being shown
+const FILE_COLUMNS = "id, claude_file_id, name, kind, size_bytes, created_at, conversation_id, workspace_id";
 
 /** Tasks from the last `days` days, newest first (Activity page and dashboard). */
 export async function listTasks(ctx: AppContext, { days = 90, limit = 500 } = {}): Promise<TaskRecord[]> {
@@ -109,7 +110,7 @@ export async function listTasks(ctx: AppContext, { days = 90, limit = 500 } = {}
     finishedAt: t.finished_at,
     conversationId: t.conversation_id,
     steps: Array.isArray(t.steps) ? (t.steps as unknown as TaskStep[]) : [],
-    files: t.files.map((f) => toFile(f)),
+    files: t.files.filter((f) => f.workspace_id === ctx.workspace.id).map((f) => toFile(f)),
   }));
 }
 
@@ -117,12 +118,15 @@ export async function listTasks(ctx: AppContext, { days = 90, limit = 500 } = {}
 export async function listFiles(ctx: AppContext): Promise<FileRecord[]> {
   const { data, error } = await ctx.supabase
     .from("files")
-    .select(`${FILE_COLUMNS}, conversations (title)`)
+    .select(`${FILE_COLUMNS}, conversations (title, workspace_id)`)
     .eq("workspace_id", ctx.workspace.id)
     .order("created_at", { ascending: false })
     .limit(500);
   if (error) fail("files", error);
-  return data.map((f) => toFile(f, f.conversations?.title ?? null));
+  return data.map((f) =>
+    // A chat of another workspace is never named or linked (the database rules stop such rows too)
+    f.conversations?.workspace_id === ctx.workspace.id ? toFile(f, f.conversations.title) : toFile({ ...f, conversation_id: null }),
+  );
 }
 
 export async function listWorkflows(ctx: AppContext): Promise<WorkflowRecord[]> {
