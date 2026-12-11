@@ -54,15 +54,23 @@ function fakeClient({ costCents = "30", failArchive = false } = {}) {
         return { id: skill, latest_version_id: "skillver_a", display_name: p.display_name };
       },
       versions: {
-        create: async () => ({ id: "skillver_b" }),
+        create: async (skill: string) => {
+          const version = id("skillver");
+          live.skills.set(skill, [...(live.skills.get(skill) ?? []), version]);
+          return { id: version };
+        },
         list: (skill: string) => iterate((live.skills.get(skill) ?? []).map((v) => ({ id: v }))),
+        // Like the real API (live run, 2026-12-11): a skill's only version can't be deleted on its own
         delete: async (version: string, p: { skill_id: string }) => {
           calls.push({ what: "versions.delete", args: [version, p.skill_id] });
-          live.skills.set(p.skill_id, (live.skills.get(p.skill_id) ?? []).filter((v) => v !== version));
+          const versions = live.skills.get(p.skill_id) ?? [];
+          if (versions.length <= 1) throw new Error("400 cannot delete a Skill's only version. Delete the Skill, or create another version first");
+          live.skills.set(p.skill_id, versions.filter((v) => v !== version));
         },
       },
       delete: async (skill: string) => {
         calls.push({ what: "skills.delete", args: [skill] });
+        if ((live.skills.get(skill) ?? []).length > 1) throw new Error("400 delete the skill's other versions first");
         live.skills.delete(skill);
       },
       list: () => iterate([...live.skills.keys()].map((s) => ({ id: s, display_name: "Baba toolkit TEST" }))),
@@ -157,7 +165,7 @@ test("live toolkit test: test copies on Haiku low, capped sessions, everything r
   // Cleanup: agents archived, environment and skill (with its versions) deleted, nothing listed after
   assert.equal(calls.filter((c) => c.what === "agents.archive").length, 6);
   assert.equal(calls.filter((c) => c.what === "environments.delete").length, 1);
-  assert.ok(calls.findIndex((c) => c.what === "versions.delete") < calls.findIndex((c) => c.what === "skills.delete"));
+  assert.equal(calls.filter((c) => c.what === "skills.delete").length, 1);
   assert.equal(state.skills.size + state.agents.size + state.envs.size, 0);
   assert.deepEqual(result.listed, []);
   assert.equal(existsSync(join(checksDir, "live-lock.json")), false);
@@ -207,4 +215,39 @@ test("the live test reads the key from BABA_TEST_CLAUDE_KEY first, because cloud
   assert.equal(live.liveApiKey({ ANTHROPIC_API_KEY: "from-anthropic" }), "from-anthropic");
   assert.equal(live.liveApiKey({ BABA_TEST_CLAUDE_KEY: "  ", ANTHROPIC_API_KEY: "" }), "");
   assert.equal(live.liveApiKey({}), "");
+});
+
+test("live toolkit test cleanup: a skill with several versions is deleted down to its last one, then the skill", async () => {
+  const live = (await import("../../tests/live/toolkit-live.mjs")) as unknown as {
+    cleanup: (client: unknown, lock: Record<string, unknown>, save: () => void, log: (line: string) => void) => Promise<string[]>;
+  };
+  const { client, calls, live: state } = fakeClient();
+  const skill = await client.skills.create({ display_name: "Baba toolkit TEST", files: [] });
+  await client.skills.versions.create(skill.id);
+  await client.skills.versions.create(skill.id);
+  const lock: Record<string, unknown> = { toolkit: { id: skill.id, version: "x" }, agents: {} };
+  const left = await live.cleanup(client, lock, () => {}, () => {});
+  assert.deepEqual(left, []);
+  assert.equal(state.skills.size, 0);
+  assert.equal(lock.toolkit, undefined);
+  assert.equal(calls.filter((c) => c.what === "versions.delete").length, 2);
+  assert.ok(calls.findIndex((c) => c.what === "versions.delete") < calls.findIndex((c) => c.what === "skills.delete"));
+});
+
+test("live report: a command that runs two checks shows both, and a plain-English name like 'document checker' counts", async () => {
+  const live = (await import("../../tests/live/toolkit-live.mjs")) as unknown as {
+    analyse: (key: string, out: Record<string, unknown>) => { results: { tool: string; result: string }[]; namesChecks: boolean; pass: boolean };
+  };
+  const command = "python3 /skills/baba-toolkit-test/scripts/check_contrast.py --palette p.md && python3 /skills/baba-toolkit-test/scripts/check_text.py --text 'x' --kind instagram";
+  const a = live.analyse("designer", {
+    text: "I ran the contrast checker on the palette.",
+    commands: [command],
+    reads: [],
+    runs: [{ command, output: "OK: fine\nRESULT: 0 problems, 0 checks\nERROR: --kind must be one of: …" }],
+  });
+  assert.deepEqual(a.results, [{ tool: "check_contrast + check_text", result: "RESULT: 0 problems, 0 checks | ERROR: --kind must be one of: …" }]);
+  assert.equal(a.namesChecks, true);
+  assert.equal(a.pass, true);
+  const silent = live.analyse("designer", { text: "All done.", commands: [command], reads: [], runs: [] });
+  assert.equal(silent.namesChecks, false);
 });

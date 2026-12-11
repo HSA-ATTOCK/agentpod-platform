@@ -199,8 +199,13 @@ def main():
     args = ap.parse_args()
 
     kind = (args.kind or "").strip().lower()
+    read_as = ""
     if kind not in c.TEXT_LIMITS:
-        c.usage_error(f"--kind must be one of: {', '.join(c.TEXT_LIMITS)} (got {args.kind!r}).")
+        # a short name that fits one kind only (instagram -> instagram-caption) is read as that kind
+        close = [k for k in c.TEXT_LIMITS if kind and k.startswith(kind + "-")]
+        if len(close) != 1:
+            c.usage_error(f"--kind must be one of: {', '.join(c.TEXT_LIMITS)} (got {args.kind!r}).")
+        read_as, kind = kind, close[0]
     items = []  # (prefix, where, text)
     if args.text is not None:
         items.append(("", "the text", args.text.strip()))
@@ -231,6 +236,8 @@ def main():
     longest = longest_values(args.data)
     data_name = os.path.basename(args.data) if args.data else ""
     report = c.Report()
+    if read_as:
+        report.ok(f"--kind {read_as} read as {kind}.")
     if len(items) == 1:
         check_one(report, *items[0][::2], kind, longest, data_name)
     else:

@@ -291,3 +291,24 @@ test("check_css reports without failing", () => {
   assert.ok(!css.includes("sys.exit(1)"), "check_css.py still exits 1 on findings");
   assert.match(css, /RESULT: /);
 });
+
+test("live run on Haiku: the toolkit comes before the by-hand checks", async () => {
+  const { specialists } = await load();
+  const find = (key: string) => specialists.find((s) => s.key === key)!.system;
+  // The finance analyst and sales agent checked by hand and never opened the toolkit (2026-12-11)
+  for (const key of ["writer", "finance_analyst", "sales_outreach", "social_media", "customer_support", "designer"]) {
+    const system = find(key);
+    assert.match(system, /Read its SKILL\.md before your first check/, key);
+    assert.match(system, /the by-hand checks in these instructions are only for when the skill isn't there/, key);
+    assert.doesNotMatch(system, /If the skill isn't there, do the same checks by hand/, key);
+  }
+  // Every finished-work checklist starts with the toolkit
+  for (const s of specialists) {
+    if (s.system.includes("DONE CHECKLIST")) assert.match(s.system, /DONE CHECKLIST [^:]*: \(0\) You ran the checks under 'Your checks'/, s.key);
+  }
+  // Spreadsheets: check_xlsx first, LibreOffice and the formulas package only without the toolkit
+  assert.match(find("finance_analyst"), /Run check_xlsx on the workbook first/);
+  assert.match(find("data_analyst"), /Run check_xlsx on the workbook first/);
+  // Lengths are counted with check_text
+  assert.match(find("sales_outreach"), /within its length limit \(counted with check_text\)/);
+});

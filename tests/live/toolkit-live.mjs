@@ -103,12 +103,14 @@ export function analyse(key, out) {
   const results = out.runs
     .filter((run) => SCRIPT.test(run.command))
     .map((run) => {
-      const tool = run.command.match(SCRIPT)[1];
-      const result = run.output.split("\n").reverse().find((line) => line.startsWith("RESULT:") || line.startsWith("ERROR:")) ?? "(no RESULT line)";
-      return { tool, result };
+      // One command can run several scripts: name them all and keep every RESULT/ERROR line, in order
+      const tool = [...new Set([...run.command.matchAll(SCRIPTS)].map((m) => m[1]))].join(" + ");
+      const lines = run.output.split("\n").filter((line) => line.startsWith("RESULT:") || line.startsWith("ERROR:"));
+      return { tool, result: lines.join(" | ") || "(no RESULT line)" };
     });
   const fitting = scripts.filter((script) => FITTING[key]?.includes(script));
-  const namesChecks = /check_[a-z_]+|make_images|toolkit/i.test(out.text);
+  // A plain-English name ("the document checker") counts as naming the check
+  const namesChecks = /check_[a-z_]+|make_images|toolkit|checker/i.test(out.text);
   return { scripts, fitting, readSkill, results, namesChecks, pass: fitting.length > 0 && namesChecks };
 }
 
@@ -149,7 +151,8 @@ export async function cleanup(client, lock, save, log) {
     try {
       const versions = [];
       for await (const version of client.skills.versions.list(skillId)) versions.push(version.id);
-      for (const version of versions) await client.skills.versions.delete(version, { skill_id: skillId });
+      // The API won't delete a skill's only version on its own: delete the others, then the skill (which takes the last one)
+      for (const version of versions.slice(0, -1)) await client.skills.versions.delete(version, { skill_id: skillId });
       await client.skills.delete(skillId);
       delete lock.toolkit;
       save();

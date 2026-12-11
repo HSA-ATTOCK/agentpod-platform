@@ -674,6 +674,18 @@ def case_text_worst_case_with_data():
 
 
 @case("check_text")
+def case_text_short_kind_names():
+    """Live run: a designer passed --kind instagram. A name that fits only one kind is read as that kind; an unclear one is still an error."""
+    code, out = run("check_text", "--text", "Two new vegan pastries, from 5 January.", "--kind", "instagram")
+    assert code == 0, out
+    expect(out, "instagram-caption")
+    result_line(out)
+    code, out = run("check_text", "--text", "Hello", "--kind", "linkedin")
+    assert code == 2, out
+    expect(out, "ERROR:", "linkedin-note", "linkedin-message")
+
+
+@case("check_text")
 def case_text_linkedin_message():
     """Re-run: a free LinkedIn account sends a message after the connection is accepted, not a 200-character note."""
     msg = "Hi {first_name}, thanks for connecting. " + _words(60)
