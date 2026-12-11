@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { DeployProgress } from "@/types/chat";
 import { unzipSync } from "fflate";
+import { hideSecrets } from "@/lib/monitoring/hide-secrets";
 
 /**
  * Vercel REST API client used by Baba's Vercel connection (a personal access token from
@@ -10,6 +11,7 @@ import { unzipSync } from "fflate";
  * - POST /v13/deployments    create a deployment from uploaded files ({ file, sha, size })
  * - GET  /v13/deployments/:id   readyState QUEUED | INITIALIZING | BUILDING | READY | ERROR | CANCELED | BLOCKED
  * - GET  /v3/deployments/:id/events  build logs
+ * - GET  /v10/projects/:p/env, /v1/projects/:p/env/:id  a project's settings (only to hide their values in build logs)
  * - GET  /v2/user, /v2/teams, /v9|v10|v11 projects, /v10 env, /v10 domains, /v6 domain config
  * - GET  /v7/deployments?projectId=   a project's deployments, newest first
  * - GET  /v9/projects/:id/domains      a project's domains (verified, redirect)
@@ -136,6 +138,39 @@ export function createVercelApi(token: string, teamId: string | null, options: O
       throw new VercelError(friendly(response.status, err.code ?? "", err.message ?? "", err.invalidToken === true), response.status, err.code ?? "", err as Record<string, unknown>);
     }
     return data as T;
+  }
+
+  // Each project's setting values, read once per connection and used only to blank them out of
+  // build logs (a build can print them, and the log is shown in chat and read by Claude)
+  const settingValues = new Map<string, Promise<string[]>>();
+  type RawEnv = { id?: string; type?: string; value?: unknown; decrypted?: boolean };
+  async function readSettingValues(project: string) {
+    const p = encodeURIComponent(project);
+    const data = await call<{ envs?: RawEnv[] } | RawEnv[] | RawEnv>("GET", `/v10/projects/${p}/env`, { query: { decrypt: "true" } });
+    const envs: RawEnv[] = Array.isArray(data) ? data : Array.isArray((data as { envs?: RawEnv[] })?.envs) ? (data as { envs: RawEnv[] }).envs : data ? [data as RawEnv] : [];
+    const values: string[] = [];
+    const unread: string[] = [];
+    for (const e of envs) {
+      // Vercel never gives "sensitive" ones back, and its own system ones aren't secret
+      if (e.type === "sensitive" || e.type === "system") continue;
+      if (typeof e.value === "string" && (e.decrypted === true || e.type === "plain")) values.push(e.value);
+      else if (e.id) unread.push(e.id);
+    }
+    // The list may not include the values (Vercel is retiring decrypt=true): ask for each one
+    const ids = unread.slice(0, 100);
+    for (let i = 0; i < ids.length; i += 10) {
+      const batch = await Promise.all(ids.slice(i, i + 10).map((id) => call<RawEnv>("GET", `/v1/projects/${p}/env/${encodeURIComponent(id)}`).catch(() => null)));
+      for (const e of batch) if (e && typeof e.value === "string" && e.decrypted !== false) values.push(e.value);
+    }
+    return values;
+  }
+  function projectSettingValues(project: string) {
+    let found = settingValues.get(project);
+    if (!found) {
+      found = readSettingValues(project).catch(() => []);
+      settingValues.set(project, found);
+    }
+    return found;
   }
 
   const api = {
@@ -338,17 +373,24 @@ export function createVercelApi(token: string, teamId: string | null, options: O
       }
     },
 
-    /** The last lines of the build log (for explaining a failed build). */
-    async buildLog(id: string, lines = 40) {
+    /**
+     * The last lines of the build log (for explaining a failed build), with the project's own
+     * settings and anything shaped like a key or password hidden. Give the project when it's known;
+     * otherwise it's looked up from the deployment.
+     */
+    async buildLog(id: string, { lines = 40, project }: { lines?: number; project?: string | null } = {}) {
       const events = await call<unknown>("GET", `/v3/deployments/${encodeURIComponent(id)}/events`, { query: { builds: 1, limit: -1, direction: "forward" } });
       const list = Array.isArray(events) ? events : [];
-      const text = list
+      const raw = list
         .map((e) => {
           const ev = e as { type?: string; text?: string; payload?: { text?: string } };
           return ev.payload?.text ?? ev.text ?? "";
         })
         .join("\n")
-        .replace(/\u001b\[[0-9;]*m/g, "")
+        .replace(/\u001b\[[0-9;]*m/g, "");
+      const owner = project || (await api.deployment(id).catch(() => null))?.projectId;
+      const known = owner ? await projectSettingValues(owner) : [];
+      const text = hideSecrets(raw, known)
         .split("\n")
         .filter((l) => l.trim());
       return text.slice(-lines).join("\n");
@@ -696,6 +738,7 @@ export async function runDeployment(
   const created = input.created ?? (await api.deploy(input));
   report({ phase: deployPhase(created), url: `https://${created.url}`, inspectorUrl: created.inspectorUrl ?? undefined });
   let polls = 0;
+  const project = created.projectId ?? input.project;
   const waited = await api.waitFor(created.id, {
     timeoutMs: input.timeoutMs ?? 12 * 60_000,
     pollMs: input.pollMs,
@@ -703,7 +746,7 @@ export async function runDeployment(
       if (!input.onProgress) return;
       const phase = deployPhase(d);
       // The build log every other check while it builds (a few seconds apart)
-      const lines = phase === "building" && polls++ % 2 === 0 ? cardLines(await api.buildLog(created.id, 12).catch(() => "")) : undefined;
+      const lines = phase === "building" && polls++ % 2 === 0 ? cardLines(await api.buildLog(created.id, { lines: 12, project }).catch(() => "")) : undefined;
       report({ phase, inspectorUrl: d.inspectorUrl ?? progress.inspectorUrl, ...(lines?.length ? { lines } : {}) });
     },
   });
@@ -727,7 +770,7 @@ export async function runDeployment(
     };
   }
   if (current.readyState !== "READY") {
-    const log = await api.buildLog(created.id).catch(() => "");
+    const log = await api.buildLog(created.id, { project }).catch(() => "");
     report({ phase: deployPhase(current), message: current.errorMessage ?? undefined, lines: cardLines(log, 8) });
     return {
       ...base,

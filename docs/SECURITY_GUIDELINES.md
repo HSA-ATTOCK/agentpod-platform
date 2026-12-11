@@ -96,9 +96,11 @@ A second review looked for ways one workspace could reach another's data, and fo
 - Free-form DNS edits (`hostinger_dns_update`) always ask for approval; they can no longer be trusted for an hour or a day.
 - The `site_connect_domain` approval card now says which domain.
 
+**Closed since (2027-01-07):**
+- **Invited people's workspaces** (`supabase/migrations/20270107090000_invited_workspaces.sql`). An invite still approves the person's account. But signing up with a pending workspace invite no longer creates a personal workspace too, and someone whose account was approved only by a workspace invite (not reviewed by an administrator) who ends up with no workspace (removed, or the invite cancelled) gets a workspace request for an administrator instead of a workspace. Administrators, people an administrator reviewed, and people invited from the waitlist still get one straight away. Tested in a local PostgreSQL 16 with every migration (`tests/sql/run.sh`, 10 cases; it fails without the migration). Workspaces that already exist are left as they are.
+- **Vercel build logs** (`src/lib/monitoring/hide-secrets.ts`). Before a build log is shown in chat or given to Claude, the project's own settings are blanked out by their exact values (read from Vercel once per connection, used only for this, never stored or logged), and so is anything shaped like a key or password: AWS, GitHub, Slack, Google, OpenAI, Supabase and Stripe keys, private key blocks, passwords inside addresses, `NAME=value` lines where the name says it's secret, Bearer tokens and sign-in tokens. Settings saved as "sensitive" in Vercel can't be read back, so only their shape protects them. Short ordinary values (`production`, `true`, numbers, plain web addresses) aren't hidden, or the log would be unreadable.
+
 **Still open:**
-- An invite approves the person's account automatically. Anyone approved who has no workspace gets a fresh personal one (`ensure_workspace`) without the new-workspace approval. So someone who was invited and then removed ends up with a workspace of their own that no administrator approved. This is a product decision, so it was left as it is.
-- Vercel build logs are shown as Vercel sends them, so an app that prints its own settings could show them.
 - Maintenance mode isn't checked on every API route.
 
 ## Rules for changes

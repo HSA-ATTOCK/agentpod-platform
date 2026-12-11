@@ -675,7 +675,7 @@ async function deploymentStatus(api: VercelApi, id: string): Promise<Result> {
   const url = publicUrl(d);
   if (d.readyState === "READY") return { text: `Ready at ${url}.`, isError: false };
   if (d.readyState === "ERROR" || d.readyState === "CANCELED") {
-    const log = await api.buildLog(id).catch(() => "");
+    const log = await api.buildLog(id, { project: d.projectId }).catch(() => "");
     return { text: `The deployment ${d.readyState === "ERROR" ? "failed" : "was cancelled"}.${d.errorMessage ? ` Vercel says: ${d.errorMessage}` : ""}${log ? `\n\nEnd of the build log:\n${log}` : ""}`, isError: true };
   }
   return { text: `Still ${d.readyState.toLowerCase()} (it'll be at ${url}). Check again in a minute or two.`, isError: false };

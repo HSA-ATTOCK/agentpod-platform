@@ -30,7 +30,7 @@ import type { DeployProgress } from "../../src/types/chat";
  * uploaded files by SHA-1, refuses deployments that name files it doesn't have ("missing_files"),
  * and moves each deployment through QUEUED → BUILDING → READY (or ERROR) as it's polled.
  */
-function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstUpload?: boolean; flakyUploads?: number; buildingPolls?: number } = {}) {
+function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstUpload?: boolean; flakyUploads?: number; buildingPolls?: number; logLines?: string[]; envListFails?: boolean } = {}) {
   const token = options.token ?? "good-token";
   const stored = new Map<string, Uint8Array>();
   const projects = new Map<string, { id: string; name: string; framework: string | null; env: { key: string; value: string; type: string; target: string[] }[]; domains: string[] }>();
@@ -41,6 +41,9 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
 
   const json = (status: number, data: unknown) => new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json" } });
   const error = (status: number, code: string, message: string, extra: Record<string, unknown> = {}) => json(status, { error: { code, message, ...extra } });
+  const findProject = (idOrName: string) => projects.get(idOrName) ?? [...projects.values()].find((x) => x.id === idOrName);
+  // Vercel gives each setting an id; the list hides the values (decrypt=true is being retired), one setting's own address gives it in full
+  const envId = (index: number) => `env_${index + 1}`;
 
   const fetchImpl = async (input: string | URL | Request, init: RequestInit = {}) => {
     const url = new URL(String(input));
@@ -85,7 +88,7 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
       if (missing.length) return error(400, "missing_files", "Missing files", { missing });
       const id = `dpl_${deployments.size + 1}`;
       deployments.set(id, { id, url: `${b.name}-abc${deployments.size + 1}.vercel.app`, name: b.name, target: b.target ?? null, polls: 0, body: b });
-      return json(200, { id, url: `${b.name}-abc${deployments.size}.vercel.app`, readyState: "QUEUED", target: b.target ?? null, alias: [] });
+      return json(200, { id, url: `${b.name}-abc${deployments.size}.vercel.app`, readyState: "QUEUED", target: b.target ?? null, alias: [], projectId: findProject(b.project)?.id ?? b.project });
     }
     m = p.match(/^\/v13\/deployments\/([^/]+)$/);
     if (method === "GET" && m) {
@@ -103,6 +106,7 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
         alias: state === "READY" && prod ? [`${d.name}.vercel.app`, `${d.name}-baker.vercel.app`] : [],
         aliasAssigned: state === "READY" && prod ? Date.now() : null,
         errorMessage: state === "ERROR" ? "Command \"npm run build\" exited with 1" : null,
+        projectId: findProject(String(d.body.project))?.id ?? d.body.project,
       });
     }
     m = p.match(/^\/v3\/deployments\/([^/]+)\/events$/);
@@ -110,8 +114,24 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
       return json(200, [
         { type: "stdout", payload: { text: "Running \"npm run build\"" } },
         { type: "stderr", payload: { text: "\u001b[31mType error: Property 'x' does not exist\u001b[39m" } },
+        ...(options.logLines ?? []).map((text) => ({ type: "stdout", payload: { text } })),
         { type: "stderr", text: "Error: Command \"npm run build\" exited with 1" },
       ]);
+    }
+    m = p.match(/^\/v10\/projects\/([^/]+)\/env$/);
+    if (method === "GET" && m) {
+      const project = findProject(decodeURIComponent(m[1]));
+      if (!project) return error(404, "not_found", "Project not found");
+      if (options.envListFails) return error(403, "forbidden", "Not allowed");
+      return json(200, { envs: project.env.map((e, i) => ({ id: envId(i), key: e.key, type: e.type, target: e.target, value: e.type === "sensitive" ? "" : `enc:${Buffer.from(e.value).toString("base64")}`, decrypted: false })) });
+    }
+    m = p.match(/^\/v1\/projects\/([^/]+)\/env\/([^/]+)$/);
+    if (method === "GET" && m) {
+      const project = findProject(decodeURIComponent(m[1]));
+      const index = project?.env.findIndex((_, i) => envId(i) === m![2]) ?? -1;
+      if (!project || index < 0) return error(404, "not_found", "Environment variable not found");
+      const e = project.env[index];
+      return json(200, { id: m[2], key: e.key, type: e.type, target: e.target, value: e.type === "sensitive" ? "" : e.value, decrypted: e.type !== "sensitive" });
     }
     m = p.match(/^\/v10\/projects\/([^/]+)\/env$/);
     if (method === "POST" && m) {
@@ -270,6 +290,59 @@ test("vercel: the deploy card shows a failed build with Vercel's message and the
   assert.equal(last?.phase, "failed");
   assert.ok(last?.lines.some((l) => /Type error/.test(l)));
   assert.ok(last?.lines.every((l) => !l.includes("\u001b")));
+});
+
+// A build can print the project's settings (a debug line, a framework dumping its config): what
+// Baba shows in chat and what Claude reads must never include them
+const leakyLog = ["Using database password Wq9!xLm2#pRt-shop", "Stripe key sk_live_abcdefghijklmnop loaded", "AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"];
+
+test("vercel: a failed build's log never shows the project's settings or anything shaped like a key", async () => {
+  const fake = fakeVercel({ failBuild: true, logLines: leakyLog });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  await api.ensureProject("leaky-app");
+  await api.setEnv("leaky-app", [{ key: "DB_PASS", value: "Wq9!xLm2#pRt-shop" }]);
+  let last: DeployProgress | undefined;
+  const run = await runDeployment(api, { project: "leaky-app", files: [{ path: "package.json", bytes: enc("{}") }], production: true, framework: "auto", pollMs: 0, onProgress: (p) => (last = p) });
+  assert.equal(run.failed, true);
+  const shown = [run.text, ...(last?.lines ?? [])].join("\n");
+  assert.doesNotMatch(shown, /Wq9!xLm2#pRt-shop/, "the setting's exact value is hidden");
+  assert.doesNotMatch(shown, /sk_live_abcdefghijklmnop/);
+  assert.doesNotMatch(shown, /wJalrXUtnFEMI/);
+  assert.match(run.text, /Type error: Property 'x' does not exist/, "the useful part of the log is still there");
+  assert.match(run.text, /Using database password \[hidden\]/);
+});
+
+test("vercel: the deploy card's live log lines hide the project's settings too", async () => {
+  const fake = fakeVercel({ buildingPolls: 3, logLines: leakyLog });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  await api.ensureProject("leaky-app");
+  await api.setEnv("leaky-app", [{ key: "DB_PASS", value: "Wq9!xLm2#pRt-shop" }]);
+  const seen: DeployProgress[] = [];
+  await runDeployment(api, { project: "leaky-app", files: [{ path: "index.html", bytes: enc("x") }], production: true, framework: "static", pollMs: 0, onProgress: (p) => seen.push(p) });
+  const lines = seen.flatMap((p) => p.lines);
+  assert.ok(lines.some((l) => /Using database password/.test(l)), "the log was shown while building");
+  assert.ok(lines.every((l) => !l.includes("Wq9!xLm2#pRt-shop") && !l.includes("sk_live_abcdefghijklmnop")));
+  // The settings are looked up once per deployment, not on every check
+  assert.equal(fake.calls.filter((c) => c.method === "GET" && /\/env$/.test(c.path)).length, 1);
+});
+
+test("vercel: a build log asked for by deployment id alone still hides the project's settings", async () => {
+  const fake = fakeVercel({ failBuild: true, logLines: leakyLog });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  await api.ensureProject("leaky-app");
+  await api.setEnv("leaky-app", [{ key: "DB_PASS", value: "Wq9!xLm2#pRt-shop" }]);
+  const created = await api.deploy({ project: "leaky-app", files: [{ path: "index.html", bytes: enc("x") }], production: true, framework: "static" });
+  const log = await api.buildLog(created.id);
+  assert.match(log, /Using database password \[hidden\]/);
+  assert.doesNotMatch(log, /Wq9!xLm2#pRt-shop|sk_live_abcdefghijklmnop/);
+});
+
+test("vercel: if the settings can't be read, the log still comes back with key-shaped text hidden", async () => {
+  const fake = fakeVercel({ failBuild: true, logLines: leakyLog, envListFails: true });
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  const run = await runDeployment(api, { project: "leaky-app", files: [{ path: "package.json", bytes: enc("{}") }], production: true, framework: "auto", pollMs: 0 });
+  assert.match(run.text, /Type error: Property 'x' does not exist/);
+  assert.doesNotMatch(run.text, /sk_live_abcdefghijklmnop|wJalrXUtnFEMI/);
 });
 
 test("vercel: a progress listener that throws never stops the deploy", async () => {
