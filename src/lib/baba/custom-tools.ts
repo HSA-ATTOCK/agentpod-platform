@@ -111,6 +111,7 @@ import type { BabaStreamEvent } from "./protocol";
 import { findSessionFile, getClaude, listSessionFiles } from "./server";
 import { outputTimings, pollOutputs } from "./output-files";
 import { readChoices, type ChoiceOption } from "@/lib/chat/choices";
+import { SKIPPED_NOTE, type DeclineOutcome } from "./waiting-steps";
 
 /**
  * Runs the custom tools Baba asks for, on our server:
@@ -943,6 +944,17 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
 }
 
 /**
+ * A new message arrived while this approval card was still waiting: decline it, telling Baba to
+ * follow the new message instead (see waiting-steps.ts).
+ */
+export async function declineForNewMessage(input: { workspaceId: string; conversationId: string; sessionId: string; toolUseId: string; ctx: AppContext }): Promise<DeclineOutcome> {
+  const decided = await decidePendingTool({ ...input, allow: false, declineNote: SKIPPED_NOTE });
+  if (!decided) return "not_found";
+  if (decided.ok) return "declined";
+  return "decided" in decided && decided.decided === "rejected" ? "rejected" : "approved";
+}
+
+/**
  * A person approved or rejected a pending tool call: run it (or tell Baba it was declined).
  * Returns null if `toolUseId` isn't a pending custom-tool approval for this conversation.
  */
@@ -954,6 +966,8 @@ export async function decidePendingTool(input: {
   allow: boolean;
   /** The person deciding: the action runs with their permissions. */
   ctx: AppContext;
+  /** What Baba is told when declined (default: declined, don't retry). */
+  declineNote?: string;
 }) {
   if (!isAdminConfigured()) return null;
   const admin = getSupabaseAdmin();
@@ -984,7 +998,7 @@ export async function decidePendingTool(input: {
   await admin.from("tasks").update({ status: "running" }).eq("conversation_id", input.conversationId).eq("status", "needs_approval");
 
   if (!input.allow) {
-    await sendResult(input.sessionId, input.toolUseId, "The user declined this action. Don't retry it unless they ask.", true);
+    await sendResult(input.sessionId, input.toolUseId, input.declineNote ?? "The user declined this action. Don't retry it unless they ask.", true);
     return { ok: true as const, message: "Declined." };
   }
   // A deploy's progress, passed on live to whoever follows the chat (see alreadyDecided)

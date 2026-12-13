@@ -110,6 +110,8 @@ export type ChatItem =
       trustedUntil?: string | null;
       /** Set once approved and done, when it can be undone (lib/baba/undo.ts): the undo's id and what it does. */
       undo?: { id: string; label: string; done?: boolean };
+      /** Not answered: a new message was sent instead, so Baba skipped this step (lib/baba/waiting-steps). */
+      skipped?: boolean;
     }
   /** A Vercel deploy in progress (updated live), then its result. */
   | { id: string; type: "deploy_progress"; toolUseId: string; progress: DeployProgress }

@@ -123,7 +123,7 @@ export function ToolApprovalCard({ item, onDecide, canTrust = false, onUpdate }:
           </div>
           {item.status === "pending" && <Badge tone="warning">Needs your approval</Badge>}
           {item.status === "approved" && <Badge tone="success">Approved</Badge>}
-          {item.status === "rejected" && <Badge tone="neutral">Rejected</Badge>}
+          {item.status === "rejected" && <Badge tone="neutral">{item.skipped ? "Skipped" : "Rejected"}</Badge>}
         </div>
 
         <div className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface p-3 text-sm leading-relaxed text-foreground">
@@ -142,7 +142,7 @@ export function ToolApprovalCard({ item, onDecide, canTrust = false, onUpdate }:
         ) : (
           <p role="status" className={cn("flex items-center gap-2 text-sm font-medium", item.status === "approved" ? "text-success" : "text-muted")}>
             {item.status === "approved" ? <CircleCheck aria-hidden="true" className="size-4" /> : <CircleX aria-hidden="true" className="size-4" />}
-            {item.status === "approved" ? "Approved — Baba is continuing." : "Rejected — Baba won't do this."}
+            {item.status === "approved" ? "Approved — Baba is continuing." : item.skipped ? "Skipped — you sent a new message, so Baba is doing that instead." : "Rejected — Baba won't do this."}
           </p>
         )}
         {item.status === "pending" && trust && (

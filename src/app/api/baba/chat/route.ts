@@ -29,6 +29,8 @@ import { MAX_ATTACHMENTS, safeFileName, verifyUpload } from "@/lib/baba/uploads"
 const MAX_MESSAGE_CHARS = 100_000;
 import { appOrigin } from "@/lib/email/mailer";
 import { sessionTitle } from "@/lib/baba/session-title";
+import { settleBeforeMessage, type WaitingEvent } from "@/lib/baba/waiting-steps";
+import { declineForNewMessage } from "@/lib/baba/custom-tools";
 
 // Long tasks stream for a while. (Vercel caps this by plan.)
 export const maxDuration = 300;
@@ -245,6 +247,27 @@ export async function POST(request: Request) {
               const db = isAdminConfigured() ? (getSupabaseAdmin() as unknown as typeof ctx.supabase) : ctx.supabase;
               await db.from("conversations").update({ cap_cents: earlier + raised }).eq("id", conversation.id);
             }
+          }
+        }
+        // An approval card still waiting (or another step): your new message replaces it. Claude takes
+        // nothing else until those steps are answered, so they're answered first, as skipped, and
+        // Claude's reaction is waited for before following starts (lib/baba/waiting-steps)
+        if (!isFirstMessage && !switchPreamble) {
+          const existing = sessionId;
+          const settled = await settleBeforeMessage({
+            events: () => claude.beta.sessions.events.list(existing, { order: "desc" }) as unknown as AsyncIterable<WaitingEvent>,
+            send: async (events) => {
+              await claude.beta.sessions.events.send(existing, { events } as unknown as Parameters<typeof claude.beta.sessions.events.send>[1]);
+            },
+            decline: (toolUseId) =>
+              declineForNewMessage({ workspaceId: conversation.workspace_id, conversationId: conversation.id, sessionId: existing, toolUseId, ctx: owner }),
+            sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+          });
+          if (settled.busy.length) {
+            throw new Error("Baba is still doing a step you approved (a deploy or upload, for example). Wait until its card says it's finished, or press Stop, then send your message again.");
+          }
+          if (settled.skipped.length) {
+            emit({ type: "step", id: `skipped-${Date.now()}`, label: "Skipped what was waiting for your OK: you sent a new message", status: "done" });
           }
         }
         emit({ type: "session", sessionId });

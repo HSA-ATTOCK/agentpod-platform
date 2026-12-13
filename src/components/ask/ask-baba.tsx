@@ -355,6 +355,8 @@ export function AskBaba({
   const largeScreen = useSyncExternalStore(subscribeLargeScreen, () => window.matchMedia(LARGE_SCREEN_QUERY).matches, () => false);
   /** Whether the conversation on screen has a task in progress. */
   const working = active ? runningIds.has(active.id) : false;
+  // Baba is only waiting for an OK: a new message can be sent instead (it skips the card, see send)
+  const waitingForCard = working && Boolean(active?.items.some((i) => i.type === "tool_approval" && i.status === "pending"));
 
   // Past tasks for the estimate: on opening, and again whenever every task has finished
   const allIdle = runningIds.size === 0;
@@ -1058,6 +1060,25 @@ export function AskBaba({
       }
     } else {
       appendItems(conversationId, [userItem, ...notes]);
+      // A card still waiting for an OK is replaced by this message: the server answers it as skipped
+      // (lib/baba/waiting-steps), so the card says so instead of offering Approve
+      if (text || files.length > 0) {
+        const cardWaiting = conversations.find((c) => c.id === conversationId)?.items.some((i) => i.type === "tool_approval" && i.status === "pending");
+        // Still following the chat while it waits for that OK: let go of it (not Stop: the task isn't
+        // cancelled), so this message starts its own run below
+        const listening = runsRef.current.get(conversationId);
+        if (cardWaiting && listening) {
+          const info = runInfoRef.current.get(conversationId);
+          runsRef.current.delete(conversationId);
+          listening.abort();
+          if (info) finishProgress(conversationId, info.progressId);
+        }
+        updateConversation(conversationId, (c) =>
+          c.items.some((i) => i.type === "tool_approval" && i.status === "pending")
+            ? { ...c, items: c.items.map((i) => (i.type === "tool_approval" && i.status === "pending" ? { ...i, status: "rejected" as const, skipped: true } : i)) }
+            : c,
+        );
+      }
     }
 
     if (text || files.length > 0) {
@@ -1460,7 +1481,7 @@ export function AskBaba({
           onChange={setDraft}
           onSend={send}
           onStop={() => void stop()}
-          working={working}
+          working={working && !waitingForCard}
           size={size}
           textareaRef={textareaRef}
           addFilesRef={addFilesRef}
