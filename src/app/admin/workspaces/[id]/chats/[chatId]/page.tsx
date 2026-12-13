@@ -14,6 +14,7 @@ import { requirePlatformAdmin } from "@/lib/platform/admin";
 import { adminTranscript, withoutTokens } from "@/lib/platform/admin-transcript";
 import { getAdminChat, getAdminWorkspace, recordAdminView } from "@/lib/platform/admin-workspace";
 import { SupportAccess, type SupportState } from "@/components/admin/support-access";
+import { ChatSessionCheck } from "@/components/admin/stuck-chats";
 import { supportStatus } from "@/lib/platform/support-access";
 
 export const metadata: Metadata = { title: "Chat" };
@@ -39,6 +40,7 @@ async function Content({ params }: PageProps<"/admin/workspaces/[id]/chats/[chat
         <Stat label="Messages and steps" value={chat.items.length} />
         <Stat label="Status" value={chat.paused ? "Paused" : "Open"} hint={`Started ${new Date(chat.createdAt).toISOString().slice(0, 10)}`} />
       </div>
+      <ChatSessionCheck conversationId={chat.id} />
       <Section title="The chat">
         <AdminTranscript entries={adminTranscript(chat.items)} conversationId={chat.id} />
       </Section>
