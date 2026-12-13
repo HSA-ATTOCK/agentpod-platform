@@ -575,6 +575,21 @@ How it works: `src/lib/baba/auto-topup.ts` works out each top-up (the chat's own
 
 Chat retention: `src/lib/baba/retention-job.ts` (`pruneOldChats`) runs hourly on the built-in timer and deletes up to 200 chats per workspace per run whose last activity is older than the workspace's setting (`retention_days`, 30–3650, null keeps all), skipping chats with a running task or one waiting for an OK. Deleting a chat removes its messages, steps and shares (as when a person deletes it); tasks, files and websites keep their rows. With an external scheduler (`BABA_SCHEDULER=off`), `GET /api/cron/briefings` runs it too.
 
+### C34. n8n automations (2027-01)
+
+No database change and no new settings. Deploy, run `npm run baba:setup` once (so Baba gets the n8n tools) and start a new chat. Each workspace connects its own n8n (n8n Cloud or self-hosted, version 1.x or later, reachable on a public https address):
+
+1. In Baba, say "connect n8n" (or Integrations → **Automations → n8n**). Owners and admins only.
+2. In n8n: **Settings → n8n API → Create an API key**. Copy the key into the secure box with the n8n address. Baba checks both by listing workflows (`GET /api/v1/workflows`) and stores the key encrypted (`integration_credentials`); the address is kept in `integrations.config`. The AI never sees the key.
+
+How it works:
+- `src/lib/integrations/n8n-api.ts` talks to n8n's public API (`X-N8N-API-KEY`): workflows, `/publish` and `/unpublish` (falling back to `/activate` and `/deactivate` on older n8n), `/run`, executions, credentials (schema, create, test, delete). The node list comes from the instance's `/types/nodes.json` and is cached for 30 minutes.
+- `src/lib/integrations/n8n-workflow.ts` checks a workflow before saving (unknown node types and versions, missing logins, links to steps that don't exist, duplicate names, no trigger) and turns runs into a step-by-step summary.
+- `src/lib/integrations/n8n-test.ts` runs a test: one run per branch end with the sample data as the trigger's output. On an n8n without the run API, it saves a temporary copy whose trigger is a test webhook, switches it on, calls it, reads the run, then switches it off and deletes it.
+- Baba's tools: `n8n_status`, `n8n_nodes`, `n8n_read`, `n8n_check` (no approval); `n8n_save`, `n8n_test`, `n8n_publish`, `n8n_delete` (approval every time, viewers refused, audit-logged as `integration.n8n_*`). Cards: `n8n_connect` (the key box) and `n8n_credential_request` (the app-login form, posting to `/api/integrations/n8n/credentials`; members and up).
+- Calls to n8n go only to public internet addresses (checked after DNS). For a local test n8n, `N8N_ALLOW_PRIVATE=1` lifts that outside production only.
+- An API key limited to some scopes may be refused some calls (n8n answers 403); Baba then says which permission is missing. Listing credentials needs an owner's or admin's key; without it, Baba asks which logins exist.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

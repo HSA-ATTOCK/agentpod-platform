@@ -27,6 +27,7 @@ import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard,
 import { ChoicesCard } from "./choices-card";
 import { CloudflareRequestCard } from "./cloudflare-card";
 import { HeyReachRequestCard } from "./heyreach-card";
+import { N8nRequestCard } from "./n8n-card";
 import { HostingerRequestCard } from "./hostinger-card";
 import { WhatsAppRequestCard } from "./whatsapp-card";
 import { VercelRequestCard } from "./vercel-card";
@@ -88,7 +89,7 @@ type Handlers = Pick<
 // Item types that get Copy / Retry / Helpful buttons underneath
 const WITH_ACTIONS = new Set<ChatItem["type"]>(["progress", "answer", "text", "markdown"]);
 // Item types that ask the person to act (approve, connect, continue...): shown read-only to viewers
-const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "vercel_request", "hostinger_request", "cloudflare_request", "heyreach_request", "oauth_app_request", "whatsapp_request"]);
+const NEEDS_ACTION = new Set<ChatItem["type"]>(["tool_approval", "approval", "budget_paused", "connect_request", "key_request", "google_app_request", "db_request", "vercel_request", "hostinger_request", "cloudflare_request", "heyreach_request", "n8n_request", "oauth_app_request", "whatsapp_request"]);
 /** What the person had asked before the message at `index` (their last message before it). */
 function askedBefore(items: ChatItem[], index: number) {
   for (let i = index - 1; i >= 0; i--) {
@@ -151,6 +152,8 @@ function renderItem(
       return <CloudflareRequestCard item={item} {...cardProps} />;
     case "heyreach_request":
       return <HeyReachRequestCard item={item} {...cardProps} />;
+    case "n8n_request":
+      return <N8nRequestCard item={item} {...cardProps} canWrite={canWrite} />;
     case "oauth_app_request":
       return <OAuthAppCard item={item} {...cardProps} />;
     case "choices":

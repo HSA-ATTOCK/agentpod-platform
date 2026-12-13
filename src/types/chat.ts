@@ -173,6 +173,8 @@ export type ChatItem =
   | { id: string; type: "whatsapp_request"; reason: string; status: "pending" | "saved"; number?: string }
   /** A secure box for a Cloudflare API token (and, optionally, the account ID). */
   | { id: string; type: "cloudflare_request"; reason: string; status: "pending" | "saved"; account?: string }
+  /** A secure box for the n8n address and API key, or (credential) for an app login saved in the workspace's n8n. */
+  | { id: string; type: "n8n_request"; reason: string; status: "pending" | "saved"; credential?: { type: string; name: string }; saved?: string }
   /** A secure box for a HeyReach API key. */
   | { id: string; type: "heyreach_request"; reason: string; status: "pending" | "saved"; accounts?: string[]; org?: boolean; linkedin?: HeyReachLinkedIn }
   /** A secure box for a Vercel token (mode "connect") or an app's settings on Vercel (mode "env"). */

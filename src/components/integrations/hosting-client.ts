@@ -48,3 +48,12 @@ export const heyreachProxyCountries = async () => (await call<{ countries: { cod
 export const disconnectHeyReach = (org = false) => call<{ ok: true }>("DELETE", `/api/integrations/heyreach${org ? "?org=1" : ""}`);
 /** HeyReach itself; the key is under Settings → Integrations → Public API (the exact page address isn't documented). */
 export const HEYREACH_APP_URL = "https://app.heyreach.io";
+
+// ---- n8n (same secure-box pattern; app logins go straight to the workspace's n8n) ----
+export type N8nConnected = { baseUrl: string; workflows: string[]; total: number; more: boolean };
+export type N8nCredentialField = { name: string; label: string; kind: "text" | "secret" | "number" | "boolean" | "choice"; required: boolean; choices?: string[]; hint?: string };
+export const connectN8n = (baseUrl: string, key: string) => call<N8nConnected>("POST", "/api/integrations/n8n", { baseUrl, key });
+export const disconnectN8n = () => call<{ ok: true }>("DELETE", "/api/integrations/n8n");
+export const n8nCredentialForm = (type: string) => call<{ oauth: boolean; fields: N8nCredentialField[]; credentialsUrl: string }>("GET", `/api/integrations/n8n/credentials?type=${encodeURIComponent(type)}`);
+export const saveN8nCredential = (type: string, name: string, data: Record<string, unknown>) =>
+  call<{ id: string; name: string; type: string; tested: boolean }>("POST", "/api/integrations/n8n/credentials", { type, name, data });

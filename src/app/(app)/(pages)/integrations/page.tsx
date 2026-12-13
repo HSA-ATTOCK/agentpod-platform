@@ -5,6 +5,8 @@ import { NativeIntegrations, type NativeService } from "@/components/integration
 import { CloudflareIntegration } from "@/components/integrations/cloudflare-integration";
 import { HostingerIntegration } from "@/components/integrations/hostinger-integration";
 import { HeyReachSection } from "@/components/integrations/heyreach-integration";
+import { N8nSection } from "@/components/integrations/n8n-integration";
+import { n8nSummary } from "@/lib/integrations/n8n";
 import { IntegrationSearchProvider, SearchVisible } from "@/components/integrations/integration-search";
 import { VercelIntegration } from "@/components/integrations/vercel-integration";
 import { WhatsAppSection } from "@/components/integrations/whatsapp-integration";
@@ -141,6 +143,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
         <SearchVisible id="whatsapp">
           <WhatsAppSection connection={whatsappShown} canManage={canManage(ctx.workspace.role)} available={admin} />
         </SearchVisible>
+        <N8nSection connection={admin ? await n8nSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} org={admin ? await heyreachOrgSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">

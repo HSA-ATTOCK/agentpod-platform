@@ -68,6 +68,8 @@ export type BabaStreamEvent =
   | { type: "whatsapp_request"; id: string; reason: string }
   /** Baba asks for a Cloudflare API token: a secure box (the token never goes to Claude). */
   | { type: "cloudflare_request"; id: string; reason: string }
+  /** Baba asks for the n8n address and API key, or (credential) an app login for n8n: a secure box (values never go to Claude). */
+  | { type: "n8n_request"; id: string; reason: string; credential?: { type: string; name: string } }
   /** Baba asks for a HeyReach API key (org: the organisation key): a secure box (the key never goes to Claude). */
   | { type: "heyreach_request"; id: string; reason: string; org?: boolean; linkedin?: HeyReachLinkedIn }
   /** Baba asks for a Vercel token, or for an app's settings on Vercel: a secure box (values never go to Claude). */

@@ -214,6 +214,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `Cloudflare (hosting and domains): connected, account "${(cloudflareRow.config as { accountName?: string } | null)?.accountName ?? "?"}". Use cloudflare_status, cloudflare_deploy, cloudflare_add_domain and cloudflare_add_path (a path like example.com/shop).`
       : "Cloudflare (hosting and domains): not connected. Use cloudflare_connect: it shows a secure box for a Cloudflare API token.",
   );
+  const { data: n8nRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "n8n")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    n8nRow
+      ? `n8n (automation workflows): connected at ${(n8nRow.config as { baseUrl?: string } | null)?.baseUrl ?? "?"}. Use n8n_status, n8n_nodes, n8n_read and n8n_check, and with approval n8n_save, n8n_test, n8n_publish and n8n_delete; n8n_credential_request shows a secure form for an app login. Don't use request_api_key or api_request for n8n.`
+      : "n8n (automation workflows): not connected. Use n8n_connect: it shows a secure box for the n8n address and an n8n API key. Don't use request_api_key for n8n.",
+  );
   const { data: heyreachRow } = await getSupabaseAdmin()
     .from("integrations")
     .select("config")

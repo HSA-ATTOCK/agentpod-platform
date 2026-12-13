@@ -129,6 +129,11 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
             items.push({ id: `cloudflare_request-${event.id}`, type: "cloudflare_request", reason: event.reason, status: "pending" });
           }
           break;
+        case "n8n_request":
+          if (!items.some((i) => i.id === `n8n_request-${event.id}`)) {
+            items.push({ id: `n8n_request-${event.id}`, type: "n8n_request", reason: event.reason, status: "pending", ...(event.credential ? { credential: event.credential } : {}) });
+          }
+          break;
         case "choices":
           if (!items.some((i) => i.id === `choices-${event.id}`)) {
             items.push({ id: `choices-${event.id}`, type: "choices", question: event.question, options: event.options });

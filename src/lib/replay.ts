@@ -109,6 +109,7 @@ export function replayItems(items: ChatItem[]): ReplayItem[] {
       case "whatsapp_request":
       case "cloudflare_request":
       case "heyreach_request":
+      case "n8n_request":
         out.push({ id: item.id, kind: "note", text: "Asked to connect a service (in a secure box; nothing shown here)." });
         break;
       case "deploy_progress":

@@ -52,6 +52,17 @@ import {
   type HeyReachFiles,
 } from "@/lib/integrations/heyreach";
 import {
+  N8N_CARD_TOOLS,
+  N8N_LABELS,
+  N8N_LONG_RUNNING,
+  N8N_NEEDS_APPROVAL,
+  N8N_TOOL_NAMES,
+  n8nApprovalSummary,
+  n8nPrecheck,
+  n8nSummary,
+  runN8nTool,
+} from "@/lib/integrations/n8n";
+import {
   CLOUDFLARE_CARD_TOOLS,
   CLOUDFLARE_LABELS,
   CLOUDFLARE_LONG_RUNNING,
@@ -110,7 +121,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || N8N_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -129,7 +140,7 @@ function label(name: string, input: Input) {
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
       if (name.startsWith("heyreach_")) return heyreachLabel(name, input) ?? name;
-      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? BOOKING_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? BOOKING_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? N8N_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -142,6 +153,7 @@ function summary(name: string, input: Input) {
   if (HOSTINGER_TOOL_NAMES.has(name)) return hostingerApprovalSummary(name, input);
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return cloudflareApprovalSummary(name, input);
   if (HEYREACH_TOOL_NAMES.has(name)) return heyreachApprovalSummary(name, input);
+  if (N8N_TOOL_NAMES.has(name)) return n8nApprovalSummary(name, input);
   if (SOCIAL_TOOL_NAMES.has(name)) return socialApprovalSummary(name, input);
   if (WHATSAPP_TOOL_NAMES.has(name)) return whatsappApprovalSummary(name, input);
   return googleApprovalSummary(name, input);
@@ -164,7 +176,7 @@ async function approvalSummary(name: string, input: Input, workspaceId: string) 
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|website_replicate$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|website_replicate$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|n8n_read$|n8n_test$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -223,6 +235,7 @@ async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
   if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
+  if (N8N_TOOL_NAMES.has(name)) return runN8nTool(name, input, { ctx: scope.ctx });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
@@ -435,7 +448,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name) && !BOOKING_TOOL_NAMES.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !N8N_TOOL_NAMES.has(event.name) && !N8N_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name) && !BOOKING_TOOL_NAMES.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -702,6 +715,53 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
+    if (event.name === "n8n_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect n8n. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await n8nSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(sessionId, event.id, `n8n is already connected (${current.baseUrl}). Carry on (n8n_status shows its workflows and app logins). Only if the key stopped working, call n8n_connect with reconnect: true.`, false);
+        return "handled";
+      }
+      emit({ type: "n8n_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect n8n' box is now shown in the chat. It explains where to make the API key (n8n → Settings → n8n API) and has boxes for the n8n address and the key, never the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "n8n_credential_request") {
+      if (scope.ctx.workspace.role === "viewer") {
+        await sendResult(sessionId, event.id, "Viewers can't add app logins to n8n. Tell the user to ask a member, admin or owner.", true);
+        return "handled";
+      }
+      if (!(await n8nSummary(scope.workspaceId))) {
+        await sendResult(sessionId, event.id, "n8n isn't connected yet: call n8n_connect first, then this.", true);
+        return "handled";
+      }
+      const type = str(input, "credential_type");
+      if (!/^[A-Za-z][A-Za-z0-9]{1,80}$/.test(type)) {
+        await sendResult(sessionId, event.id, "Give credential_type: the n8n credential type the node takes, e.g. slackApi (n8n_nodes action: details lists them).", true);
+        return "handled";
+      }
+      const credName = (str(input, "name") || type).slice(0, 100);
+      emit({ type: "n8n_request", id: event.id, reason: str(input, "reason").slice(0, 300), credential: { type, name: credName } });
+      await sendResult(
+        sessionId,
+        event.id,
+        `A secure form for the "${credName}" login (${type}) is now shown in the chat. Its fields come from their n8n and go straight into it: you never see them. For sign-in apps (OAuth, e.g. Google) it instead shows how to sign in inside n8n. Briefly say what they'll need to hand (and where to find it if it isn't obvious; never ask for the values in the chat), then stop and wait. When they say it's saved (or press Continue), find its id with n8n_read what: "credentials" and use it in the node's credentials.`,
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
     if (event.name === "cloudflare_connect") {
       if (!canManageWorkspace(scope.ctx)) {
         await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect Cloudflare. Tell the user to ask one of them.", true);
@@ -754,7 +814,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
     // Something that can't work is sent back to Baba to fix, rather than shown for approval first
-    const early = approval && HEYREACH_TOOL_NAMES.has(event.name) ? heyreachPrecheck(event.name, input) : null;
+    const early = approval && HEYREACH_TOOL_NAMES.has(event.name) ? heyreachPrecheck(event.name, input) : approval && N8N_TOOL_NAMES.has(event.name) ? n8nPrecheck(event.name, input) : null;
     if (early) {
       await sendResult(sessionId, event.id, early, true);
       return "handled";
@@ -914,7 +974,7 @@ export async function decidePendingTool(input: {
     return result;
   };
   // A deploy takes minutes: answer the click now, keep going after the response (Baba posts the result)
-  if (VERCEL_LONG_RUNNING.has(claimed.tool_name) || CLOUDFLARE_LONG_RUNNING.has(claimed.tool_name)) {
+  if (VERCEL_LONG_RUNNING.has(claimed.tool_name) || CLOUDFLARE_LONG_RUNNING.has(claimed.tool_name) || N8N_LONG_RUNNING.has(claimed.tool_name)) {
     const run = finish()
       .catch(async (error: unknown) => {
         console.error(`[custom-tools] ${claimed.tool_name} (after approval)`, error);

@@ -114,6 +114,8 @@ export function adminTranscript(items: ChatItem[]): TranscriptEntry[] {
         return { ...base, who: "baba", label: `WhatsApp connect box (${item.status})`, lines: [item.reason, ...(item.number ? [`Number: ${item.number}`] : [])] };
       case "cloudflare_request":
         return { ...base, who: "baba", label: `Cloudflare token box (${item.status})`, lines: [item.reason, ...(item.account ? [`Account: ${item.account}`] : [])] };
+      case "n8n_request":
+        return { ...base, who: "baba", label: `n8n ${item.credential ? `app login (${item.credential.type})` : "connect"} box (${item.status})`, lines: [item.reason, ...(item.saved ? [`Saved: ${item.saved}`] : [])] };
       case "heyreach_request":
         return {
           ...base,

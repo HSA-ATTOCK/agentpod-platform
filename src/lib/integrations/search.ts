@@ -84,6 +84,12 @@ export const pageEntries: SearchEntry[] = [
     keywords: ["hosting", "host", "deploy", "website", "site", "publish", "live", "domain", "domains", "dns", "nameservers", "workers", "pages", "cdn", "ssl"],
   },
   {
+    id: "n8n",
+    name: "n8n",
+    category: "productivity",
+    keywords: ["n8n", "automation", "automate", "workflow", "workflows", "zapier", "make", "integromat", "trigger", "webhook", "schedule", "nodes"],
+  },
+  {
     id: "heyreach",
     name: "HeyReach",
     category: "crm",

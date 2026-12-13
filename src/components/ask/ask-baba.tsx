@@ -794,6 +794,7 @@ export function AskBaba({
         case "whatsapp_request":
         case "cloudflare_request":
         case "heyreach_request":
+        case "n8n_request":
         case "oauth_app_request":
         case "key_request": {
           const itemId = `${event.type}-${event.id}`;
@@ -819,6 +820,8 @@ export function AskBaba({
               ? { id: itemId, type: "whatsapp_request", reason: event.reason, status: "pending" }
               : event.type === "cloudflare_request"
               ? { id: itemId, type: "cloudflare_request", reason: event.reason, status: "pending" }
+              : event.type === "n8n_request"
+              ? { id: itemId, type: "n8n_request", reason: event.reason, status: "pending", ...(event.credential ? { credential: event.credential } : {}) }
               : event.type === "heyreach_request"
               ? { id: itemId, type: "heyreach_request", reason: event.reason, status: "pending", ...(event.org ? { org: true } : {}), ...(event.linkedin ? { linkedin: event.linkedin } : {}) }
               : event.type === "vercel_request"

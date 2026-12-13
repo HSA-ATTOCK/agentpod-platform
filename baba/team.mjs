@@ -7,6 +7,7 @@ import { SOCIAL_RULES, socialTools } from "./social-tools.mjs";
 import { CHOICE_RULES, choiceTools } from "./choice-tools.mjs";
 import { CLOUDFLARE_RULES, cloudflareTools } from "./cloudflare-tools.mjs";
 import { HEYREACH_RULES, heyreachTools } from "./heyreach-tools.mjs";
+import { N8N_RULES, n8nTools } from "./n8n-tools.mjs";
 import { HOSTINGER_RULES, hostingerTools } from "./hostinger-tools.mjs";
 import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
@@ -939,9 +940,10 @@ export const baba = {
     HOSTINGER_RULES,
     CLOUDFLARE_RULES,
     HEYREACH_RULES,
+    N8N_RULES,
     CHOICE_RULES,
   ].join("\n"),
-  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...bookingTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...choiceTools],
+  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...bookingTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...n8nTools, ...choiceTools],
 };
 
 /**
