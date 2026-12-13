@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { openPausedCard } from "../../src/lib/chat/paused";
+import { openPausedCard, settlePausedCard } from "../../src/lib/chat/paused";
 import type { ChatItem } from "../../src/types/chat";
 
 const user = (id: string): ChatItem => ({ id, type: "user", text: "hi", attachments: [] });
@@ -19,4 +19,18 @@ test("an open Continue card after the latest message is found (no second card)",
 test("a card that was already continued, or one from an earlier message, doesn't count", () => {
   assert.equal(openPausedCard([user("u1"), card("c1", "resumed"), reply("r2")]), undefined);
   assert.equal(openPausedCard([user("u1"), card("c1", "paused"), user("u2"), reply("r2")]), undefined);
+});
+
+test("a task that ended (not at the cap) closes the Continue card still open after the latest message", () => {
+  const items = [user("u1"), reply("r1"), card("c1", "paused"), reply("r2")];
+  const settled = settlePausedCard(items);
+  assert.deepEqual(settled.find((i) => i.id === "c1"), card("c1", "resumed"));
+  assert.equal(openPausedCard(settled), undefined);
+  // nothing else changes
+  assert.deepEqual(settled.filter((i) => i.id !== "c1"), items.filter((i) => i.id !== "c1"));
+});
+
+test("settling leaves a chat without an open card exactly as it was", () => {
+  const items = [user("u1"), card("c0", "paused"), user("u2"), reply("r2")];
+  assert.equal(settlePausedCard(items), items);
 });

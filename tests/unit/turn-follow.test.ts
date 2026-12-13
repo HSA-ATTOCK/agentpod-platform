@@ -26,6 +26,8 @@ const state = {
   fileLooks: 0,
   /** What Claude says the session is doing when asked. */
   sessionStatus: "running",
+  /** The session's cap and spend in cents, as Claude reports them (none: not given). */
+  sessionCap: undefined as { cap: string | null; spent: string } | undefined,
 };
 
 let n = 0;
@@ -67,7 +69,17 @@ const server = createServer(async (req, res) => {
     return json(res, { data: events });
   }
   if (url.pathname.endsWith("/events")) return json(res, { data: state.history, next_page: null });
-  if (url.pathname.startsWith("/v1/sessions/")) return json(res, { id: "sess_1", type: "session", status: state.sessionStatus });
+  if (url.pathname.startsWith("/v1/sessions/")) return json(res, {
+      id: "sess_1",
+      type: "session",
+      status: state.sessionStatus,
+      ...(state.sessionCap
+        ? {
+            budget: state.sessionCap.cap === null ? null : { type: "limit", max_list_cost: { amount: state.sessionCap.cap, currency: "USD" } },
+            usage: { list_cost: { amount: state.sessionCap.spent, currency: "USD" } },
+          }
+        : {}),
+    });
   if (url.pathname.startsWith("/v1/files")) {
     const look = ++state.fileLooks;
     const data = state.files ? state.files(look) : [{ id: "file_1", type: "file", filename: "out.txt", size_bytes: 3, created_at: at(), mime_type: "text/plain" }];
@@ -78,6 +90,7 @@ const server = createServer(async (req, res) => {
 
 let runTurn: typeof import("../../src/lib/baba/stream-turn").runTurn;
 let AUTO_CONTINUE_TAG: string;
+let timings: typeof import("../../src/lib/baba/stream-turn").turnTimings;
 
 before(async () => {
   await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -90,6 +103,8 @@ before(async () => {
   mod.turnTimings.reconnectBaseMs = 5;
   mod.turnTimings.reconnectMaxMs = 20;
   mod.turnTimings.quietCheckMs = 40;
+  mod.turnTimings.liftedRecheckMs = 5;
+  timings = mod.turnTimings;
   const outputs = await import("../../src/lib/baba/output-files");
   outputs.outputTimings.checkMs = 5;
   outputs.outputTimings.waitMs = 400;
@@ -109,6 +124,7 @@ beforeEach(() => {
   state.files = undefined;
   state.fileLooks = 0;
   state.sessionStatus = "running";
+  state.sessionCap = undefined;
 });
 
 async function run(catchUp = false) {
@@ -397,5 +413,51 @@ test("a quiet stream while Claude is still working doesn't end the turn", async 
   state.sessionStatus = "running";
   state.streams = [{ events: [], hold: true }];
   const { done } = await runWithTools(new Set(), 500);
+  assert.equal(done, undefined);
+});
+
+// ---- Reloading the chat after Continue (the user's second report: the card is back after every reload) ----
+// Claude's history may hold no record of the raised cap: the session itself says what the cap is now.
+test("reloading a chat whose cap was raised (Claude's history still ends at the cap) ends as done straight away, not paused", async () => {
+  state.history = [userMessage("Copy stanzacleans.com"), agentMessage("The updated zips are in your files."), idle("budget_reached")];
+  state.sessionStatus = "idle";
+  state.sessionCap = { cap: "1178", spent: "1078" };
+  state.streams = [{ events: [], hold: true }];
+  // Quiet checks far off: only the catch-up itself can end it within the test
+  const quiet = timings.quietCheckMs;
+  timings.quietCheckMs = 60_000;
+  try {
+    const { done, finishes } = await runWithTools(new Set(), 1000, true);
+    assert.equal(done?.reason, "end_turn");
+    assert.deepEqual(finishes, ["end_turn"]);
+  } finally {
+    timings.quietCheckMs = quiet;
+  }
+});
+
+test("a cap removed altogether counts as lifted too", async () => {
+  state.history = [userMessage("Copy stanzacleans.com"), agentMessage("Done."), idle("budget_reached")];
+  state.sessionStatus = "idle";
+  state.sessionCap = { cap: null, spent: "1078" };
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 2000, true);
+  assert.equal(done?.reason, "end_turn");
+});
+
+test("reloading a chat still at its cap (spend has reached the cap) keeps it paused", async () => {
+  state.history = [userMessage("Copy stanzacleans.com"), agentMessage("Working on it"), idle("budget_reached")];
+  state.sessionStatus = "idle";
+  state.sessionCap = { cap: "1178", spent: "1178" };
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 2000, true);
+  assert.equal(done?.reason, "budget_reached");
+});
+
+test("reloading after the cap was raised while Baba is working again: keeps following, doesn't pause", async () => {
+  state.history = [userMessage("Copy stanzacleans.com"), agentMessage("Working on it"), idle("budget_reached")];
+  state.sessionStatus = "running";
+  state.sessionCap = { cap: "1178", spent: "1100" };
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 500, true);
   assert.equal(done, undefined);
 });

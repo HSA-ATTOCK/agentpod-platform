@@ -36,7 +36,7 @@ import { taskOutcome } from "@/lib/baba/transcript";
 import { forgetChat, readChatItems, saveChatItems, saveChatList } from "@/lib/chat/device-cache";
 import { OPEN_CHAT_EVENT, type OpenChatDetail } from "@/lib/chat/open-chat";
 import { readShare } from "@/lib/chat/shared-into-baba";
-import { openPausedCard } from "@/lib/chat/paused";
+import { openPausedCard, settlePausedCard } from "@/lib/chat/paused";
 import { titleFrom } from "@/lib/chat/title";
 import { lookLikeThisPrompt } from "@/lib/chat/look-like-this";
 import type { TeamLive } from "@/lib/chat/team";
@@ -864,7 +864,11 @@ export function AskBaba({
           serverStartedAt = event.startedAt;
           if (event.reason === "budget_reached") pausedAtCap = true;
           else if (event.reason === "needs_approval") waitingForOk = true;
-          else finishProgress(conversationId, progressId);
+          else {
+            finishProgress(conversationId, progressId);
+            // Ended, not at the cap: no Continue card or "paused" left over (it came back on every reload)
+            updateConversation(conversationId, (c) => ({ ...c, paused: false, items: settlePausedCard(c.items) }));
+          }
           break;
       }
     }

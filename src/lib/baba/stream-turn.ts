@@ -89,6 +89,8 @@ export const turnTimings = {
    * and Claude sends no further event, so without this the turn would wait forever.
    */
   quietCheckMs: 30_000,
+  /** A pause at the cap that was lifted while the session sits idle: look once more after this, then it's over. */
+  liftedRecheckMs: 3000,
 };
 const backoff = (attempt: number) => Math.min(turnTimings.reconnectMaxMs, turnTimings.reconnectBaseMs * 2 ** attempt);
 
@@ -287,6 +289,20 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       }
       answered.forEach((id) => resolved.add(id));
       finished = ended;
+      // The record ends at the cap, but the cap may have been raised since (Continue): Claude's history
+      // doesn't always show that, so the session's own cap and spend decide. Without this, reopening
+      // the chat paused it again after every Continue.
+      if (finished?.reason === "budget_reached") {
+        const session = await claude.beta.sessions.retrieve(sessionId);
+        if (capLifted(session)) {
+          finished = undefined;
+          if (session.status === "idle" && !awaitingApproval) {
+            // Nothing left to run (the work had finished as the cap was reached): it's over, unless it starts again now
+            await sleep(turnTimings.liftedRecheckMs, signal);
+            if ((await claude.beta.sessions.retrieve(sessionId)).status === "idle") finished = { type: "done", reason: "end_turn" };
+          }
+        }
+      }
       // The record ends on Claude waiting for a person's OK on this turn's steps (see onlyWaitingForOk)
       const last = turn.at(-1) as BetaManagedAgentsStreamSessionEvents | undefined;
       if (!finished && awaitingApproval && last && onlyWaitingForOk(last)) finished = { type: "done", reason: "needs_approval" };
@@ -451,6 +467,17 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
     signal?.removeEventListener("abort", stopLiveFiles);
     liveFiles.abort();
   }
+}
+
+/**
+ * True when a session is no longer held at its cap: the cap was removed, or raised above what it has spent
+ * (by at least a cent: Claude rounds the reported spend, and a paused session sits at or just over its cap).
+ */
+export function capLifted(session: { budget?: { max_list_cost: { amount: string } } | null; usage?: { list_cost?: { amount: string } | null } | null }) {
+  if (session.budget === null) return true;
+  const cap = Number(session.budget?.max_list_cost.amount);
+  const spent = Number(session.usage?.list_cost?.amount);
+  return Number.isFinite(cap) && Number.isFinite(spent) && cap - spent >= 1;
 }
 
 const QUIET = Symbol("quiet");
