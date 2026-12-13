@@ -4,7 +4,7 @@ import { FillScreen } from "@/components/layout/fill-screen";
 import { canManage, requireAppContext } from "@/lib/data/context";
 import { listConversations } from "@/lib/data/conversations";
 import { readModelPicks } from "@/lib/baba/model-picks";
-import { continueChoicesFor } from "@/lib/baba/conversations";
+import { continueChoicesFor, conversationCapCents } from "@/lib/baba/conversations";
 import { getStartState } from "@/lib/data/getting-started";
 import { babaDefaultModelLabel } from "@/lib/data/pages";
 import { Suspense } from "react";
@@ -43,6 +43,7 @@ async function AskBabaPageContent({ searchParams }: PageProps<"/ask">) {
         defaultModel={defaultModel}
         initialPicks={picks}
         continueChoices={continueChoices}
+        chatCapCents={conversationCapCents(ctx)}
       />
     </main>
   );

@@ -54,6 +54,7 @@ import type { StartState } from "@/lib/data/getting-started";
 import { LivePreview } from "./live-preview";
 import { TalkMode } from "./talk-mode";
 import { EstimateHint } from "./estimate-hint";
+import { capLeftCents, capWarning } from "@/lib/cap-warning";
 import { estimateBasis, estimateSentence, estimateTask, type PastTask } from "@/lib/estimate";
 import { TaskDetails } from "./task-details";
 
@@ -130,6 +131,8 @@ type AskBabaProps = {
   initialPicks?: ModelPicks;
   /** What Continue may add to a chat paused at its cap, in cents, smallest first. */
   continueChoices?: number[];
+  /** A new chat's spending cap, in cents (for the warning before a costly request). */
+  chatCapCents?: number;
 };
 
 // The model picked for new chats, remembered in this browser
@@ -197,6 +200,7 @@ export function AskBaba({
   defaultModel = "Sonnet 5.5 · Medium",
   initialPicks,
   continueChoices,
+  chatCapCents,
 }: AskBabaProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
@@ -374,6 +378,12 @@ export function AskBaba({
   // while they load too. A model picked for it here is used from its next message.
   const chatModel = active ? chatModelOf(shownItems) : null;
   const chatStarted = active && (active.sessionId || working) ? { choice: chatModel, next: active.id in nextModel ? nextModel[active.id] : undefined } : null;
+  // The model this message will run on (a pending switch, the chat's model, or the pick for new chats)
+  const sendModel = chatStarted ? (chatStarted.next !== undefined ? chatStarted.next : chatStarted.choice) : modelChoice;
+  // Likely to cost more than the chat has left before its spending cap? Say so before sending
+  const capWarn = estimate
+    ? capWarning(estimate, capLeftCents(active, chatCapCents), sendModel?.model === "claude-haiku-5-5" ? undefined : "Haiku 5.5")
+    : null;
 
   // A chat paused at its spending cap always shows the card with Continue, however it got paused
   // (e.g. while the app was closed, when only Baba's server was following the task)
@@ -1430,11 +1440,13 @@ export function AskBaba({
           textareaRef={textareaRef}
           addFilesRef={addFilesRef}
           onTalk={() => setTalkOpen(true)}
-          hint={estimate ? <EstimateHint estimate={estimate} /> : undefined}
+          hint={estimate ? <EstimateHint estimate={estimate} warning={capWarn} /> : undefined}
           askFirst={
-            estimate?.big && !neverAskBig
-              ? { question: `${estimateSentence(estimate)}. Go?`, detail: `This looks like a bigger task (${estimateBasis(estimate)}). It pauses at your spending cap and asks before going over.` }
-              : null
+            estimate && capWarn?.level === "likely" && !neverAskBig
+              ? { question: `${estimateSentence(estimate)}. Go anyway?`, detail: capWarn.text }
+              : estimate?.big && !neverAskBig
+                ? { question: `${estimateSentence(estimate)}. Go?`, detail: `This looks like a bigger task (${estimateBasis(estimate)}). It pauses at your spending cap and asks before going over.` }
+                : null
           }
           onNeverAsk={() => {
             setNeverAskBig(true);
