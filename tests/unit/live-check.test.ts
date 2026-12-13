@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
-import { describeLiveCheck, isErrorScreen, isNoise, pagesToCheck, previewReply, type PageReport } from "../../src/lib/sites/live-check-core";
+import { classifyForm, describeLiveCheck, isErrorScreen, isNoise, pagesToCheck, previewReply, type FormReport, type PageReport } from "../../src/lib/sites/live-check-core";
 
 const URL = "https://d123.cloudfront.net/p/abcdef0123456789ab";
 const ok = (path: string, device: PageReport["device"] = "laptop"): PageReport => ({
@@ -177,4 +177,55 @@ test("publishing and restoring through Baba check the real link", () => {
   assert.match(restore, /isError: Boolean\(check\?\.broken\)/);
   const restoreCheck = sites.slice(sites.indexOf("export async function checkRestoredSite"));
   assert.match(restoreCheck, /checkLiveSite\(previewUrl\(restored\.slug\)/);
+});
+
+test("forms: a test message that arrived is mentioned, and the site works", () => {
+  const result = describeLiveCheck(URL, [{ ...ok("/contact"), forms: [{ name: "contact", outcome: "sent" }] }]);
+  assert.equal(result.ok, true);
+  assert.match(result.text, /sent a test message through 1 form/);
+  assert.match(result.text, /nobody was notified/);
+});
+
+test("forms that lose visitors' messages count as broken, each with its reason", () => {
+  const cases: [FormReport, RegExp][] = [
+    [{ name: "contact", outcome: "not-connected", detail: "__BABA_FORM_ENDPOINT__" }, /isn't connected to Baba/],
+    [{ name: "contact", outcome: "outside", detail: "https://formspree.io/f/x" }, /formspree\.io/],
+    [{ name: "booking", outcome: "nothing-happened" }, /did nothing/],
+    [{ name: "order", outcome: "rejected", detail: "500" }, /answered 500/],
+    [{ name: "contact", outcome: "next-missing", detail: "/thank-you (404)" }, /doesn't exist \(\/thank-you \(404\)\)/],
+    [{ name: "contact", outcome: "next-crashed" }, /thank-you page turned into the error screen/],
+  ];
+  for (const [form, text] of cases) {
+    const result = describeLiveCheck(URL, [{ ...ok("/contact"), forms: [form] }]);
+    assert.equal(result.broken, true, form.outcome);
+    assert.match(result.text, text, form.outcome);
+    assert.match(result.text, new RegExp(`"${form.name}" form`), form.outcome);
+  }
+});
+
+test("a form Baba couldn't fill in is listed to check by hand, without calling the site broken", () => {
+  const result = describeLiveCheck(URL, [{ ...ok("/contact"), forms: [{ name: "quote", outcome: "couldnt-fill", detail: "the field \"postcode\"" }] }]);
+  assert.equal(result.broken, false);
+  assert.equal(result.ok, false);
+  assert.match(result.text, /couldn't fill in the "quote" form/);
+  assert.match(result.text, /postcode/);
+});
+
+test("which forms get a test message, and which are reported without sending", () => {
+  const endpoint = "https://app.baba.test/api/forms/abcdef0123456789ab";
+  const site = { siteUrl: URL, endpoint };
+  const form = (raw: string, method = "post", action?: string) => ({ name: "contact", raw, method, action: action ?? raw });
+  assert.equal(classifyForm(form(endpoint), site), "send");
+  assert.equal(classifyForm(form(`${endpoint}?x=1`), site), "send");
+  assert.deepEqual(classifyForm(form("__BABA_FORM_ENDPOINT__", "post", `${URL}/__BABA_FORM_ENDPOINT__`), site), { name: "contact", outcome: "not-connected", detail: "__BABA_FORM_ENDPOINT__" });
+  assert.equal((classifyForm(form("https://app.baba.test/api/forms/zzzzzz0123456789zz"), site) as FormReport).outcome, "not-connected");
+  assert.equal((classifyForm(form(endpoint, "get"), site) as FormReport).outcome, "not-connected");
+  assert.deepEqual(classifyForm(form("https://formspree.io/f/abc"), site), { name: "contact", outcome: "outside", detail: "formspree.io" });
+  // The site's own search (GET to itself), a form with no action, and mail links aren't messages to Baba
+  assert.equal(classifyForm(form("/search", "get", `${URL}/search`), site), null);
+  assert.equal(classifyForm(form("", "get", `${URL}/contact`), site), null);
+  assert.equal(classifyForm(form("mailto:hello@example.com"), site), null);
+  // Without Baba's address (no test possible), the placeholder is still caught
+  assert.equal((classifyForm(form("__BABA_FORM_ENDPOINT__"), { siteUrl: URL }) as FormReport).outcome, "not-connected");
+  assert.equal(classifyForm(form(endpoint), { siteUrl: URL }), null);
 });

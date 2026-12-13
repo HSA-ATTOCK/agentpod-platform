@@ -7,6 +7,7 @@ import { vercelOriginsForSite } from "@/lib/integrations/vercel";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
 import { cleanFormFields, safeNextPage } from "@/lib/sites/forms";
+import { SITE_CHECK_HEADER, verifySiteCheckToken } from "@/lib/sites/site-check-token";
 import { previewUrl } from "@/lib/sites/sites";
 import { formatSubmission, newReference, sameSubmission, submissionText, submissionTitle } from "@/lib/sites/submission-format";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
@@ -19,6 +20,8 @@ import type { Json } from "@/types/database";
  * Controls: _form (form name), _next (page to show afterwards).
  * Each submission gets a short reference (e.g. K7Q2MX) the visitor can quote; it goes to the _next page as ?ref=.
  * The same form sent again within 10 minutes (a double tap, a resend) isn't saved twice: it gets the first one's reference.
+ * Baba's own link check sends a test message with a signed header (site-check-token.ts): it's saved and
+ * deleted straight away (to prove saving works), skips the rate limits, and nobody is told about it.
  */
 function thanks(message: string, status = 200) {
   const html = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Thank you</title></head>
@@ -30,8 +33,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   const { slug } = await params;
   if (!/^[a-z0-9]{16,40}$/.test(slug) || !isAdminConfigured()) return thanks("This form isn't available.", 404);
   if (bodyTooLarge(request, 64_000)) return thanks("That message is too large.", 413);
+  const siteCheck = verifySiteCheckToken(slug, request.headers.get(SITE_CHECK_HEADER));
   const ip = clientIp(request);
-  if ((await rateLimitedShared(`form:${slug}:${ip}`, 5, 10 * 60_000)) || (await rateLimitedShared(`form:${slug}`, 200, 60 * 60_000))) {
+  if (!siteCheck && ((await rateLimitedShared(`form:${slug}:${ip}`, 5, 10 * 60_000)) || (await rateLimitedShared(`form:${slug}`, 200, 60 * 60_000)))) {
     return thanks("Too many messages were sent. Please try again later.", 429);
   }
 
@@ -76,6 +80,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
 
   // Bots fill every field, including the hidden one: pretend it worked
   if (controls._gotcha || Object.keys(data).length === 0) return done();
+
+  // Baba's link check: save it the normal way (that's what's being tested), then remove it at once
+  if (siteCheck) {
+    const reference = newReference();
+    const { data: saved, error: testError } = await db
+      .from("site_form_submissions")
+      .insert({ site_id: site.id, workspace_id: site.workspace_id, form_name: formName, data: { ...data, _ref: reference, _site_check: "1" } as unknown as Json, page: null })
+      .select("id")
+      .single();
+    if (testError || !saved) {
+      console.error("[forms] couldn't save the link check's test message:", testError?.message);
+      return thanks("Sorry, your message couldn't be sent. Please try again in a moment.", 500);
+    }
+    await db.from("site_form_submissions").delete().eq("id", saved.id);
+    return done(reference);
+  }
 
   // Caps that don't depend on the sender's IP: per workspace per day
   const dayAgo = new Date(Date.now() - 86_400_000).toISOString();

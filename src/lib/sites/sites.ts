@@ -8,7 +8,8 @@ import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { awsPreviewUrl, isAwsPreviewConfigured, removeAwsPreview, uploadAwsPreview, waitForPreviewRefresh } from "./aws-preview";
-import { checkLiveSite } from "./live-check";
+import { checkLiveSite, type FormTest } from "./live-check";
+import { siteCheckToken } from "./site-check-token";
 import { missingBasePath } from "./placeholders";
 
 /**
@@ -236,7 +237,7 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
   const paths = siteFiles.map((f) => f.path);
   // Open the real link like a visitor (once CloudFront serves the new version), so a site that only
   // breaks once it's online is caught before anyone is given the link
-  const check = await checkLiveSite(url, paths, () => waitForPreviewRefresh(refreshId));
+  const check = await checkLiveSite(url, paths, () => waitForPreviewRefresh(refreshId), formTest(site.slug));
   return { url, siteId: site.id, version, files: paths, name: site.name, check };
 }
 
@@ -258,8 +259,11 @@ export async function restoreSiteVersion(ctx: AppContext, siteId: string, versio
 export async function checkRestoredSite(siteId: string, version: number, restored: { slug: string | null; live: boolean; refreshId?: string }) {
   if (!restored.slug || !restored.live) return null;
   const { data: v } = await getSupabaseAdmin().from("site_versions").select("files").eq("site_id", siteId).eq("version", version).maybeSingle();
-  return checkLiveSite(previewUrl(restored.slug), ((v?.files as string[]) ?? []), () => waitForPreviewRefresh(restored.refreshId));
+  return checkLiveSite(previewUrl(restored.slug), ((v?.files as string[]) ?? []), () => waitForPreviewRefresh(restored.refreshId), formTest(restored.slug));
 }
+
+/** Where a site's forms post, and the signed mark for the link check's test messages (deleted at once, nobody told). */
+export const formTest = (slug: string): FormTest => ({ endpoint: `${serverOrigin()}/api/forms/${slug}`, token: () => siteCheckToken(slug) });
 
 export async function setSiteStatus(ctx: AppContext, siteId: string, status: "preview" | "disabled") {
   if (isAwsPreviewConfigured()) {

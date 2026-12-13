@@ -25,7 +25,71 @@ export type PageReport = {
   failedRequests: string[];
   /** Clicking a link to another page (the way most visitors move around); moved: the address changed */
   navigation?: { to: string; moved: boolean; errorScreen: boolean; scriptErrors: string[] };
+  /** Forms on this page that a test message was sent through (or that couldn't be) */
+  forms?: FormReport[];
 };
+
+/**
+ * A website form tested on the real link: a test message filled in and sent like a visitor would.
+ * sent: it reached Baba and the page after it opened. not-connected: its action is still the
+ * placeholder or another Baba site's; outside: it posts to another site (the preview blocks that);
+ * nothing-happened: pressing send didn't send it; rejected: Baba's form service refused it (detail:
+ * the status); next-missing / next-crashed: the page shown after sending is missing or crashes;
+ * couldnt-fill: a field Baba couldn't fill in (detail says which), so it wasn't sent.
+ */
+export type FormReport = {
+  name: string;
+  outcome: "sent" | "not-connected" | "outside" | "nothing-happened" | "rejected" | "next-missing" | "next-crashed" | "couldnt-fill";
+  detail?: string;
+};
+
+const formProblem = (form: FormReport): string | null => {
+  const named = `the "${form.name}" form`;
+  switch (form.outcome) {
+    case "sent":
+      return null;
+    case "not-connected":
+      return `${named} isn't connected to Baba (its action is "${form.detail ?? ""}"), so visitors' messages go nowhere: its action must be exactly __BABA_FORM_ENDPOINT__ with method="post"`;
+    case "outside":
+      return `${named} sends to another site (${form.detail ?? "unknown"}): the preview blocks that, so visitors' messages are lost. Use action="__BABA_FORM_ENDPOINT__" with method="post"`;
+    case "nothing-happened":
+      return `pressing the send button of ${named} did nothing: no message reached Baba`;
+    case "rejected":
+      return `${named} was sent, but Baba's form service answered ${form.detail ?? "with an error"} instead of taking it`;
+    case "next-missing":
+      return `after sending ${named}, visitors land on a page that doesn't exist (${form.detail ?? "unknown page"})`;
+    case "next-crashed":
+      return `after sending ${named}, the thank-you page turned into the error screen "This page couldn't load"`;
+    case "couldnt-fill":
+      return `Baba couldn't fill in ${named} by itself to test it (${form.detail ?? "a field"}), so it wasn't sent: check it by hand`;
+  }
+};
+
+/** A form as found on the page: raw is its action attribute as written, action the full address it posts to. */
+export type FoundForm = { name: string; raw: string; method: string; action: string };
+
+/**
+ * What to do with a form on the site: "send" a test message (it posts to this site's Baba form
+ * address), report it (connected to nothing, or to another site, which the preview blocks), or
+ * leave it alone (the site's own search, mail links).
+ */
+export function classifyForm(form: FoundForm, site: { siteUrl: string; endpoint?: string }): "send" | FormReport | null {
+  if (form.raw.includes("__BABA_FORM_ENDPOINT__")) return { name: form.name, outcome: "not-connected", detail: form.raw };
+  let target: URL;
+  try {
+    target = new URL(form.action);
+  } catch {
+    return null;
+  }
+  if (target.protocol !== "https:" && target.protocol !== "http:") return null;
+  const address = `${target.origin}${target.pathname}`.replace(/\/+$/, "");
+  if (site.endpoint && address === site.endpoint.replace(/\/+$/, "")) {
+    return form.method === "post" ? "send" : { name: form.name, outcome: "not-connected", detail: `${form.raw} with method="${form.method}"` };
+  }
+  if (/\/api\/forms\//.test(target.pathname)) return site.endpoint ? { name: form.name, outcome: "not-connected", detail: form.raw } : null;
+  if (target.origin === new URL(site.siteUrl).origin) return null;
+  return { name: form.name, outcome: "outside", detail: target.hostname };
+}
 
 const SKIP_SEGMENT = /^(?:_|\+)|^(?:404|500)$/;
 
@@ -67,7 +131,8 @@ function blocking(report: PageReport, siteUrl: string) {
     report.blank ||
     report.scriptErrors.length > 0 ||
     report.failedRequests.some((entry) => essentialFile(entry, siteUrl)) ||
-    Boolean(report.navigation && (!report.navigation.moved || report.navigation.errorScreen || report.navigation.scriptErrors.length > 0))
+    Boolean(report.navigation && (!report.navigation.moved || report.navigation.errorScreen || report.navigation.scriptErrors.length > 0)) ||
+    Boolean(report.forms?.some((form) => form.outcome !== "sent" && form.outcome !== "couldnt-fill"))
   );
 }
 
@@ -88,6 +153,10 @@ function problemsOf(report: PageReport) {
     if (report.navigation.errorScreen) out.push(`${after}: ${CRASH}`);
     for (const e of report.navigation.scriptErrors) out.push(`${after}: script error: ${short(e)}`);
   }
+  for (const form of report.forms ?? []) {
+    const problem = formProblem(form);
+    if (problem) out.push(problem);
+  }
   return out;
 }
 
@@ -107,7 +176,9 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
   const devices = [...new Set(reports.map((r) => r.device))];
   const where = devices.length > 1 ? "on a laptop and phone screen" : `on a ${devices[0] ?? "laptop"} screen`;
   const clicked = reports.some((r) => r.navigation) ? ", and clicked a link between pages" : "";
-  const checked = `Baba's server opened ${pages} page${pages === 1 ? "" : "s"} of the real link in a browser ${where}, like a visitor, waited for each to finish loading${clicked}`;
+  const sent = reports.reduce((n, r) => n + (r.forms ?? []).filter((f) => f.outcome !== "couldnt-fill" && f.outcome !== "not-connected" && f.outcome !== "outside").length, 0);
+  const forms = sent ? `, and sent a test message through ${sent} form${sent === 1 ? "" : "s"} (deleted straight away; nobody was notified)` : "";
+  const checked = `Baba's server opened ${pages} page${pages === 1 ? "" : "s"} of the real link in a browser ${where}, like a visitor, waited for each to finish loading${clicked}${forms}`;
 
   // The same problem on the laptop and the phone is listed once
   const lines = new Map<string, Set<string>>();
