@@ -164,7 +164,7 @@ async function approvalSummary(name: string, input: Input, workspaceId: string) 
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|website_replicate$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 

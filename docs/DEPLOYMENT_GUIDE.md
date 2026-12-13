@@ -557,6 +557,15 @@ How it works: every place that reads a login goes through `credentialSource()` (
 
 Tried in a browser with the real app on the stand-in database (laptop and phone); the migration was tested on a real PostgreSQL. Not yet tried with a real Google or other sign-in refreshing through a shared link.
 
+### C32. Exact website copies (2027-01)
+
+1. Deploy. No database update and no new settings. The server needs Chromium (the Docker image installs it; `CHROMIUM_PATH` overrides where it is). Without it, the tool says so and Baba falls back to website import.
+2. Run `npm run baba:setup` in the Codespace: Baba gets the `website_replicate` tool, and Baba, the Website Builder and the QA Reviewer get the instructions for exact copies.
+
+How it works: `src/lib/site-import/replica.ts` drives the browser (puppeteer-core), `replica-page.ts` is the script that runs inside each page to turn it into a still copy, and `replica-core.ts` holds the parts without a browser (file names, relative links, style sheet rewriting, spotting sign-in and payment forms). The zip has `site/` (plain HTML, published as it is), `screenshots/` of the original and `README.md`.
+
+Tested with a local test website in a real Chromium (the copy's screenshot is identical to the original's, pixel for pixel). Not yet tried with real Claude agents or on real public websites.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

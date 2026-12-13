@@ -55,7 +55,7 @@ export type Renderer = (url: string, deadline: number) => Promise<Got | null>;
 /** Connects only to public addresses: checked for every connection, after DNS. */
 const publicOnly = publicOnlyAgent({ requestMs: LIMITS.requestMs });
 
-function checkAddress(raw: string) {
+export function checkAddress(raw: string) {
   const url = new URL(raw);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Only http and https addresses can be read.");
   if (url.port && url.port !== "80" && url.port !== "443") throw new Error("Only normal web addresses (no special ports) can be read.");

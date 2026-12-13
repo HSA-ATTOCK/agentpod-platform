@@ -10,6 +10,7 @@ import { dbQuery } from "@/lib/integrations/databases";
 import { deleteMemory, memoryText, saveMemory, searchKnowledge } from "@/lib/knowledge/knowledge";
 import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
+import { replicateWebsite } from "@/lib/site-import/replica";
 import { readWebPage } from "@/lib/site-import/read-page";
 import { runWebSearch } from "@/lib/web-search/run";
 import { previewReply } from "@/lib/sites/live-check-core";
@@ -41,6 +42,7 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "request_database_connection",
   "db_query",
   "website_import",
+  "website_replicate",
   "read_web_page",
   "search_web",
 ]);
@@ -67,6 +69,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   request_database_connection: "Asking you to connect a database",
   db_query: "Querying your database (read-only)",
   website_import: "Reading the website: pages, logo, photos and documents",
+  website_replicate: "Copying the website exactly: every page, style, font and picture",
   read_web_page: "Reading a web page",
   search_web: "Searching the web",
 };
@@ -151,6 +154,8 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return await dbQuery(ctx.workspace.id, input);
       case "website_import":
         return await importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
+      case "website_replicate":
+        return await replicateWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
       case "read_web_page":
         return await readWebPage(ctx, str(input, "url"));
       case "search_web":

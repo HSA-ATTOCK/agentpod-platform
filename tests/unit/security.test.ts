@@ -118,6 +118,9 @@ test("website forms: placeholder swap, field limits and safe redirects", () => {
   assert.equal(safeNextPage("thank-you.html"), "thank-you.html");
   assert.equal(safeNextPage("https://evil.example.com"), null, "no off-site redirects");
   assert.equal(safeNextPage("../../etc"), null);
+  // The form inbox never stores passwords or card details, whatever a website sends
+  const secret = cleanFormFields([["email", "a@b.c"], ["password", "hunter2"], ["Pass_word", "x"], ["card_number", "4242"], ["cvc", "123"], ["CVV", "1"], ["cc-exp", "1/30"], ["message", "hi"]]);
+  assert.deepEqual(Object.keys(secret.data), ["email", "message"]);
 });
 
 import { cleanShop, verifyShopifyHmac } from "../../src/lib/integrations/oauth-apps";
