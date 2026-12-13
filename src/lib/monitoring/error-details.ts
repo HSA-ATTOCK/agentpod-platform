@@ -1,6 +1,6 @@
 /**
  * Pure helpers for error reports (no "server-only", so the unit tests can use them):
- * hiding secrets in addresses, grouping repeats of the same error, and the email throttle.
+ * hiding secrets in addresses, grouping repeats of the same error, and the throttle for Sentry.
  */
 
 export type ErrorSource = "server" | "browser" | "baba-task";
@@ -24,7 +24,7 @@ export type ErrorReport = {
   workspace?: { id?: string; name?: string };
   userAgent?: string;
   ip?: string;
-  /** Any other details, shown as a list in the email. */
+  /** Any other details, shown as a list in Admin → Errors. */
   extra?: Record<string, string | number | boolean | null | undefined>;
 };
 
@@ -78,9 +78,9 @@ export function isBrowserNoise(message: string, stack = "") {
 }
 
 /**
- * Decides which errors get an email, so a broken page doesn't send hundreds:
+ * Decides which errors are sent on (to Sentry), so a broken page doesn't send hundreds:
  * the first of each kind goes out straight away; repeats within `windowMs` are only counted and
- * mentioned in the next email about it; and at most `maxPerHour` emails go out in total per hour.
+ * counted for the next one sent; and at most `maxPerHour` go out in total per hour.
  */
 export function createThrottle({ windowMs = 30 * 60_000, maxPerHour = 30, now = () => Date.now() } = {}) {
   const lastSent = new Map<string, { at: number; skipped: number }>();
@@ -88,7 +88,7 @@ export function createThrottle({ windowMs = 30 * 60_000, maxPerHour = 30, now = 
   let droppedOverLimit = 0;
 
   return {
-    /** null: don't email (counted). Otherwise how many repeats were held back since the last email, and how many others were dropped by the hourly limit. */
+    /** null: don't send (counted). Otherwise how many repeats were held back since the last one sent, and how many others were dropped by the hourly limit. */
     take(fingerprint: string): { repeats: number; dropped: number } | null {
       const t = now();
       const seen = lastSent.get(fingerprint);

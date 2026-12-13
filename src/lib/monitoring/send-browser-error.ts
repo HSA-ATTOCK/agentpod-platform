@@ -1,7 +1,7 @@
 import { isBrowserNoise } from "./error-details";
 
 /**
- * Sends an error from the browser to /api/errors (which emails it to the platform owner).
+ * Sends an error from the browser to /api/errors (which records it in Admin → Errors).
  * At most 10 reports per page load, and each different error only once.
  */
 
@@ -21,7 +21,7 @@ export function sendBrowserError(error: unknown, kind: string, extra?: Record<st
         }
       })());
     if (!message || isBrowserNoise(message, err?.stack)) return;
-    // An error with a digest happened on the server, which has already emailed it with more detail
+    // An error with a digest happened on the server, which has already recorded it with more detail
     const digest = err && "digest" in err && (err as { digest: unknown }).digest ? String((err as { digest: unknown }).digest) : undefined;
     if (digest) return;
     if (sent.has(message) || sent.size >= 10) return;

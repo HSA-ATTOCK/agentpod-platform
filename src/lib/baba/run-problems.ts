@@ -3,7 +3,7 @@
  * failed (a website the agent couldn't open, a command that errored, a connected app that refused),
  * an error Claude reported (and maybe retried by itself), in Baba's own thread or a specialist's.
  * Without this they'd only be visible to someone reading the chat. Each one is reported to Admin →
- * Errors and emailed (src/lib/baba/conversations.ts → trackTurn → problem).
+ * Errors (src/lib/baba/conversations.ts → trackTurn → problem).
  *
  * No "server-only" import: the unit tests use this file.
  */

@@ -3,7 +3,7 @@
  * - starts the workflow scheduler, which checks every minute for workflows that are due
  *   (see src/lib/workflows/runner.ts). Turn it off with BABA_SCHEDULER=off (e.g. when an
  *   external cron calls /api/cron/workflows);
- * - starts error emails for errors the app catches and logs (see src/lib/monitoring/server-errors.ts).
+ * - starts recording errors the app catches and logs (see src/lib/monitoring/server-errors.ts).
  */
 export async function register() {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
@@ -20,7 +20,7 @@ export async function register() {
 
 /**
  * Server errors (pages, API routes, server actions, the proxy): one structured log line each
- * (picked up by CloudWatch), an email with the details to ERROR_ALERT_EMAIL (see
+ * (picked up by CloudWatch), an entry with the details in Admin → Errors (see
  * src/lib/monitoring/report-error.ts), and, if ALERT_WEBHOOK_URL is set (e.g. a Slack or Teams
  * incoming webhook), a short message there.
  */

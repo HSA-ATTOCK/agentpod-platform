@@ -8,7 +8,7 @@ const str = (value: unknown, max: number) => (typeof value === "string" && value
 /**
  * POST /api/errors — errors from Baba's pages in the browser (sent by src/instrumentation-client.ts).
  * Body: { message, name?, stack?, kind?, url?, referrer?, digest?, extra? }
- * Emailed to the platform owner with who was signed in. Only accepted from Baba's own pages,
+ * Recorded in Admin → Errors with who was signed in. Only accepted from Baba's own pages,
  * at most 20 a minute per IP address; always answers 204 so a page never retries or shows anything.
  */
 export async function POST(request: Request) {

@@ -282,7 +282,7 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
       }
     },
 
-    /** Something went wrong inside the task, even if it carried on: tell the platform owner (Admin → Errors and email). */
+    /** Something went wrong inside the task, even if it carried on: tell the platform owner (Admin → Errors). */
     problem(problem: RunProblem) {
       void (async () => {
         const task = await currentTaskId().catch(() => undefined);

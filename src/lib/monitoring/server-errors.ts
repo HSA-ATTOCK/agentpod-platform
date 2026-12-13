@@ -6,14 +6,14 @@ import { describeError, errorAlertsOn, reportError } from "./report-error";
  * Many server problems never reach Next.js's error handler: the app catches them, logs them
  * with console.error ("[baba/track] …", "[sites] …") and carries on with a friendly message, or
  * logs a warning with console.warn when it works around a problem ("website import: browser
- * couldn't read …", "reconnecting to Claude"). This also records and emails those, with the logged
+ * couldn't read …", "reconnecting to Claude"). This also records those, with the logged
  * text and the stack trace.
  */
 
 const store = globalThis as unknown as { __babaConsoleWatched?: boolean; __babaReported?: WeakSet<object> };
 const reported = (store.__babaReported ??= new WeakSet<object>());
 
-/** Marks an error as already reported (by onRequestError), so the same error logged by Next.js isn't emailed twice. */
+/** Marks an error as already reported (by onRequestError), so the same error logged by Next.js isn't recorded twice. */
 export function markReported(error: unknown) {
   if (typeof error === "object" && error !== null) reported.add(error);
 }

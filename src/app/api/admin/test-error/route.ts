@@ -2,7 +2,7 @@ import { adminGate } from "@/lib/platform/admin";
 
 /**
  * POST /api/admin/test-error — platform admins only. Throws a real server error on purpose, so it
- * goes the same way as any other server error and you get the error email (see src/instrumentation.ts).
+ * goes the same way as any other server error and it shows up in Admin → Errors (see src/instrumentation.ts).
  * Body: { code } — a few letters that make each test a new error (repeats would be grouped).
  */
 export async function POST(request: Request) {

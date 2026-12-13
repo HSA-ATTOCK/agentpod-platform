@@ -199,7 +199,7 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       return ids.some((id) => askedOk.has(id)) && ids.every((id) => askedOk.has(id) || resolved.has(id));
     };
 
-    // Things that went wrong inside the task, even if it carried on: reported once each (Admin → Errors and email)
+    // Things that went wrong inside the task, even if it carried on: reported once each (Admin → Errors)
     const reportProblems = (problems: RunProblem[]) => {
       for (const problem of problems) {
         if (!problemLog.take(problem)) continue;

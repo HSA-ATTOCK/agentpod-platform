@@ -38,7 +38,7 @@ async function Content() {
       <Section title="Live version" description="The version running now, and the updates on its branch that aren't live yet (checked with GitHub every few minutes).">
         <ReleaseStatus />
       </Section>
-      <Section title="Error emails" description="Every server error, browser error and failed task is emailed with the details. Send a test to check it arrives.">
+      <Section title="Errors" description="Every server error, browser error and failed task is saved in Admin → Errors with the details (no emails). Send a test to check it shows up.">
         <ErrorEmailTest status={errorAlertsStatus()} />
       </Section>
       <Section title="Recent failed executions">

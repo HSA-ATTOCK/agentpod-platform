@@ -1,6 +1,6 @@
 /**
  * Runs in the browser before Baba's pages become interactive: sends errors that happen in the
- * browser to /api/errors, which emails them to the platform owner (see src/lib/monitoring).
+ * browser to /api/errors, which records them in Admin → Errors (see src/lib/monitoring).
  * Covers crashes, failed promises and errors the pages log. Errors that show the
  * "Something went wrong" screen are sent by that screen (src/components/ui/error-screen.tsx).
  */
@@ -20,7 +20,7 @@ if (process.env.NODE_ENV === "production" || process.env.NEXT_PUBLIC_ERROR_ALERT
     // "Error sending confirmation email" on sign-up), which never become a crash or a log line.
     // Reported: Supabase answering 5xx, or 429 for sign-in and email limits, or refusing a database
     // read or write (400 or 403, e.g. "permission denied for table …"); Baba's own API answering 5xx
-    // with a handled message (a 5xx without one was thrown on the server, which has emailed it already).
+    // with a handled message (a 5xx without one was thrown on the server, which has recorded it already).
     // Never the request body (it can hold passwords).
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.replace(/\/$/, "");
     const originalFetch = window.fetch.bind(window);

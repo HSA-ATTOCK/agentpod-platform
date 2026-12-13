@@ -1,6 +1,4 @@
 import "server-only";
-import { errorReportEmail } from "@/lib/email/templates";
-import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
 import { serverOrigin } from "@/lib/origin";
 import { insightsDb } from "@/lib/insights/db";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -8,19 +6,16 @@ import { createThrottle, errorFingerprint, redactText, redactUrl, trimStack, typ
 import { parseSentryDsn, sentryEnvelope } from "./sentry";
 
 /**
- * Emails the platform owner about errors anywhere in Baba: server pages and API routes, the browser,
- * errors the app catches and logs, and Baba tasks that fail.
+ * Records errors from anywhere in Baba (server pages and API routes, the browser, errors the app
+ * catches and logs, Baba tasks that fail) in Admin → Errors, grouped by kind with a count and the
+ * latest details. They are NOT emailed (too many emails): check Admin → Errors instead.
  *
- * Who gets it: ERROR_ALERT_EMAIL (one address, or several separated by commas), else GMAIL_USER.
  * When: in production (the live app). In development only with ERROR_ALERTS=on; ERROR_ALERTS=off turns it off.
- * Repeats of one error are grouped (one email per error every 30 minutes, at most 30 emails an hour).
- * Every error (repeats included) is also counted in Admin → Errors, and sent to Sentry when
- * SENTRY_DSN is set (each kind at most once a minute, at most 100 an hour).
+ * Also sent to Sentry when SENTRY_DSN is set (each kind at most once a minute, at most 100 an hour).
  * Never throws: reporting an error must not cause another one.
  */
 
-const store = globalThis as unknown as { __babaErrorThrottle?: ReturnType<typeof createThrottle>; __babaSentryThrottle?: ReturnType<typeof createThrottle> };
-const throttle = (store.__babaErrorThrottle ??= createThrottle());
+const store = globalThis as unknown as { __babaSentryThrottle?: ReturnType<typeof createThrottle> };
 const sentryThrottle = (store.__babaSentryThrottle ??= createThrottle({ windowMs: 60_000, maxPerHour: 100 }));
 
 const SOURCE_LABEL: Record<ErrorReport["source"], string> = {
@@ -35,16 +30,9 @@ export function errorAlertsOn() {
   return process.env.NODE_ENV === "production" || setting === "on";
 }
 
-function recipients() {
-  return (process.env.ERROR_ALERT_EMAIL || process.env.GMAIL_USER || "")
-    .split(",")
-    .map((s) => s.trim())
-    .filter((s) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s));
-}
-
-/** Whether error emails will go out, and to whom (shown to platform admins on System health). */
+/** Whether errors are being recorded here, and whether Sentry gets them too (shown on System health). */
 export function errorAlertsStatus() {
-  return { on: errorAlertsOn(), emailConfigured: isEmailConfigured(), recipients: recipients(), fromSetting: Boolean(process.env.ERROR_ALERT_EMAIL) };
+  return { on: errorAlertsOn(), sentry: Boolean(parseSentryDsn(process.env.SENTRY_DSN)) };
 }
 
 /** Plain-text error details from anything that was thrown. */
@@ -70,7 +58,7 @@ export function describeError(error: unknown): Pick<ErrorReport, "message" | "na
   return { message: String(error) };
 }
 
-function rowsFor(report: ErrorReport, repeats: number, dropped: number) {
+function rowsFor(report: ErrorReport) {
   const rows: { label: string; value: string }[] = [];
   const add = (label: string, value: string | number | boolean | null | undefined) => {
     if (value !== undefined && value !== null && value !== "") rows.push({ label, value: redactText(String(value)).slice(0, 2000) });
@@ -89,55 +77,16 @@ function rowsFor(report: ErrorReport, repeats: number, dropped: number) {
   add("Error reference", report.digest);
   add("When (UTC)", new Date().toISOString().replace("T", " ").slice(0, 19));
   add("App", `${serverOrigin()} · version ${process.env.BABA_VERSION ?? "dev"} · ${process.env.NODE_ENV}`);
-  if (repeats > 0) add("Repeats", `Happened ${repeats} more time${repeats === 1 ? "" : "s"} since the last email about it (repeats are grouped).`);
-  if (dropped > 0) add("Not emailed", `${dropped} other error${dropped === 1 ? " was" : "s were"} not emailed because of the limit of 30 emails an hour. See the server logs (CloudWatch).`);
   return rows;
 }
 
-/** Logs the error and, if it's new (not a repeat in the last 30 minutes), emails it. */
+/** Records the error in Admin → Errors (and Sentry when set up). Never emailed. */
 export async function reportError(report: ErrorReport): Promise<void> {
   try {
     const message = redactText(report.message || "Unknown error").slice(0, 2000);
     const fingerprint = errorFingerprint({ ...report, message });
     if (!errorAlertsOn()) return;
     await Promise.all([recordError(report, message, fingerprint), sendToSentry(report, message, fingerprint)]);
-    if (!isEmailConfigured()) return;
-    const to = recipients();
-    if (!to.length) return;
-    const allowed = throttle.take(fingerprint);
-    if (!allowed) return;
-
-    const where = report.route ?? (report.url ? redactUrl(report.url) : undefined);
-    // A task's errors say what failed ("Baba task · A tool failed: web_fetch")
-    const label = report.source === "baba-task" && report.name ? `${SOURCE_LABEL[report.source]} · ${report.name}` : SOURCE_LABEL[report.source];
-    const subject = `[Baba error] ${label}${report.source === "baba-task" ? "" : where ? ` on ${where}` : ""}: ${message.slice(0, 90)}`;
-    const summary =
-      report.source === "browser"
-        ? "A page in Baba had an error in someone's browser. These details were sent by that browser."
-        : report.source === "baba-task" && report.name === "Task failed"
-          ? "A Baba task ended with an error. The person who asked was also told by email (if their notifications are on)."
-          : report.source === "baba-task"
-            ? "Something went wrong inside a Baba task (a tool, a website it tried to open, a specialist, or Claude itself). The task may have carried on, so the person who asked may not have noticed. Open the chat to see what happened."
-            : "Baba's server had an error while handling a request.";
-    // A button to open the page (not for API calls other than GET: opening those shows nothing useful)
-    const openable = report.method === undefined || report.method === "GET";
-    const url = !openable
-      ? undefined
-      : report.url && /^https?:\/\//.test(report.url)
-        ? redactUrl(report.url)
-        : report.route?.startsWith("/") && !report.route.includes("[")
-          ? `${serverOrigin()}${report.route}`
-          : undefined;
-    const email = errorReportEmail({
-      to: to.join(", "),
-      subject,
-      heading: `${label}: ${message.slice(0, 140)}`,
-      summary,
-      rows: rowsFor({ ...report, message }, allowed.repeats, allowed.dropped),
-      stack: report.stack ? redactText(trimStack(report.stack, 60) ?? "") : undefined,
-      url,
-    });
-    await sendEmail(email);
   } catch {
     // Reporting must never break anything
   }
@@ -148,7 +97,7 @@ async function recordError(report: ErrorReport, message: string, fingerprint: st
   if (!isAdminConfigured()) return;
   try {
     const details: Record<string, string> = {};
-    for (const row of rowsFor({ ...report, message }, 0, 0)) details[row.label] = row.value.slice(0, 1000);
+    for (const row of rowsFor({ ...report, message })) details[row.label] = row.value.slice(0, 1000);
     if (report.stack) details.Stack = redactText(trimStack(report.stack, 40) ?? "").slice(0, 8000);
     const location = report.route ?? (report.url ? redactUrl(report.url) : undefined);
     const { error } = await insightsDb().rpc("record_error", {
@@ -158,7 +107,7 @@ async function recordError(report: ErrorReport, message: string, fingerprint: st
       p_location: location?.slice(0, 500) ?? null,
       p_details: details,
     });
-    // Missing function (the Insights SQL hasn't been run yet): emails still work
+    // Missing function (the Insights SQL hasn't been run yet): nothing to record into
     if (error && error.code !== "PGRST202" && error.code !== "42883") console.warn("[errors]", error.message);
   } catch {
     // Reporting must never break anything
