@@ -14,6 +14,8 @@ import { replicateWebsite } from "@/lib/site-import/replica";
 import { readWebPage } from "@/lib/site-import/read-page";
 import { weeklySummaryText } from "@/lib/briefing/weekly";
 import { reviewCommentsForBaba } from "@/lib/sites/review-server";
+import { cleanTarget, whenText } from "@/lib/sites/schedule-update";
+import { scheduledUpdatesForBaba, scheduleForBaba } from "@/lib/sites/scheduled-updates";
 import { runWebSearch } from "@/lib/web-search/run";
 import { previewReply } from "@/lib/sites/live-check-core";
 import { checkRestoredSite, listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
@@ -49,13 +51,15 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "search_web",
   "weekly_summary",
   "site_review_comments",
+  "site_schedule_update",
+  "site_scheduled_updates",
 ]);
 
 /** Changes a person must approve first. */
-export const WORKSPACE_NEEDS_APPROVAL = new Set(["memory_delete", "site_restore_version", "workflow_checkpoint", "site_publish_production", "site_connect_domain"]);
+export const WORKSPACE_NEEDS_APPROVAL = new Set(["memory_delete", "site_restore_version", "workflow_checkpoint", "site_publish_production", "site_connect_domain", "site_schedule_update"]);
 
 /** Actions only contributors (not viewers) may take; managers for site rollbacks. */
-const WRITE_TOOLS = new Set(["memory_save", "memory_delete", "site_publish_preview", "site_restore_version", "site_publish_production", "site_connect_domain"]);
+const WRITE_TOOLS = new Set(["memory_save", "memory_delete", "site_publish_preview", "site_restore_version", "site_publish_production", "site_connect_domain", "site_schedule_update"]);
 
 export const WORKSPACE_LABELS: Record<string, string> = {
   workflow_checkpoint: "Waiting for your go-ahead",
@@ -78,6 +82,8 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   search_web: "Searching the web",
   weekly_summary: "Adding up what Baba did this week",
   site_review_comments: "Reading your client's comments",
+  site_schedule_update: "Scheduling a website change",
+  site_scheduled_updates: "Checking scheduled website changes",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -85,6 +91,11 @@ export function workspaceApprovalSummary(name: string, input: Input) {
   if (name === "workflow_checkpoint") return str(input, "summary").slice(0, 2000) || "Continue with the next step";
   if (name === "memory_delete") return `Delete memory entry ${str(input, "id")}`;
   if (name === "site_restore_version") return `Make version ${String(input.version)} the live preview of site ${str(input, "site_id")}`;
+  if (name === "site_schedule_update") {
+    const when = new Date(str(input, "run_at"));
+    const at = Number.isNaN(when.getTime()) ? str(input, "run_at") || "(no time given)" : whenText(when);
+    return `On ${at}, put version ${String(input.version)} of site ${str(input, "site_id")} on ${cleanTarget(input.target) === "live" ? "the live website" : "the preview link"}`;
+  }
   if (name === "site_connect_domain") return `Connect the domain ${str(input, "domain") || "(none given)"} to live site ${str(input, "site_id")}. Baba asks for a security certificate and shows the DNS records to add at your domain's provider.`;
   return name;
 }
@@ -166,6 +177,10 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return await readWebPage(ctx, str(input, "url"));
       case "search_web":
         return await runWebSearch({ workspaceId: ctx.workspace.id, userId: ctx.user.id, conversationId: scope.conversationId }, str(input, "query"));
+      case "site_schedule_update":
+        return { text: await scheduleForBaba(ctx, input), isError: false };
+      case "site_scheduled_updates":
+        return { text: await scheduledUpdatesForBaba(ctx, input), isError: false };
       case "site_review_comments":
         return { text: await reviewCommentsForBaba(ctx, str(input, "site_id")), isError: false };
       case "weekly_summary":

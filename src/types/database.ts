@@ -1815,6 +1815,54 @@ export type Database = {
         }
         Relationships: []
       }
+      site_scheduled_updates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          error: string | null
+          id: string
+          note: string | null
+          run_at: string
+          site_id: string
+          started_at: string | null
+          status: string
+          target: string
+          version: number
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          error?: string | null
+          id?: string
+          note?: string | null
+          run_at: string
+          site_id: string
+          started_at?: string | null
+          status?: string
+          target?: string
+          version: number
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          error?: string | null
+          id?: string
+          note?: string | null
+          run_at?: string
+          site_id?: string
+          started_at?: string | null
+          status?: string
+          target?: string
+          version?: number
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_comments: {
         Row: {
           body: string

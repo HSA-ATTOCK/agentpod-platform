@@ -26,6 +26,10 @@ export function startScheduler() {
     void import("@/lib/baba/follower")
       .then(({ followRunningTasks }) => followRunningTasks())
       .catch((error) => console.error("[baba/follow] check failed:", error));
+    // Scheduled website changes that are due ("version 4 live on 20 December at 9:00")
+    void import("@/lib/sites/scheduled-updates")
+      .then(({ runDueSiteUpdates }) => runDueSiteUpdates())
+      .catch((error) => console.error("[sites/schedule] check failed:", error));
     // Scheduled social media posts that are due (checked every minute so they go out on time)
     void import("@/lib/integrations/social")
       .then(({ runDueSocialPosts }) => runDueSocialPosts())

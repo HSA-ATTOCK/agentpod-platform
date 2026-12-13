@@ -89,3 +89,31 @@ create index if not exists site_review_comments_workspace_idx on public.site_rev
 alter table public.site_review_comments enable row level security;
 revoke all on public.site_review_comments from anon, authenticated;
 grant select, insert, update, delete on public.site_review_comments to service_role;
+
+-- site_scheduled_updates: a website change set for a later time ("put version 4 live on
+--   20 December at 9:00, and version 3 back on 2 January"). target 'preview' = the preview link,
+--   'live' = the live address. Baba's server checks every minute and runs due ones as the person
+--   who scheduled them (while they are still an owner or admin). Only Baba's server reads and writes it.
+create table if not exists public.site_scheduled_updates (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  version int not null check (version > 0),
+  target text not null default 'preview' check (target in ('preview', 'live')),
+  run_at timestamptz not null,
+  status text not null default 'pending' check (status in ('pending', 'running', 'done', 'failed', 'cancelled')),
+  note text check (char_length(note) <= 300),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  started_at timestamptz,
+  done_at timestamptz,
+  error text check (char_length(error) <= 500)
+);
+
+create index if not exists site_scheduled_updates_due_idx on public.site_scheduled_updates (run_at) where status = 'pending';
+create index if not exists site_scheduled_updates_site_idx on public.site_scheduled_updates (site_id, run_at desc);
+create index if not exists site_scheduled_updates_workspace_idx on public.site_scheduled_updates (workspace_id);
+
+alter table public.site_scheduled_updates enable row level security;
+revoke all on public.site_scheduled_updates from anon, authenticated;
+grant select, insert, update, delete on public.site_scheduled_updates to service_role;
