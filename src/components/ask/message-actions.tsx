@@ -1,7 +1,7 @@
 "use client";
 
 import { SaveTemplate } from "./task-templates";
-import { Check, Copy, Repeat, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, MessageSquarePlus, Repeat, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -38,6 +38,10 @@ type MessageActionsProps = {
   template?: { workspaceId: string; request: string };
   /** "Make it a workflow": opens Workflows with this request filled in to run every week. */
   workflowHref?: string;
+  /** Opens the box to leave a comment on this message for the team (and Baba). */
+  onComment?: () => void;
+  /** Comments already on this message (keeps the actions visible when there are some). */
+  commentCount?: number;
 };
 
 const NOTE_MAX = 2000;
@@ -66,7 +70,7 @@ async function send(feedback: MessageFeedback, rating: Rating | null, note: stri
  * same thumb again takes it away. Ratings come back after a reload, and the platform admin sees
  * them on Admin → Feedback.
  */
-export function MessageActions({ copyText, onRetry, feedback, template, workflowHref }: MessageActionsProps) {
+export function MessageActions({ copyText, onRetry, feedback, template, workflowHref, onComment, commentCount = 0 }: MessageActionsProps) {
   const [copied, setCopied] = useState(false);
   // While saving, the click shows straight away; the saved value takes over when it's back
   const [pending, setPending] = useState<{ value: FeedbackValue | null } | null>(null);
@@ -172,6 +176,11 @@ export function MessageActions({ copyText, onRetry, feedback, template, workflow
           <Link href={workflowHref} aria-label="Make it a workflow (run this every week)" title="Make it a workflow" className={actionButton}>
             <Repeat aria-hidden="true" className="size-4" />
           </Link>
+        )}
+        {onComment && (
+          <button type="button" onClick={onComment} aria-label={commentCount ? `Add a comment (${commentCount} so far)` : "Add a comment"} title="Comment" className={actionButton}>
+            <MessageSquarePlus aria-hidden="true" className="size-4" />
+          </button>
         )}
         {template && <SaveTemplate workspaceId={template.workspaceId} request={template.request} buttonClassName={actionButton} />}
         {feedback && (

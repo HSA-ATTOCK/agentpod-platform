@@ -1665,6 +1665,42 @@ export type Database = {
         }
         Relationships: []
       }
+      message_comments: {
+        Row: {
+          body: string
+          conversation_id: string
+          created_at: string
+          excerpt: string
+          id: string
+          item_id: string
+          sent_at: string | null
+          user_id: string | null
+          workspace_id: string
+        }
+        Insert: {
+          body: string
+          conversation_id: string
+          created_at?: string
+          excerpt?: string
+          id?: string
+          item_id: string
+          sent_at?: string | null
+          user_id?: string | null
+          workspace_id: string
+        }
+        Update: {
+          body?: string
+          conversation_id?: string
+          created_at?: string
+          excerpt?: string
+          id?: string
+          item_id?: string
+          sent_at?: string | null
+          user_id?: string | null
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       task_templates: {
         Row: {
           created_at: string

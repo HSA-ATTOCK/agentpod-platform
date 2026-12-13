@@ -32,6 +32,7 @@ import { WhatsAppRequestCard } from "./whatsapp-card";
 import { VercelRequestCard } from "./vercel-card";
 import { MarkdownReply } from "./markdown-reply";
 import { MessageActions, type FeedbackValue } from "./message-actions";
+import { MessageComments, useChatComments } from "./message-comments";
 import { TaskTime } from "./task-time";
 import { ToolApprovalCard } from "./tool-approval-card";
 import { WorkingStatus } from "./working-status";
@@ -233,6 +234,9 @@ export function MessageList({
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const [showJump, setShowJump] = useState(false);
+  // Teammates' comments on Baba's messages; reloaded when a task starts or ends (sending marks them seen)
+  const { comments, reload: reloadComments } = useChatComments(workspaceId ?? "", workspaceId ? conversationId : undefined, working);
+  const [commentingOn, setCommentingOn] = useState<string | null>(null);
 
   function scrollToBottom(behavior: ScrollBehavior = "smooth") {
     const el = scrollRef.current;
@@ -350,6 +354,21 @@ export function MessageList({
                     }}
                     template={canWrite && workspaceId ? { workspaceId, request: askedBefore(items, index) } : undefined}
                     workflowHref={canWrite && askedBefore(items, index).trim() ? workflowLinkFromChat(routes.workflows, askedBefore(items, index), cost?.cents ?? 0) : undefined}
+                    onComment={canWrite && workspaceId ? () => setCommentingOn(item.id) : undefined}
+                    commentCount={comments.filter((c) => c.itemId === item.id).length}
+                  />
+                )}
+                {workspaceId && WITH_ACTIONS.has(item.type) && (
+                  <MessageComments
+                    workspaceId={workspaceId}
+                    conversationId={conversationId}
+                    itemId={item.id}
+                    comments={comments.filter((c) => c.itemId === item.id)}
+                    canWrite={canWrite}
+                    canManage={canManage}
+                    open={commentingOn === item.id}
+                    onClose={() => setCommentingOn(null)}
+                    onChanged={reloadComments}
                   />
                 )}
               </BabaRow>

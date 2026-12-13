@@ -53,3 +53,24 @@ create index if not exists task_templates_workspace_idx on public.task_templates
 alter table public.task_templates enable row level security;
 revoke all on public.task_templates from anon, authenticated;
 grant select, insert, update, delete on public.task_templates to service_role;
+
+-- message_comments: notes teammates leave on one of Baba's replies (or a file it made) in a chat.
+--   The ones not sent yet go to Baba with the next message in that chat (sent_at is then set).
+--   item_id is the chat item's id (conversation_items.client_id). Checked by the app's API.
+create table if not exists public.message_comments (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  conversation_id uuid not null references public.conversations (id) on delete cascade,
+  item_id text not null check (char_length(item_id) between 1 and 200),
+  excerpt text not null default '' check (char_length(excerpt) <= 200),
+  body text not null check (char_length(body) between 1 and 2000),
+  user_id uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  sent_at timestamptz
+);
+
+create index if not exists message_comments_conversation_idx on public.message_comments (conversation_id, created_at);
+
+alter table public.message_comments enable row level security;
+revoke all on public.message_comments from anon, authenticated;
+grant select, insert, update, delete on public.message_comments to service_role;

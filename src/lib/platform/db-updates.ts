@@ -40,7 +40,7 @@ export const DATABASE_UPDATES: { file: string; tables: string[] }[] = [
   { file: "20270115090000_support_access.sql", tables: ["support_access"] },
   { file: "20270116090000_chat_agent_models.sql", tables: ["agent_team_copies"] },
   { file: "20270117090000_integration_shares.sql", tables: ["integration_shares"] },
-  { file: "20270118090000_workspace_controls.sql", tables: ["workspace_controls", "chat_cap_raises", "task_templates"] },
+  { file: "20270118090000_workspace_controls.sql", tables: ["workspace_controls", "chat_cap_raises", "task_templates", "message_comments"] },
 ];
 
 /** True when Supabase says a table doesn't exist (its database update hasn't been run). */

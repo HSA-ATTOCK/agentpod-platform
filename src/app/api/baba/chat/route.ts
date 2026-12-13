@@ -1,4 +1,5 @@
 import { VOICE_NOTE } from "@/lib/talk";
+import { takeUnsentComments } from "@/lib/chat/comments-server";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { syncSessionTools } from "@/lib/baba/agent-sync";
 import {
@@ -272,6 +273,8 @@ export async function POST(request: Request) {
           }
           message += `\n\n[Files I attached, available in your workspace (read-only; copy before editing):\n${paths.join("\n")}]`;
         }
+        // Comments teammates left on earlier replies, not sent to Baba yet
+        message += await takeUnsentComments(conversation.id).catch(() => "");
         message += blockedAgentsNote(blockedAgents);
         // Talk mode: the answer is read out loud
         if (body.voice === true) message += VOICE_NOTE;
