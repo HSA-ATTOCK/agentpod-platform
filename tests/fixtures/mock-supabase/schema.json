@@ -2,6 +2,7 @@
  "tables": {
   "conversation_items": {
    "columns": {
+    "by_support": "boolean",
     "client_id": "string",
     "conversation_id": "string",
     "created_at": "string",
@@ -835,6 +836,15 @@
     "day": "string",
     "visitor": "string",
     "key": "string"
+   },
+   "relationships": []
+  },
+  "support_access": {
+   "columns": {
+    "workspace_id": "string",
+    "user_id": "string",
+    "joined_at": "string",
+    "expires_at": "string"
    },
    "relationships": []
   }

@@ -26,6 +26,8 @@ import {
   type AdminWorkspaceDetail,
 } from "@/lib/platform/admin-workspace";
 import { cn } from "@/lib/utils";
+import { SupportAccess, type SupportState } from "@/components/admin/support-access";
+import { supportStatus } from "@/lib/platform/support-access";
 
 export const metadata: Metadata = { title: "Workspace" };
 
@@ -51,19 +53,22 @@ async function Content({ params, searchParams }: PageProps<"/admin/workspaces/[i
   const tab: Tab = TABS.find(([key]) => key === one(query.tab))?.[0] ?? "chats";
   const base = `${routes.admin}/workspaces/${ws.id}`;
   const owner = ws.members.find((m) => m.role === "owner");
+  const support = await supportStatus(ctx, ws.id);
+  const supportState: SupportState = support ? { kind: "support", expiresAt: support.expiresAt } : ws.members.some((m) => m.userId === ctx.user.id) ? { kind: "member" } : { kind: "none" };
 
   return (
     <div className="space-y-6">
       <Link href={`${routes.admin}/workspaces`} className="text-xs text-muted hover:text-foreground">
         ← All workspaces
       </Link>
-      <PageHeader title={ws.name} description={`Owner: ${owner?.email ?? "none"} · read-only view · your visits are recorded in the Audit log`} />
+      <PageHeader title={ws.name} description={`Owner: ${owner?.email ?? "none"} · your visits are recorded in the Audit log`} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Chats" value={ws.chats} />
         <Stat label="People" value={ws.members.length} />
         <Stat label="Spent this month" value={formatCents(ws.spendMonthCents)} hint={`Their own limit: $${ws.ownMonthlyLimitUsd}/month`} />
         <Stat label="Spent in all" value={formatCents(ws.spendTotalCents)} hint={`Created ${new Date(ws.createdAt).toISOString().slice(0, 10)}`} />
       </div>
+      <SupportAccess workspaceId={ws.id} workspaceName={ws.name} state={supportState} />
       <nav aria-label="Workspace sections" className="flex gap-1 overflow-x-auto border-b border-border pb-2">
         {TABS.map(([key, label]) => (
           <Link

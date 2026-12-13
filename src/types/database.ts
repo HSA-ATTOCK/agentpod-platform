@@ -19,6 +19,7 @@ export type Database = {
     Tables: {
       conversation_items: {
         Row: {
+          by_support: boolean
           client_id: string
           conversation_id: string
           created_at: string
@@ -30,6 +31,7 @@ export type Database = {
           workspace_id: string
         }
         Insert: {
+          by_support?: boolean
           client_id: string
           conversation_id: string
           created_at?: string
@@ -41,6 +43,7 @@ export type Database = {
           workspace_id: string
         }
         Update: {
+          by_support?: boolean
           client_id?: string
           conversation_id?: string
           created_at?: string
@@ -1587,6 +1590,27 @@ export type Database = {
           day?: string
           visitor?: string
           key?: string
+        }
+        Relationships: []
+      }
+      support_access: {
+        Row: {
+          workspace_id: string
+          user_id: string
+          joined_at: string
+          expires_at: string
+        }
+        Insert: {
+          workspace_id: string
+          user_id: string
+          joined_at?: string
+          expires_at: string
+        }
+        Update: {
+          workspace_id?: string
+          user_id?: string
+          joined_at?: string
+          expires_at?: string
         }
         Relationships: []
       }

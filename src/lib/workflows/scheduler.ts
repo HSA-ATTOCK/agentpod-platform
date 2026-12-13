@@ -48,6 +48,10 @@ export function startScheduler() {
       void import("@/lib/sites/visits")
         .then(({ pruneVisits }) => pruneVisits())
         .catch((error) => console.error("[sites] visitor clean-up failed:", error));
+      // Baba support access to customers' workspaces runs out after 24 hours
+      void import("@/lib/platform/support-access")
+        .then(({ pruneSupportAccess }) => pruneSupportAccess())
+        .catch((error) => console.error("[support] clean-up failed:", error));
     }
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {

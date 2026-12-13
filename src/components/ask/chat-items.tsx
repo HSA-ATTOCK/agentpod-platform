@@ -30,6 +30,11 @@ export function UserMessage({ item, onEdit }: { item: ItemOf<"user">; onEdit?: (
         </button>
       )}
       <div className="flex max-w-[85%] flex-col gap-2 rounded-card border border-border bg-surface-raised p-4 sm:max-w-2xl">
+        {item.bySupport && (
+          <p className="self-start rounded-full bg-info/10 px-2 py-0.5 text-xs font-medium text-info" title="Sent by Baba support, who joined this workspace to help">
+            Baba support
+          </p>
+        )}
         {item.attachments.length > 0 && (
           <ul className="flex flex-wrap gap-1.5" aria-label="Attached files">
             {item.attachments.map((file) => (

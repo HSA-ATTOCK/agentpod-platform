@@ -77,6 +77,8 @@ export type ChatItem =
        * switched it to another model. The last message that has one says what the chat runs on.
        */
       model?: ChatModelChoice | null;
+      /** Sent by Baba support (a platform administrator who joined the workspace). Set only from the database. */
+      bySupport?: boolean;
     }
   | { id: string; type: "progress"; title: string; steps: TaskStep[] }
   | { id: string; type: "sources"; sources: ChatSource[]; totalCount: number }

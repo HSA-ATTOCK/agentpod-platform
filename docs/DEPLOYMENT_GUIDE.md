@@ -525,6 +525,20 @@ How it works:
 
 Tried against the stand-in database with the real app and real Chromium (publish, open, form message, delete; daily checks over several days). Not yet tried with real CloudFront, real Vercel or Cloudflare addresses, the Docker image's Chromium, real Gmail, push or Stripe. Websites on a path of someone else's domain (for example `6wix.com/bb`) aren't checked daily yet.
 
+### C29. Website visitor counts and admin support access (2027-01)
+
+1. Run the migrations in the Supabase SQL editor, in this order:
+   - `supabase/migrations/20270114090000_site_visits.sql`: `site_visit_days` (counts per website, day, page and source) and `site_visitors` (who was already counted today: a daily-changing hash, kept two days), and the function `record_site_visit` (server only).
+   - `supabase/migrations/20270115090000_support_access.sql`: `support_access` (which platform admin joined which workspace as Baba support, until when; server only) and the column `conversation_items.by_support` with the trigger that sets it.
+   Until they're run, visitor counts and support access are switched off (one warning each time the server starts) and everything else works.
+2. Deploy. No new settings and no `npm run baba:setup`.
+
+**Visitor counts.** Every published page (preview, live, Vercel and Cloudflare copies) gets a tiny inline script plus a `<noscript>` image that loads `/api/visits/<site>?p=<page>&r=<referring site>`. The answer is always a 1×1 GIF that is never cached. No cookies are set, and the internet address is only used, together with the browser name, the website and the date, in a keyed hash that changes every day (so a visitor is counted once a day and can't be followed from one day to the next). Robots, headless browsers and Baba's own daily checks aren't counted. At most 120 page views a minute per address per website and 3000 a minute per website. Visitor ids older than yesterday and counts older than 400 days are deleted hourly. Websites already published start counting the next time they're published. Code: `src/lib/sites/visits-core.ts`, `visits.ts`, `src/app/api/visits/[slug]/route.ts`, `src/components/sites/visitors-card.tsx`.
+
+**Admin support access.** Admin → Workspaces → a workspace (or one of its chats) → **Join to use its chats** (`POST /api/admin/workspaces/<id>/support`, platform admins only). It adds the admin as an ordinary **member** of that workspace for 24 hours, tells its owners (bell and email), and writes `admin.support_joined` to the workspace's own audit log. The admin then uses the normal chat screen. A banner shows while they're in, with **Leave** (`admin.support_left`). Each chat message written by someone with running support access is marked `by_support` by a database trigger. The app can't set, clear or fake the mark, and the chat shows **Baba support** on those messages. Expired access is removed hourly. An admin who was already a real member is never removed. Code: `src/lib/platform/support-access-core.ts`, `support-access.ts`, `src/components/admin/support-access.tsx`, `src/components/layout/support-banner.tsx`.
+
+Both were tried in a browser with the real app on the stand-in database (laptop and phone). The migrations' database rules were tested on a real PostgreSQL. Not yet tried on a real published website or with a real Baba reply to a support message.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

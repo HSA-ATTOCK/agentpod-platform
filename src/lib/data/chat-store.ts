@@ -23,11 +23,30 @@ export async function createConversation(input: { id: string; workspaceId: strin
 export async function loadConversationItems(conversationId: string): Promise<ChatItem[]> {
   const { data, error } = await getSupabaseBrowser()
     .from("conversation_items")
-    .select("data")
+    .select("data, by_support")
     .eq("conversation_id", conversationId)
     .order("position", { ascending: true });
   if (error) throw new Error("Couldn't load this conversation.");
-  return data.map((row) => row.data as unknown as ChatItem);
+  return data.map((row) => withSupportMark(row.data as unknown as ChatItem, row.by_support));
+}
+
+/**
+ * "Baba support" on a message comes only from the database's by_support column, which the database
+ * sets itself (migration 20270115090000_support_access.sql): whatever the saved data says is ignored.
+ */
+function withSupportMark(item: ChatItem, bySupport: boolean | null | undefined): ChatItem {
+  if (item.type !== "user") return item;
+  const { bySupport: _ignored, ...rest } = item;
+  void _ignored;
+  return bySupport === true ? { ...rest, bySupport: true } : rest;
+}
+
+/** The mark is never saved inside the message itself. */
+function withoutSupportMark(item: ChatItem): ChatItem {
+  if (item.type !== "user" || !("bySupport" in item)) return item;
+  const { bySupport: _ignored, ...rest } = item;
+  void _ignored;
+  return rest;
 }
 
 /** Inserts new items and updates changed ones (matched by the item's own id). */
@@ -41,7 +60,7 @@ export async function saveConversationItems(conversationId: string, workspaceId:
         workspace_id: workspaceId,
         client_id: item.id,
         type: item.type,
-        data: item as unknown as Json,
+        data: withoutSupportMark(item) as unknown as Json,
       })),
       { onConflict: "conversation_id,client_id" },
     );

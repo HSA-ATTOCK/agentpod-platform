@@ -13,13 +13,16 @@ import { formatCents } from "@/lib/format";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
 import { adminTranscript, withoutTokens } from "@/lib/platform/admin-transcript";
 import { getAdminChat, getAdminWorkspace, recordAdminView } from "@/lib/platform/admin-workspace";
+import { SupportAccess, type SupportState } from "@/components/admin/support-access";
+import { supportStatus } from "@/lib/platform/support-access";
 
 export const metadata: Metadata = { title: "Chat" };
 
 async function Content({ params }: PageProps<"/admin/workspaces/[id]/chats/[chatId]">) {
   const [ctx, { id, chatId }] = await Promise.all([requirePlatformAdmin(), params]);
-  const [ws, chat] = await Promise.all([getAdminWorkspace(ctx, id), getAdminChat(ctx, id, chatId)]);
+  const [ws, chat, support] = await Promise.all([getAdminWorkspace(ctx, id), getAdminChat(ctx, id, chatId), supportStatus(ctx, id)]);
   if (!ws || !chat) notFound();
+  const supportState: SupportState = support ? { kind: "support", expiresAt: support.expiresAt } : ws.members.some((m) => m.userId === ctx.user.id) ? { kind: "member" } : { kind: "none" };
   after(() => recordAdminView(ctx, "admin.chat_viewed", ws.id, { type: "conversation", id: chat.id }));
   const back = `${routes.admin}/workspaces/${ws.id}`;
 
@@ -28,7 +31,8 @@ async function Content({ params }: PageProps<"/admin/workspaces/[id]/chats/[chat
       <Link href={`${back}?tab=chats`} className="text-xs text-muted hover:text-foreground">
         ← {ws.name}: all chats
       </Link>
-      <PageHeader title={chat.title} description={`Started by ${chat.createdBy ?? "someone who has left"} · read-only view · your visit is recorded in the Audit log`} />
+      <PageHeader title={chat.title} description={`Started by ${chat.createdBy ?? "someone who has left"} · your visit is recorded in the Audit log`} />
+      <SupportAccess workspaceId={ws.id} chatId={chat.id} workspaceName={ws.name} state={supportState} />
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Cost" value={formatCents(chat.costCents)} hint={chat.capCents ? `Cap ${formatCents(chat.capCents)}` : "No cap of its own"} />
         <Stat label="Tasks" value={chat.tasks.length} />
