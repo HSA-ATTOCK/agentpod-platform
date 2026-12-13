@@ -496,7 +496,8 @@ async function vercelFromGitHub(api: GitHubApi, conn: Conn, input: Input, scope:
   const zip = await api.zipball(r, head);
   const code = readCodeZip(zip);
   if (!code.files.length) return { text: `${info.fullName} branch ${branchName} has no files to put live.`, isError: true };
-  const aiming = fileAimingAtBaba(code.files, { allText: true });
+  // (a Baba website's own form and booking links to Baba are fine; anything else on Baba's address isn't)
+  const aiming = fileAimingAtBaba(code.files, { allText: true, siteLinks: true });
   if (aiming) return { text: `${aiming} sends visitors to Baba's own address. ${OWN_SITE_REFUSAL}`, isError: true };
   const framework = codeKind(code.files);
 

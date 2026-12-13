@@ -595,6 +595,20 @@ How it works:
 - Calls to n8n go only to public internet addresses (checked after DNS). For a local test n8n, `N8N_ALLOW_PRIVATE=1` lifts that outside production only.
 - An API key limited to some scopes may be refused some calls (n8n answers 403); Baba then says which permission is missing. Listing credentials needs an owner's or admin's key; without it, Baba asks which logins exist.
 
+### C35. GitHub (2027-01)
+
+No database update and no new required settings. Deploy, run `npm run baba:setup` once (so Baba gets the GitHub tools) and start a new chat. Each workspace connects its own GitHub account:
+
+1. In Baba, say "connect GitHub" (or Integrations → **Code → GitHub**). Owners and admins only.
+2. On GitHub, make a **classic token** with the `repo` scope (the link in the box opens the form with it ticked) or a **fine-grained token** for chosen repositories with Contents, Issues and Pull requests (and Administration, to make new repositories) set to "Read and write". Paste it into the secure box. Baba checks it with `GET /user`, refuses a classic token without `repo` or `public_repo`, saves the account's organisations, and stores the token encrypted (`integration_credentials`); the AI never sees it. Audit: `integration.github_connected`.
+
+How it works:
+- `src/lib/integrations/github-api.ts` talks to GitHub's REST API (repositories, contents, git trees and commits for pushes, branches, issues, pull requests, merges, releases, compare, zipball). `src/lib/integrations/github.ts` runs Baba's tools; names, labels and approval texts are in `github-tools.ts`.
+- Tools: `github_status`, `github_repos`, `github_files`, `github_activity` (no approval; what they read is treated as outside content, not instructions); `github_create_repo`, `github_push`, `github_restore_commit`, `github_branch`, `github_issue`, `github_pull_request`, `github_release` and `vercel_from_github` (approval every time). Card: `github_connect`.
+- Pushes make one commit through the git data API (blobs, tree, commit, ref update). Dependencies, build output and `.env` files are left out. Results name the previous commit so Undo (`undo-plan.ts`) can put the branch back with `github_restore_commit`.
+- `vercel_from_github` uses Vercel's git endpoints (`POST /v11/projects` with `gitRepository`, `POST /v9/projects/{id}/link`, `POST /v13/deployments` with `gitSource`). If Vercel answers 400/403/404/409/422 (usually its GitHub app isn't installed on the repository), it downloads the repository zip from GitHub and deploys the files instead. Either way the code is checked first: files that would send a domain to Baba's own address are refused (`fileAimingAtBaba` with `siteLinks`, which allows a Baba website's `/api/forms/<slug>` and `/book/<slug>` links but never in `vercel.json` or other routing files).
+- `GITHUB_API_URL` (optional, normally unset) points Baba at a different GitHub API address, for tests or GitHub Enterprise Server (`https://<host>/api/v3`).
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

@@ -125,6 +125,8 @@ export function dnsValuePointsAtBaba(type: string, value: string, env: Env = pro
 /** Files that decide where requests go (rewrites, redirects, proxies), across Vercel, Cloudflare and Netlify. */
 const ROUTING_FILE = /(^|\/)(vercel\.json|_redirects|_routes\.json|_worker\.js|netlify\.toml|wrangler\.(toml|json|jsonc)|(src\/)?middleware\.[cm]?[jt]s|(src\/)?proxy\.[cm]?[jt]s|next\.config\.[cm]?[jt]s)$/i;
 const TEXT_FILE = /\.(html?|[cm]?[jt]sx?|json[c5]?|toml|ya?ml|txt|conf|env\.example|svelte|vue|astro|php|py|rb|go)$|(^|\/)_redirects$|(^|\/)_headers$/i;
+/** What follows Baba's address in a Baba website's own links: its form address or booking page. */
+const SITE_LINK = /^(?::\d+)?\/(?:api\/forms|book)\/[a-z0-9-]+(?![a-z0-9/_.-])/i;
 const HOSTNAME = /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/gi;
 
 /**
@@ -132,17 +134,22 @@ const HOSTNAME = /(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}/gi;
  * redirect, proxy or fetch to it), or null. Routing files are always checked. With `allText`
  * (an app's own source code, which has no reason to name Baba's address) every text file is.
  * Websites Baba builds keep a link to Baba's form endpoint in their pages, so pages aren't checked
- * for them.
+ * for them. With `siteLinks` (code of unknown origin, e.g. a GitHub repository that may hold a Baba
+ * website), every text file is read but a Baba website's own links are allowed in pages: its form
+ * address (/api/forms/<slug>) and booking page (/book/<slug>). Routing files never get this.
  */
-export function fileAimingAtBaba(files: { path: string; bytes: Uint8Array }[], opts: { allText?: boolean } = {}, env: Env = process.env) {
+export function fileAimingAtBaba(files: { path: string; bytes: Uint8Array }[], opts: { allText?: boolean; siteLinks?: boolean } = {}, env: Env = process.env) {
   if (!appHostnames(env).size) return null;
   const decoder = new TextDecoder();
   for (const file of files) {
     const checked = ROUTING_FILE.test(file.path) || (opts.allText && TEXT_FILE.test(file.path));
     if (!checked || file.bytes.byteLength > 3 * 1024 * 1024) continue;
     const text = decoder.decode(file.bytes);
+    const routing = ROUTING_FILE.test(file.path);
     for (const match of text.matchAll(HOSTNAME)) {
-      if (isBabaHost(match[0], env)) return file.path;
+      if (!isBabaHost(match[0], env)) continue;
+      if (opts.siteLinks && !routing && SITE_LINK.test(text.slice(match.index + match[0].length, match.index + match[0].length + 80))) continue;
+      return file.path;
     }
   }
   return null;

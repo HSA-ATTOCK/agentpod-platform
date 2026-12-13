@@ -97,6 +97,17 @@ test("deploys that send visitors to Baba are spotted", () => {
   // ...but an app's own source code has no reason to name Baba's address
   assert.equal(fileAimingAtBaba([file("app/page.tsx", 'redirect("https://smartbaba.com/login")')], { allText: true }, env), "app/page.tsx");
   assert.equal(fileAimingAtBaba([file("app/page.tsx", "export default function P() {}")], { allText: true }, env), null);
+  // Code of unknown origin (a GitHub repository): every page is read, but a Baba website's own form
+  // address and booking page are allowed there; anything else on Baba's address is not
+  const siteLinks = { allText: true, siteLinks: true };
+  assert.equal(fileAimingAtBaba([file("contact.html", '<form action="https://smartbaba.com/api/forms/anns1">'), file("index.html", '<a href="https://www.smartbaba.com/book/anns1">Book</a>')], siteLinks, env), null);
+  // Real slugs have hyphens; the visit counter adds a query
+  assert.equal(fileAimingAtBaba([file("index.html", '<form action="https://smartbaba.com/api/forms/anns-bakery-2"></form><img src="https://smartbaba.com/api/forms/anns-bakery-2?p=-">')], siteLinks, env), null);
+  assert.equal(fileAimingAtBaba([file("index.html", '<meta http-equiv="refresh" content="0;url=https://smartbaba.com/login">')], siteLinks, env), "index.html");
+  assert.equal(fileAimingAtBaba([file("index.html", '<form action="https://smartbaba.com/api/forms/a"></form><iframe src="https://smartbaba.com/"></iframe>')], siteLinks, env), "index.html");
+  assert.equal(fileAimingAtBaba([file("index.html", '<a href="https://smartbaba.com/api/formsX">')], siteLinks, env), "index.html");
+  // Routing files never get the allowance
+  assert.equal(fileAimingAtBaba([file("vercel.json", JSON.stringify({ rewrites: [{ source: "/(.*)", destination: "https://smartbaba.com/api/forms/x" }] }))], siteLinks, env), "vercel.json");
   // Without a public address set there is nothing to compare with
   assert.equal(fileAimingAtBaba([rewrite], {}, { NODE_ENV: "production" }), null);
 });
