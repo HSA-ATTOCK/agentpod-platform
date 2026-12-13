@@ -1539,6 +1539,57 @@ export type Database = {
         }
         Relationships: []
       }
+      site_visit_days: {
+        Row: {
+          site_id: string
+          workspace_id: string
+          day: string
+          kind: string
+          key: string
+          views: number
+          visitors: number
+        }
+        Insert: {
+          site_id: string
+          workspace_id: string
+          day: string
+          kind: string
+          key?: string
+          views?: number
+          visitors?: number
+        }
+        Update: {
+          site_id?: string
+          workspace_id?: string
+          day?: string
+          kind?: string
+          key?: string
+          views?: number
+          visitors?: number
+        }
+        Relationships: []
+      }
+      site_visitors: {
+        Row: {
+          site_id: string
+          day: string
+          visitor: string
+          key: string
+        }
+        Insert: {
+          site_id: string
+          day: string
+          visitor: string
+          key?: string
+        }
+        Update: {
+          site_id?: string
+          day?: string
+          visitor?: string
+          key?: string
+        }
+        Relationships: []
+      }
       sites: {
         Row: {
           conversation_id: string | null
@@ -2073,6 +2124,7 @@ export type Database = {
       my_account_has_password: { Args: Record<PropertyKey, never>; Returns: boolean }
       ensure_workspace: { Args: Record<PropertyKey, never>; Returns: string }
       book_slot: { Args: { p_page_id: string; p_starts_at: string; p_ends_at: string; p_details: Json }; Returns: string | null }
+      record_site_visit: { Args: { p_site: string; p_workspace: string; p_day: string; p_path: string; p_visitor: string; p_source: string }; Returns: undefined }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       transfer_ownership: { Args: { ws: string; new_owner: string }; Returns: undefined }
       my_invites: {

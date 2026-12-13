@@ -1,6 +1,7 @@
 import "server-only";
 import type { Browser, HTTPRequest, HTTPResponse, Page } from "puppeteer-core";
 import { chromiumPath, oneAtATime, publicHost } from "@/lib/site-import/render";
+import { VISIT_PATH } from "./visits-core";
 import { classifyForm, describeLiveCheck, isErrorScreen, isNoise, pagesToCheck, type FormReport, type FoundForm, type PageReport } from "./live-check-core";
 import { SITE_CHECK_HEADER } from "./site-check-token";
 
@@ -203,6 +204,8 @@ async function limitRequests(page: Page, origin: string, extra?: { origin: strin
       try {
         const target = new URL(request.url());
         if (target.protocol === "data:" || target.protocol === "blob:") return await request.continue();
+        // Baba's own checks aren't visitors: the visitor counter isn't loaded
+        if (target.pathname.startsWith(VISIT_PATH)) return await request.abort("blockedbyclient");
         if (extra && target.origin === extra.origin) {
           const headers = extra.headers(request);
           return await request.continue(headers ? { headers: { ...request.headers(), ...headers } } : undefined);

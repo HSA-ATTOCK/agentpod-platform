@@ -11,6 +11,8 @@
  * No "server-only" import: unit tests use this file directly.
  */
 
+import { visitUrlFor, withVisitCounter } from "./visits-core";
+
 export const BASE_PATH_TOKEN = "/__baba_base__";
 export const FORM_ENDPOINT_TOKEN = "__BABA_FORM_ENDPOINT__";
 export const SITE_URL_TOKEN = "https://__baba_site__";
@@ -66,6 +68,15 @@ export function fillPlaceholders(text: string, opts: PlaceholderValues) {
   if (text.includes("self.__next_f.push([1,")) return fillNextHtml(text, opts);
   if (FLIGHT_START.test(text)) return fillFlightData(text, opts);
   return fillText(text, opts);
+}
+
+/**
+ * A site's file ready to publish: placeholders filled, and on pages (.html) Baba's visitor counter
+ * (visits-core.ts: a tiny image, no cookies), so the website's page in Baba can show its visitors.
+ */
+export function fillPage(path: string, text: string, opts: PlaceholderValues) {
+  const filled = fillPlaceholders(text, opts);
+  return /\.html?$/i.test(path) ? withVisitCounter(filled, visitUrlFor(opts.formEndpoint), opts.basePath) : filled;
 }
 
 // ---- Next.js page data (React Server Components "flight" rows) ----
@@ -174,7 +185,7 @@ const PREVIEW_BANNER =
  * is easy to spot), and a <base> so relative links resolve inside the site (the home page has no trailing slash).
  */
 export function previewHtml(html: string, opts: PlaceholderValues) {
-  const filled = fillPlaceholders(html, opts);
+  const filled = fillPage("index.html", html, opts);
   const withBanner = /<\/body>/i.test(filled) ? filled.replace(/<\/body>(?![\s\S]*<\/body>)/i, `${PREVIEW_BANNER}</body>`) : `${filled}${PREVIEW_BANNER}`;
   const base = `<base href="${opts.basePath}/">`;
   return /<head[^>]*>/i.test(withBanner) ? withBanner.replace(/<head[^>]*>/i, (m) => `${m}${base}`) : `${base}${withBanner}`;

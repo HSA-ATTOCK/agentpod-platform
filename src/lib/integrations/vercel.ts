@@ -5,7 +5,7 @@ import { findSessionFile, getClaude } from "@/lib/baba/server";
 import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
-import { fillPlaceholders, FORM_ENDPOINT_TOKEN, hasPlaceholders } from "@/lib/sites/placeholders";
+import { fillPage, FORM_ENDPOINT_TOKEN, hasPlaceholders } from "@/lib/sites/placeholders";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
@@ -392,10 +392,10 @@ export async function babaSiteFiles(ctx: AppContext, siteId: string, siteUrl: st
       continue;
     }
     const text = await data.text();
-    files.push({ path, bytes: new TextEncoder().encode(fillPlaceholders(text, { basePath: "", formEndpoint, siteUrl })) });
+    files.push({ path, bytes: new TextEncoder().encode(fillPage(path, text, { basePath: "", formEndpoint, siteUrl })) });
     for (const copy of copies) {
       if (path === "vercel.json") continue;
-      files.push({ path: `${copy.path.slice(1)}/${path}`, bytes: new TextEncoder().encode(fillPlaceholders(text, { basePath: copy.path, formEndpoint, siteUrl: copy.siteUrl })) });
+      files.push({ path: `${copy.path.slice(1)}/${path}`, bytes: new TextEncoder().encode(fillPage(path, text, { basePath: copy.path, formEndpoint, siteUrl: copy.siteUrl })) });
     }
   }
   // A copy's file can't replace one of the site's own (a site with its own bb/ page: vercel_add_path refuses that path)

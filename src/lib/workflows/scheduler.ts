@@ -44,6 +44,10 @@ export function startScheduler() {
       void import("@/lib/sites/link-watch")
         .then(({ checkWebsitesDaily }) => checkWebsitesDaily())
         .catch((error) => console.error("[sites] daily check failed:", error));
+      // Old visitor counts: yesterday's visitor ids and counts older than 400 days (cheap delete)
+      void import("@/lib/sites/visits")
+        .then(({ pruneVisits }) => pruneVisits())
+        .catch((error) => console.error("[sites] visitor clean-up failed:", error));
     }
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {

@@ -1,4 +1,6 @@
 import "server-only";
+import { visitsYesterday } from "@/lib/sites/visits";
+import { visitsLine } from "@/lib/sites/visits-core";
 import { allRows } from "@/lib/data/all-rows";
 import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
@@ -212,6 +214,17 @@ async function activity(workspaceId: string): Promise<BriefingSection> {
   return { title: "Baba", lines };
 }
 
+/** Yesterday's visitors on the workspace's websites (Baba's own counter, no cookies). Nothing when nobody came. */
+async function websiteVisitors(workspaceId: string): Promise<BriefingSection | null> {
+  const sites = await visitsYesterday(workspaceId);
+  const lines = sites
+    .sort((a, b) => b.summary.views - a.summary.views)
+    .slice(0, 5)
+    .map((s) => visitsLine(s.name, s.summary))
+    .filter((line): line is string => Boolean(line));
+  return lines.length ? { title: "Website visitors yesterday", lines } : null;
+}
+
 // ---------------------------------------------------------------------------
 // Google reviews (Business Profile), when a Google account has allowed it
 // ---------------------------------------------------------------------------
@@ -262,6 +275,7 @@ export async function buildBriefing(workspaceId: string, timeZone: string): Prom
       part("your accounting", () => invoices(workspaceId, date)),
       part("your shop", () => shop(workspaceId)),
       part("your Google reviews", () => reviews(workspaceId)),
+      part("your website visitors", () => websiteVisitors(workspaceId)),
       activity(workspaceId),
     ])
   ).filter((s): s is BriefingSection => Boolean(s));

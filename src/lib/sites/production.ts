@@ -8,7 +8,7 @@ import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { serverOrigin } from "@/lib/origin";
-import { fillPlaceholders, hasPlaceholders } from "./placeholders";
+import { fillPage, hasPlaceholders } from "./placeholders";
 import { contentTypeFor } from "./sites";
 
 /**
@@ -67,7 +67,7 @@ export async function publishProduction(ctx: AppContext, siteId: string, version
     const ext = path.split(".").pop()?.toLowerCase() ?? "";
     // The live site sits at the root of its address: Next.js's base path placeholder becomes "".
     // Forms post back to Baba (absolute address: the live site is on another domain).
-    const body = hasPlaceholders(path) ? fillPlaceholders(await data.text(), { basePath: "", formEndpoint, siteUrl }) : new Uint8Array(await data.arrayBuffer());
+    const body = hasPlaceholders(path) ? fillPage(path, await data.text(), { basePath: "", formEndpoint, siteUrl }) : new Uint8Array(await data.arrayBuffer());
     const put = (key: string) =>
       s3.send(
         new PutObjectCommand({

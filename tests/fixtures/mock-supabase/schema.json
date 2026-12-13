@@ -816,6 +816,27 @@
     "summary": "string | null"
    },
    "relationships": []
+  },
+  "site_visit_days": {
+   "columns": {
+    "site_id": "string",
+    "workspace_id": "string",
+    "day": "string",
+    "kind": "string",
+    "key": "string",
+    "views": "number",
+    "visitors": "number"
+   },
+   "relationships": []
+  },
+  "site_visitors": {
+   "columns": {
+    "site_id": "string",
+    "day": "string",
+    "visitor": "string",
+    "key": "string"
+   },
+   "relationships": []
   }
  },
  "enums": {

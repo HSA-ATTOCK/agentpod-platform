@@ -326,6 +326,30 @@ http
           (data.bookings = data.bookings || []).push(row);
           return json(res, 200, row.id);
         }
+        // A stand-in copy of the visitor counts migration's record_site_visit (same rules; the real one is
+        // tested on PostgreSQL in tests/unit/site-visits-sql.test.ts)
+        if (fn === "record_site_visit" && process.env.STORE === "1") {
+          const a = JSON.parse(body || "{}");
+          const seen = (data.site_visitors = data.site_visitors || []);
+          const fresh = (key) => {
+            if (seen.some((v) => v.site_id === a.p_site && v.day === a.p_day && v.visitor === a.p_visitor && v.key === key)) return 0;
+            seen.push({ site_id: a.p_site, day: a.p_day, visitor: a.p_visitor, key });
+            return 1;
+          };
+          const site = fresh("");
+          const page = fresh(a.p_path);
+          const days = (data.site_visit_days = data.site_visit_days || []);
+          const add = (kind, key, visitors) => {
+            let row = days.find((r) => r.site_id === a.p_site && r.day === a.p_day && r.kind === kind && r.key === key);
+            if (!row) days.push((row = { site_id: a.p_site, workspace_id: a.p_workspace, day: a.p_day, kind, key, views: 0, visitors: 0 }));
+            row.views += 1;
+            row.visitors += visitors;
+          };
+          add("total", "", site);
+          add("page", a.p_path, page);
+          if (a.p_source) add("source", a.p_source, site);
+          return json(res, 200, null);
+        }
         if (fn in RPC) return json(res, 200, RPC[fn]);
         return json(res, 404, { code: "PGRST202", message: `Could not find the function public.${fn}` });
       }

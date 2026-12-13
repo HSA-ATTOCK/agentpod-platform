@@ -7,6 +7,7 @@ import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
 import { BookingsPanel } from "@/components/sites/bookings-panel";
 import { CloudflarePanel } from "@/components/sites/cloudflare-panel";
 import { LinkChecksCard } from "@/components/sites/link-checks-card";
+import { VisitorsCard } from "@/components/sites/visitors-card";
 import { VercelPanel } from "@/components/sites/vercel-panel";
 import { WebsiteFiles } from "@/components/sites/website-files";
 import { ButtonLink } from "@/components/ui/button";
@@ -112,6 +113,9 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
               : &quot;Put this website on Cloudflare&quot; (or Vercel).
             </Card>
           )}
+          <Suspense fallback={null}>
+            <VisitorsCard siteId={s.id} workspaceId={ctx.workspace.id} />
+          </Suspense>
           <Suspense fallback={null}>
             <LinkChecksCard siteId={s.id} workspaceId={ctx.workspace.id} />
           </Suspense>
