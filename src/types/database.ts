@@ -1737,6 +1737,84 @@ export type Database = {
         }
         Relationships: []
       }
+      site_review_links: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          last_viewed_at: string | null
+          revoked_at: string | null
+          site_id: string
+          token: string
+          views: number
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_viewed_at?: string | null
+          revoked_at?: string | null
+          site_id: string
+          token: string
+          views?: number
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          last_viewed_at?: string | null
+          revoked_at?: string | null
+          site_id?: string
+          token?: string
+          views?: number
+          workspace_id?: string
+        }
+        Relationships: []
+      }
+      site_review_comments: {
+        Row: {
+          author_name: string
+          body: string
+          created_at: string
+          id: string
+          link_id: string | null
+          page: string
+          resolved_at: string | null
+          resolved_by: string | null
+          site_id: string
+          version: number | null
+          workspace_id: string
+        }
+        Insert: {
+          author_name: string
+          body: string
+          created_at?: string
+          id?: string
+          link_id?: string | null
+          page?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          site_id: string
+          version?: number | null
+          workspace_id: string
+        }
+        Update: {
+          author_name?: string
+          body?: string
+          created_at?: string
+          id?: string
+          link_id?: string | null
+          page?: string
+          resolved_at?: string | null
+          resolved_by?: string | null
+          site_id?: string
+          version?: number | null
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_comments: {
         Row: {
           body: string

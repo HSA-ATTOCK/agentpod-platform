@@ -42,3 +42,50 @@ create index if not exists site_n8n_forms_workspace_idx on public.site_n8n_forms
 alter table public.site_n8n_forms enable row level security;
 revoke all on public.site_n8n_forms from anon, authenticated;
 grant select, insert, update, delete on public.site_n8n_forms to service_role;
+
+-- site_review_links: a private review page for a website preview (/review/<token>), so a client
+--   can look at the preview and leave comments without an account. The token is the secret part of
+--   the address; the link works until it is stopped (revoked_at). One working link per site:
+--   making a new one stops the old one. Only Baba's server reads and writes it.
+create table if not exists public.site_review_links (
+  id uuid primary key default gen_random_uuid(),
+  token text not null unique check (token ~ '^[A-Za-z0-9_-]{32,64}$'),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  revoked_at timestamptz,
+  views integer not null default 0 check (views >= 0),
+  last_viewed_at timestamptz
+);
+
+create unique index if not exists site_review_links_one_active_idx on public.site_review_links (site_id) where revoked_at is null;
+create index if not exists site_review_links_workspace_idx on public.site_review_links (workspace_id);
+
+alter table public.site_review_links enable row level security;
+revoke all on public.site_review_links from anon, authenticated;
+grant select, insert, update, delete on public.site_review_links to service_role;
+
+-- site_review_comments: what clients wrote on a review page (their name, the comment, where on
+--   the website it's about and the version they saw). The team ticks them off (resolved_at). Kept when a link
+--   is stopped. Only Baba's server reads and writes it.
+create table if not exists public.site_review_comments (
+  id uuid primary key default gen_random_uuid(),
+  link_id uuid references public.site_review_links (id) on delete set null,
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  site_id uuid not null references public.sites (id) on delete cascade,
+  author_name text not null check (char_length(author_name) between 1 and 80),
+  body text not null check (char_length(body) between 1 and 2000),
+  page text not null default '' check (char_length(page) <= 200),
+  version int,
+  created_at timestamptz not null default now(),
+  resolved_at timestamptz,
+  resolved_by uuid references auth.users (id) on delete set null
+);
+
+create index if not exists site_review_comments_site_idx on public.site_review_comments (site_id, created_at desc);
+create index if not exists site_review_comments_workspace_idx on public.site_review_comments (workspace_id);
+
+alter table public.site_review_comments enable row level security;
+revoke all on public.site_review_comments from anon, authenticated;
+grant select, insert, update, delete on public.site_review_comments to service_role;

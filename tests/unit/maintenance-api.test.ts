@@ -74,8 +74,8 @@ test("only these routes work without a signed-in person, and each was decided on
   const open = routes.filter((r) => !signedIn.test(r.source)).map((r) => r.name).sort();
   // health: the load balancer; errors: error reports; forms and visits: customers' live websites; billing/webhook:
   // Stripe; waitlist and contact: the public pages: these keep working. hooks, cron and Meta's WhatsApp
-  // webhook: paused (below).
-  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "visits/[slug]", "waitlist", "whatsapp/webhook/[hook]"]);
+  // webhook, and client review comments: paused (below).
+  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "review/[token]", "visits/[slug]", "waitlist", "whatsapp/webhook/[hook]"]);
 });
 
 test("while maintenance is on, webhooks and scheduled runs wait; tasks already running carry on", () => {
@@ -94,4 +94,7 @@ test("while maintenance is on, webhooks and scheduled runs wait; tasks already r
   }
   const scheduler = readFileSync(new URL("../../src/lib/workflows/scheduler.ts", import.meta.url), "utf8");
   assert.doesNotMatch(scheduler, /maintenance/, "the follower of running tasks isn't paused");
+  // Client review comments wait too (the page asks the client to try again in a few minutes)
+  const review = readFileSync(new URL("../../src/app/api/review/[token]/route.ts", import.meta.url), "utf8");
+  assert.ok(review.indexOf("maintenanceOn()") < review.indexOf("addReviewComment("), "checked before anything is saved");
 });

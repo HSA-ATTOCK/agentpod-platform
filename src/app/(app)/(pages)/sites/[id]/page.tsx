@@ -6,6 +6,7 @@ import { Suspense } from "react";
 import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
 import { BookingsPanel } from "@/components/sites/bookings-panel";
 import { CloudflarePanel } from "@/components/sites/cloudflare-panel";
+import { ClientReviewCard } from "@/components/sites/client-review-card";
 import { LinkChecksCard } from "@/components/sites/link-checks-card";
 import { N8nFormCard } from "@/components/sites/n8n-form-card";
 import { VisitorsCard } from "@/components/sites/visitors-card";
@@ -120,6 +121,7 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
           <Suspense fallback={null}>
             <LinkChecksCard siteId={s.id} workspaceId={ctx.workspace.id} />
           </Suspense>
+          {isAdminConfigured() && <ClientReviewCard siteId={s.id} siteName={s.name} />}
           {isAdminConfigured() && (
             <Suspense fallback={null}>
               <N8nFormCard siteId={s.id} workspaceId={ctx.workspace.id} siteName={s.name} />
