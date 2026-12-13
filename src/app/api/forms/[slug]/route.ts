@@ -1,8 +1,10 @@
+import { after } from "next/server";
 import { routes } from "@/config/routes";
 import { sendEmail } from "@/lib/email/mailer";
 import { formSubmissionEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { cloudflareOriginsForSite } from "@/lib/integrations/cloudflare";
+import { forwardFormToN8n } from "@/lib/integrations/n8n-form-forward";
 import { vercelOriginsForSite } from "@/lib/integrations/vercel";
 import { notifyInApp } from "@/lib/platform/account";
 import { bodyTooLarge, clientIp, rateLimitedShared } from "@/lib/rate-limit";
@@ -18,6 +20,7 @@ import type { Json } from "@/types/database";
  * Stores the submission for the site's workspace and tells its owners and admins.
  * Spam protection: a hidden "_gotcha" field must stay empty, and a rate limit per sender and site.
  * Controls: _form (form name), _next (page to show afterwards).
+ * When the site is linked to an n8n workflow (site_n8n_forms), a copy goes there after the visitor has their answer.
  * Each submission gets a short reference (e.g. K7Q2MX) the visitor can quote; it goes to the _next page as ?ref=.
  * The same form sent again within 10 minutes (a double tap, a resend) isn't saved twice: it gets the first one's reference.
  * Baba's own link check sends a test message with a signed header (site-check-token.ts): it's saved and
@@ -118,17 +121,24 @@ export async function POST(request: Request, { params }: { params: Promise<{ slu
   if (earlier) return done(earlier._ref || undefined);
 
   const reference = newReference();
+  const page = request.headers.get("referer")?.slice(0, 300) ?? null;
   const { error: saveError } = await db.from("site_form_submissions").insert({
     site_id: site.id,
     workspace_id: site.workspace_id,
     form_name: formName,
     data: { ...data, _ref: reference } as unknown as Json,
-    page: request.headers.get("referer")?.slice(0, 300) ?? null,
+    page,
   });
   if (saveError) {
     console.error("[forms] couldn't save a submission:", saveError.message);
     return thanks("Sorry, your message couldn't be sent. Please try again in a moment.", 500);
   }
+  // A copy for the workspace's n8n, if this site is linked to a workflow (never slows the visitor down)
+  after(() =>
+    forwardFormToN8n({ siteId: site.id, workspaceId: site.workspace_id, siteName: site.name, formName, reference, page, data }).catch((e) =>
+      console.error("[forms] sending to n8n failed:", e instanceof Error ? e.message : e),
+    ),
+  );
 
   // Tell the workspace's owners and admins
   // Readable: the person's details first, order items one per line, totals last

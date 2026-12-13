@@ -20,3 +20,25 @@ create index if not exists n8n_workflow_versions_workflow_idx on public.n8n_work
 alter table public.n8n_workflow_versions enable row level security;
 revoke all on public.n8n_workflow_versions from anon, authenticated;
 grant select, insert, update, delete on public.n8n_workflow_versions to service_role;
+
+-- site_n8n_forms: a website whose form messages are also sent to a workflow in the workspace's n8n
+--   (its Webhook step's path). One per site. last_* say how the latest send went, so Baba and the
+--   website page can show "the last form message didn't reach n8n". Only Baba's server reads and writes it.
+create table if not exists public.site_n8n_forms (
+  site_id uuid primary key references public.sites (id) on delete cascade,
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  workflow_id text not null check (char_length(workflow_id) between 1 and 100),
+  workflow_name text not null default '' check (char_length(workflow_name) <= 200),
+  webhook_path text not null check (char_length(webhook_path) between 1 and 300),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  last_sent_at timestamptz,
+  last_status int,
+  last_error text check (char_length(last_error) <= 500)
+);
+
+create index if not exists site_n8n_forms_workspace_idx on public.site_n8n_forms (workspace_id);
+
+alter table public.site_n8n_forms enable row level security;
+revoke all on public.site_n8n_forms from anon, authenticated;
+grant select, insert, update, delete on public.site_n8n_forms to service_role;

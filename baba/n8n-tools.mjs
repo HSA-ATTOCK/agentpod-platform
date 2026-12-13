@@ -104,6 +104,12 @@ export const n8nTools = [
     { action: { type: "string", enum: ["list", "restore"] }, workflow_id: workflowId, version_id: { type: "string" } },
     ["action", "workflow_id"],
   ),
+  tool(
+    "n8n_site_form",
+    "Send a website's form messages (websites Baba built) on to an n8n workflow too. action status: every website (site_id) and where its forms go, with how the last send went. action link (site_id, workflow_id): the workflow must start with a switched-on Webhook step, HTTP Method POST, Authentication None; each message then arrives in its body as { form, site: { id, name }, reference, page, submitted_at, fields }. Waits for the user's approval. action unlink (site_id): stop sending. Messages are still saved in Baba and emailed either way.",
+    { action: { type: "string", enum: ["status", "link", "unlink"] }, site_id: { type: "string" }, workflow_id: workflowId },
+    ["action"],
+  ),
 ];
 
 export const N8N_RULES = `
@@ -157,6 +163,11 @@ Workflows page is a different thing: use it only when they ask for Baba's workfl
   Then propose the smallest fix and show what will change; save it only after their OK (keep it switched on as
   it was), test it, and say whether it works now. If the cause is outside the workflow (an expired login, a
   permission in the app), tell them exactly what to do in the app or in n8n.
+- WEBSITE FORMS ("when someone fills in my website's form, add them to my CRM"): n8n_site_form action: status
+  for the site_id. Build the workflow as usual, starting with a Webhook step (POST, Authentication None, a
+  clear path like "website-form"), reading the message's fields as {{ $json.body.fields.<name> }} (also
+  body.form, body.reference, body.page). Test it with safe: true and a sample in that shape, switch it on
+  after their yes, then link it with n8n_site_form action: link. Say the messages still arrive in Baba too.
 - IDEAS ("what could I automate?"): suggest 3 to 5 concrete workflows that join up the tools this workspace
   has connected (new orders, new leads, overdue invoices, replies, files in email) and say where each alert would
   go. Each idea in one plain line; build one only when they pick it, starting with the plan as usual.

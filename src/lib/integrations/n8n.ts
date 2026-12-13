@@ -13,6 +13,7 @@ import { failedWorkflows, failureReason, latestRealRun, type FailedWorkflow } fr
 import { explainWorkflow, workflowChanges } from "./n8n-changes";
 import { isMissingTable, warnMissingUpdateOnce } from "@/lib/platform/db-updates";
 import { safeCopy } from "./n8n-safe";
+import { siteFormApprovalText, siteFormTool } from "./n8n-site-forms";
 import { buildCatalog, checkWorkflow, findNodes, n8nBaseUrl, nodeDetails, prepareWorkflow, summarizeExecution, type Catalog, type N8nWorkflow } from "./n8n-workflow";
 import { credentialSource, withConnectionUse } from "./sharing";
 
@@ -48,6 +49,8 @@ function checkedBase(raw: string) {
 }
 
 const apiFor = (baseUrl: string, key: string): N8nApi => createN8nApi(baseUrl, key, { fetch: safeFetch(), timeoutMs: 60_000 });
+/** For other server code (website forms): the same public-only client, with its own time limit. */
+export const n8nApiFor = (baseUrl: string, key: string, timeoutMs: number): N8nApi => createN8nApi(baseUrl, key, { fetch: safeFetch(), timeoutMs });
 
 export async function n8nConnection(workspaceId: string) {
   const db = getSupabaseAdmin();
@@ -242,10 +245,13 @@ const fail = (text: string): Result => ({ text, isError: true });
 const MAX = 30_000;
 const cut = (t: string) => (t.length > MAX ? `${t.slice(0, MAX)}\n…[cut off: ask for less with limit, or the next page with cursor]` : t);
 
-export const N8N_TOOL_NAMES = new Set(["n8n_status", "n8n_nodes", "n8n_read", "n8n_check", "n8n_save", "n8n_test", "n8n_publish", "n8n_delete", "n8n_versions"]);
+export const N8N_TOOL_NAMES = new Set(["n8n_status", "n8n_nodes", "n8n_read", "n8n_check", "n8n_save", "n8n_test", "n8n_publish", "n8n_delete", "n8n_versions", "n8n_site_form"]);
 export const N8N_NEEDS_APPROVAL = new Set(["n8n_save", "n8n_test", "n8n_publish", "n8n_delete"]);
 /** Every change waits for the person's OK; listing old versions doesn't, putting one back does. */
-export const n8nNeedsApproval = (name: string, input: Input) => N8N_NEEDS_APPROVAL.has(name) || (name === "n8n_versions" && input.action === "restore");
+export const n8nNeedsApproval = (name: string, input: Input) =>
+  N8N_NEEDS_APPROVAL.has(name) || (name === "n8n_versions" && input.action === "restore") || (name === "n8n_site_form" && input.action === "link");
+/** Changes, for the audit log: everything that waits for approval, and stopping a website's forms going to n8n. */
+const n8nChanges = (name: string, input: Input) => n8nNeedsApproval(name, input) || (name === "n8n_site_form" && input.action === "unlink");
 export const N8N_CARD_TOOLS = new Set(["n8n_connect", "n8n_credential_request"]);
 /** Approved tools that can take a while (a test waits for the run to finish). */
 export const N8N_LONG_RUNNING = new Set(["n8n_test"]);
@@ -262,6 +268,7 @@ export const N8N_LABELS: Record<string, string> = {
   n8n_publish: "Switching the workflow on or off in n8n",
   n8n_delete: "Deleting a workflow in n8n",
   n8n_versions: "Looking at a workflow's earlier versions",
+  n8n_site_form: "Sending website forms to n8n",
 };
 
 /** The workflow from the tool input: an object, or JSON text of one. */
@@ -307,6 +314,9 @@ export function n8nApprovalSummary(name: string, input: Input) {
     return input.on === false ? `Switch off workflow ${id} in your n8n (it stops running by itself).` : `Switch on workflow ${id} in your n8n: from now on it runs by itself whenever its trigger fires.`;
   }
   if (name === "n8n_delete") return `Delete workflow ${id} from your n8n (its past runs go too). Baba keeps a copy, so it can be brought back.`;
+  if (name === "n8n_site_form") {
+    return `Send every form message from website ${str(input, "site_id")} to workflow ${id} in your n8n as well (the visitor's fields, the form's name, the page and the reference). They're still saved in Baba and emailed as before.`;
+  }
   if (name === "n8n_versions") return `Put workflow ${id} in your n8n back to an earlier version (${str(input, "version_id")}). The version it has now is kept too.`;
   return name;
 }
@@ -318,6 +328,10 @@ export function n8nApprovalSummary(name: string, input: Input) {
 export async function n8nApprovalText(name: string, input: Input, ctx: AppContext): Promise<string> {
   const plain = n8nApprovalSummary(name, input);
   const id = str(input, "workflow_id");
+  if (name === "n8n_site_form") {
+    const conn = await n8nConnection(ctx.workspace.id).catch(() => null);
+    return siteFormApprovalText(conn ? apiFor(conn.config.baseUrl, conn.key) : null, conn?.config.baseUrl ?? null, input, ctx).catch(() => plain);
+  }
   if (!id || (name !== "n8n_save" && name !== "n8n_versions" && !(name === "n8n_test" && input.safe === true))) return plain;
   try {
     const conn = await n8nConnection(ctx.workspace.id);
@@ -360,6 +374,11 @@ export function n8nPrecheck(name: string, input: Input): string | null {
     if (!wf) return "Give workflow as an object: { name, nodes, connections, settings }.";
     if (JSON.stringify(wf).length > 1_500_000) return "That workflow is too large to save in one go.";
   }
+  if (name === "n8n_site_form") {
+    if (!["status", "link", "unlink"].includes(str(input, "action"))) return "Give action: status, link or unlink.";
+    if (input.action !== "status" && !str(input, "site_id")) return "Give site_id (action: status lists the websites).";
+    if (input.action === "link" && !str(input, "workflow_id")) return "Give workflow_id: the workflow whose Webhook step should get the form messages.";
+  }
   if (name === "n8n_test" && input.safe !== undefined && typeof input.safe !== "boolean") return "Give safe as true or false.";
   if (name === "n8n_test" && input.sample !== undefined && (typeof input.sample !== "object" || input.sample === null)) return "Give sample as an object (one item) or a list of objects (several items).";
   return null;
@@ -378,8 +397,8 @@ export async function runN8nTool(name: string, input: Input, scope: { ctx: AppCo
   const base = conn.config.baseUrl;
   try {
     const result = await runInner(name, input, api, base, ctx);
-    if (!result.isError && n8nNeedsApproval(name, input)) {
-      await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: `integration.${name}`, targetType: "n8n_workflow", targetId: str(input, "workflow_id") || null, details: name === "n8n_publish" ? { on: input.on !== false } : {} });
+    if (!result.isError && n8nChanges(name, input)) {
+      await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: `integration.${name}`, targetType: "n8n_workflow", targetId: str(input, "workflow_id") || null, details: name === "n8n_publish" ? { on: input.on !== false } : name === "n8n_site_form" ? { action: str(input, "action"), site_id: str(input, "site_id") } : {} });
     }
     return result;
   } catch (error) {
@@ -482,6 +501,8 @@ async function runInner(name: string, input: Input, api: N8nApi, base: string, c
       await api.deleteWorkflow(id);
       return { text: `Workflow "${current.name}" (${id}) is deleted.${kept ? " A copy is kept: n8n_versions can bring it back (as a new workflow, switched off)." : ""}`, isError: false };
     }
+    case "n8n_site_form":
+      return siteFormTool(api, base, input, ctx);
     case "n8n_versions":
       return versionsTool(api, input, link, ctx);
     default:

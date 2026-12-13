@@ -7,6 +7,7 @@ import { SiteManager, type SiteRow } from "@/components/pages/sites-view";
 import { BookingsPanel } from "@/components/sites/bookings-panel";
 import { CloudflarePanel } from "@/components/sites/cloudflare-panel";
 import { LinkChecksCard } from "@/components/sites/link-checks-card";
+import { N8nFormCard } from "@/components/sites/n8n-form-card";
 import { VisitorsCard } from "@/components/sites/visitors-card";
 import { VercelPanel } from "@/components/sites/vercel-panel";
 import { WebsiteFiles } from "@/components/sites/website-files";
@@ -119,6 +120,11 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
           <Suspense fallback={null}>
             <LinkChecksCard siteId={s.id} workspaceId={ctx.workspace.id} />
           </Suspense>
+          {isAdminConfigured() && (
+            <Suspense fallback={null}>
+              <N8nFormCard siteId={s.id} workspaceId={ctx.workspace.id} siteName={s.name} />
+            </Suspense>
+          )}
           <BookingsPanel siteId={s.id} view={bookings} canManage={manage} conversationId={s.conversation_id} />
           <Suspense fallback={<Card className="p-4 text-sm text-muted">Loading files…</Card>}>
             <WebsiteFiles ctx={ctx} conversationIds={page?.conversationIds ?? (s.conversation_id ? [s.conversation_id] : [])} />

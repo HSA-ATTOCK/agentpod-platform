@@ -1698,6 +1698,45 @@ export type Database = {
         }
         Relationships: []
       }
+      site_n8n_forms: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          last_error: string | null
+          last_sent_at: string | null
+          last_status: number | null
+          site_id: string
+          webhook_path: string
+          workflow_id: string
+          workflow_name: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          last_error?: string | null
+          last_sent_at?: string | null
+          last_status?: number | null
+          site_id: string
+          webhook_path: string
+          workflow_id: string
+          workflow_name?: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          last_error?: string | null
+          last_sent_at?: string | null
+          last_status?: number | null
+          site_id?: string
+          webhook_path?: string
+          workflow_id?: string
+          workflow_name?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_comments: {
         Row: {
           body: string

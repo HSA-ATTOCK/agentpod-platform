@@ -38,13 +38,18 @@ test("every n8n tool Baba has is answered on the server, and every change waits 
   assert.equal(n8nNeedsApproval("n8n_versions", { action: "restore", workflow_id: "w1", version_id: "v" }), true);
   assert.equal(trustOffer("n8n_versions", { action: "restore", workflow_id: "w1", version_id: "v" }), null);
   assert.equal(n8nNeedsApproval("n8n_read", {}), false);
+  // Website forms: linking waits for an OK (visitors' messages go to n8n); status and stopping don't
+  assert.equal(n8nNeedsApproval("n8n_site_form", { action: "link", site_id: "s", workflow_id: "w" }), true);
+  assert.equal(n8nNeedsApproval("n8n_site_form", { action: "status" }), false);
+  assert.equal(n8nNeedsApproval("n8n_site_form", { action: "unlink", site_id: "s" }), false);
+  assert.equal(trustOffer("n8n_site_form", { action: "link", site_id: "s", workflow_id: "w" }), null);
 });
 
 test("Baba's instructions: plan, ask, build, check, test, then switch on only after a yes", () => {
   for (const step of ["UNDERSTAND", "PLAN", "LOGINS", "BUILD", "n8n_check", "TEST", "REPORT", "n8n_publish only after"]) assert.ok(N8N_RULES.includes(step), step);
   assert.match(N8N_RULES, /NEVER ask for the API key/);
   assert.match(N8N_RULES, /At most 3 fix-and-test rounds/);
-  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "IDEAS", "safe: true", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
+  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "IDEAS", "safe: true", "WEBSITE FORMS", "n8n_site_form", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
 });
 
 test("the approval card says what will happen, in plain words", () => {
@@ -69,6 +74,11 @@ test("what can't work is sent back before anyone is asked", () => {
   assert.match(n8nPrecheck("n8n_test", {}) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_test", { workflow_id: "w9", safe: "yes" }) ?? "", /safe.*true or false/);
   assert.equal(n8nPrecheck("n8n_test", { workflow_id: "w9", safe: true }), null);
+  assert.match(n8nPrecheck("n8n_site_form", {}) ?? "", /action/);
+  assert.match(n8nPrecheck("n8n_site_form", { action: "link", site_id: "s" }) ?? "", /workflow_id/);
+  assert.match(n8nPrecheck("n8n_site_form", { action: "unlink" }) ?? "", /site_id/);
+  assert.equal(n8nPrecheck("n8n_site_form", { action: "status" }), null);
+  assert.match(n8nApprovalSummary("n8n_site_form", { action: "link", site_id: "s1", workflow_id: "w9" }), /form message from website s1 to workflow w9/);
   assert.match(n8nPrecheck("n8n_publish", {}) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_versions", { action: "list" }) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_versions", { action: "restore", workflow_id: "w1" }) ?? "", /version_id/);
