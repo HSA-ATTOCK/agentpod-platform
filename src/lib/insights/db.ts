@@ -31,6 +31,7 @@ type Result<T> = Promise<{ data: T | null; error: { message: string; code?: stri
 type QueryChain<T> = Result<T[]> & {
   order(column: string, options?: { ascending?: boolean }): QueryChain<T>;
   limit(n: number): QueryChain<T>;
+  gte(column: string, value: string): QueryChain<T>;
   is(column: string, value: null): QueryChain<T>;
   not(column: string, op: "is", value: null): QueryChain<T>;
   eq(column: string, value: string): QueryChain<T>;

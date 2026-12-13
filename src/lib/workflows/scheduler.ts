@@ -75,6 +75,10 @@ export function startScheduler() {
       void import("@/lib/briefing/monthly")
         .then(({ runDueMonthlyReports }) => runDueMonthlyReports())
         .catch((error) => console.error("[monthly report] check failed:", error));
+      // Weekly admin report (Monday mornings, platform administrators) on the same timer
+      void import("@/lib/platform/admin-weekly")
+        .then(({ runDueAdminReports }) => runDueAdminReports())
+        .catch((error) => console.error("[admin report] check failed:", error));
     }
   };
   // First check shortly after start-up (catches runs missed while the app was off)

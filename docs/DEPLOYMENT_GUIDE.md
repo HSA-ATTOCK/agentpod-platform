@@ -609,6 +609,10 @@ How it works:
 - `vercel_from_github` uses Vercel's git endpoints (`POST /v11/projects` with `gitRepository`, `POST /v9/projects/{id}/link`, `POST /v13/deployments` with `gitSource`). If Vercel answers 400/403/404/409/422 (usually its GitHub app isn't installed on the repository), it downloads the repository zip from GitHub and deploys the files instead. Either way the code is checked first: files that would send a domain to Baba's own address are refused (`fileAimingAtBaba` with `siteLinks`, which allows a Baba website's `/api/forms/<slug>` and `/book/<slug>` links but never in `vercel.json` or other routing files).
 - `GITHUB_API_URL` (optional, normally unset) points Baba at a different GitHub API address, for tests or GitHub Enterprise Server (`https://<host>/api/v3`).
 
+### C36. Weekly admin report (2027-01)
+
+Run `supabase/migrations/20270120090000_admin_weekly_reports.sql` in the Supabase SQL editor (it adds `admin_weekly_reports`, each platform administrator's on/off setting and the last Monday their report went out; safe to run more than once). Every platform administrator then gets one email each Monday from 08:00 in their own time zone with last week's errors, stuck chats, AI spending (with the top five workspaces) and new people waiting for approval, each with a link to the Admin page. It replaces the old email per error. It runs on the same 5-minute timer as the weekly digest (the in-app scheduler, or `/api/cron/briefings` if you use an outside scheduler). Needs email set up (`GMAIL_USER`, `GMAIL_APP_PASSWORD`). Each administrator can turn theirs off, or send one now, in **Admin → System health → Weekly admin report**. Code: `src/lib/platform/admin-weekly.ts`, `admin-weekly-summary.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

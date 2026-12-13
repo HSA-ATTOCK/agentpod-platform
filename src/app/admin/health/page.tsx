@@ -5,6 +5,7 @@ import { ErrorEmailTest } from "@/components/admin/error-email-test";
 import { ReleaseStatus } from "@/components/admin/release-status";
 import { SelfTest } from "@/components/admin/self-test";
 import { StuckChats } from "@/components/admin/stuck-chats";
+import { WeeklyReport } from "@/components/admin/weekly-report";
 import { AdminTable, Section, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
@@ -40,6 +41,9 @@ async function Content() {
       </Section>
       <Section title="Errors" description="Every server error, browser error and failed task is saved in Admin → Errors with the details (no emails). Send a test to check it shows up.">
         <ErrorEmailTest status={errorAlertsStatus()} />
+      </Section>
+      <Section title="Weekly admin report" description="Instead of an email per error: one summary every Monday.">
+        <WeeklyReport />
       </Section>
       <Section title="Recent failed executions">
         <AdminTable head={["When", "Request", "Error"]} empty={failed.length ? undefined : "No failed tasks. 🎉"}>
