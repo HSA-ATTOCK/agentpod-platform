@@ -539,6 +539,15 @@ Tried against the stand-in database with the real app and real Chromium (publish
 
 Both were tried in a browser with the real app on the stand-in database (laptop and phone). The migrations' database rules were tested on a real PostgreSQL. Not yet tried on a real published website or with a real Baba reply to a support message.
 
+### C30. Models per chat and per agent (2027-01)
+
+1. Run `supabase/migrations/20270116090000_chat_agent_models.sql` in the Supabase SQL editor: columns `conversations.agent_models`, `chat_model`, `team_key`, and the table `agent_team_copies` (server only). Until it's run, a chat's model applies to Baba only, as before (one warning in the server log).
+2. Deploy. No new settings.
+
+How it works: Managed Agents can only override the top-level agent's model per session, not its team's. So for a chat whose models differ from the admin's, the server copies each specialist onto the chosen model (`agent:<key>:<model>:<effort>`) and copies Baba with a team pointing at those copies (`team:<choice>:<hash>`), stores them in `agent_team_copies`, and starts the chat's session on that copy. A copy is updated in place when its source agent's version or the choice changes. When a person changes a model, the chat's next message moves to a new session (files and a summary carry over, as with a model switch). Code: `src/lib/baba/agent-models-core.ts`, `agent-models.ts`, `model-teams-core.ts`, `model-teams.ts`, `src/app/api/baba/agent-models/route.ts`, `src/components/ask/agent-models.tsx`.
+
+Tried in a browser with the real app on the stand-in database (laptop and phone); the migration was tested on a real PostgreSQL. Not yet tried with real agent copies on Claude.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

@@ -1,8 +1,8 @@
 /**
  * The models and effort levels a person can pick for a new chat in Ask Baba (the picker under
- * the message box). The pick is applied to Baba itself when the chat's Claude session starts, and
- * stays for that chat: Claude can't change a running chat's model. Specialists keep the models set
- * in Admin → Agents. Used on both the browser and the server.
+ * the message box). The pick is applied to Baba and every specialist when the chat's Claude session
+ * starts (a model picked for one agent in the chat wins, see agent-models-core), and stays for that
+ * chat; with no pick, each agent uses its model from Admin → Agents. Used on both the browser and the server.
  */
 
 /**

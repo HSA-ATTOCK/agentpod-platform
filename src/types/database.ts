@@ -103,6 +103,9 @@ export type Database = {
           cap_cents: number | null
           claude_session_id: string | null
           cost_cents: number
+          agent_models: Json
+          chat_model: Json | null
+          team_key: string | null
           created_at: string
           created_by: string | null
           id: string
@@ -115,6 +118,9 @@ export type Database = {
           cap_cents?: number | null
           claude_session_id?: string | null
           cost_cents?: number
+          agent_models?: Json
+          chat_model?: Json | null
+          team_key?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -127,6 +133,9 @@ export type Database = {
           cap_cents?: number | null
           claude_session_id?: string | null
           cost_cents?: number
+          agent_models?: Json
+          chat_model?: Json | null
+          team_key?: string | null
           created_at?: string
           created_by?: string | null
           id?: string
@@ -1611,6 +1620,30 @@ export type Database = {
           user_id?: string
           joined_at?: string
           expires_at?: string
+        }
+        Relationships: []
+      }
+      agent_team_copies: {
+        Row: {
+          key: string
+          claude_agent_id: string
+          fingerprint: string
+          version: number
+          updated_at: string
+        }
+        Insert: {
+          key: string
+          claude_agent_id: string
+          fingerprint: string
+          version?: number
+          updated_at?: string
+        }
+        Update: {
+          key?: string
+          claude_agent_id?: string
+          fingerprint?: string
+          version?: number
+          updated_at?: string
         }
         Relationships: []
       }

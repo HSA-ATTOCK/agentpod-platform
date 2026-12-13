@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Sheet } from "@/components/ui/sheet";
 import { CHAT_EFFORTS, CHAT_MODELS, chatModelLabel, sameChoice, type ChatEffort, type ChatModelChoice, type ChatModelId } from "@/lib/baba/chat-models";
 import { cn } from "@/lib/utils";
+import { AgentModels } from "./agent-models";
 
 type ModelPickerProps = {
   /** The pick for new chats (null: Baba's usual setting). */
@@ -20,6 +21,8 @@ type ModelPickerProps = {
   started?: { choice: ChatModelChoice | null; next?: ChatModelChoice | null } | null;
   /** A new model picked for the open chat that has started. */
   onChangeStarted?: (choice: ChatModelChoice | null) => void;
+  /** The open chat: models can be picked for each agent in it. */
+  chat?: { workspaceId: string; conversationId: string; canWrite: boolean } | null;
 };
 
 const optionClasses = (checked: boolean, disabled?: boolean) =>
@@ -35,7 +38,7 @@ const optionClasses = (checked: boolean, disabled?: boolean) =>
  * carries on in a new Claude session on that model, with the conversation so far: see
  * lib/baba/model-switch).
  */
-export function ModelPicker({ choice: newChatChoice, onChange: onNewChatChange, defaultLabel, started, onChangeStarted }: ModelPickerProps) {
+export function ModelPicker({ choice: newChatChoice, onChange: onNewChatChange, defaultLabel, started, onChangeStarted, chat }: ModelPickerProps) {
   const [open, setOpen] = useState(false);
   const nameOf = (c: ChatModelChoice | null) => (c ? chatModelLabel(c) : `Default (${defaultLabel})`);
   const switching = started && started.next !== undefined && !sameChoice(started.next, started.choice);
@@ -149,9 +152,18 @@ export function ModelPicker({ choice: newChatChoice, onChange: onNewChatChange, 
           </fieldset>
 
           <p className="text-xs text-subtle">
-            {started ? "Used for Baba in this chat" : "Used for Baba in your new chats"}. Specialists such as the Website Builder
-            keep their own model. Each chat&apos;s spending cap still applies.
+            {started ? "Used for Baba and every specialist in this chat" : "Used for Baba and every specialist in your new chats"}.
+            Default: each agent uses the model the platform admin set for it. Each chat&apos;s spending cap still applies.
           </p>
+
+          {chat && open && (
+            <AgentModels
+              workspaceId={chat.workspaceId}
+              conversationId={chat.conversationId}
+              chatLabel={choice ? chatModelLabel(choice) : null}
+              canWrite={chat.canWrite}
+            />
+          )}
           <p className="text-xs text-subtle">
             Prices are Anthropic&apos;s list prices; a token is about ¾ of a word. Every message re-reads the chat so far, so long
             chats cost more per message whatever the model: &ldquo;Continue in a fresh chat&rdquo; (in the chat&apos;s menu) starts

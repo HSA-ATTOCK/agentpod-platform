@@ -112,6 +112,8 @@ export type BabaChatRequest = {
   model?: ChatModelChoice | null;
   /** The model was changed in a chat that has started: carry on in a new session on `model` (null: Baba's usual setting). */
   switchModel?: boolean;
+  /** The model the chat runs on now, as the browser shows it (for chats started before models per agent were saved). */
+  currentModel?: ChatModelChoice | null;
   /** Said out loud in talk mode: Baba is asked to answer in a few short spoken sentences. */
   voice?: boolean;
 };

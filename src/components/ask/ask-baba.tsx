@@ -1048,6 +1048,7 @@ export function AskBaba({
           workflowId: workflow,
           attachments: files,
           model,
+          currentModel: chatModel,
           ...(switchTo !== undefined ? { switchModel: true } : {}),
           ...(how.voice ? { voice: true } : {}),
         };
@@ -1442,6 +1443,7 @@ export function AskBaba({
               onChange={changeModel}
               defaultLabel={defaultModel}
               started={chatStarted}
+              chat={active ? { workspaceId, conversationId: active.id, canWrite } : null}
               onChangeStarted={(choice) => {
                 if (!active) return;
                 // Picking the model the chat already runs on just cancels a pending change

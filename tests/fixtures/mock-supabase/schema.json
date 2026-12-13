@@ -51,6 +51,9 @@
    "columns": {
     "cap_cents": "number | null",
     "claude_session_id": "string | null",
+    "agent_models": "Json",
+    "chat_model": "Json | null",
+    "team_key": "string | null",
     "cost_cents": "number",
     "created_at": "string",
     "created_by": "string | null",
@@ -845,6 +848,16 @@
     "user_id": "string",
     "joined_at": "string",
     "expires_at": "string"
+   },
+   "relationships": []
+  },
+  "agent_team_copies": {
+   "columns": {
+    "key": "string",
+    "claude_agent_id": "string",
+    "fingerprint": "string",
+    "version": "number",
+    "updated_at": "string"
    },
    "relationships": []
   }

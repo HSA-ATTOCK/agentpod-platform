@@ -1,7 +1,7 @@
 import "server-only";
 import type { AppContext } from "@/lib/data/context";
 import type { ChatItem } from "@/types/chat";
-import type { ChatModelChoice } from "./chat-models";
+import type { SessionAgent } from "./model-teams";
 import { getClaude, listSessionFiles } from "./server";
 
 /**
@@ -147,8 +147,8 @@ export async function switchChatModel(input: {
   ctx: AppContext;
   db: AppContext["supabase"];
   conversation: { id: string; workspace_id: string; claude_session_id: string; cap_cents: number | null };
-  picked: ChatModelChoice | null;
-  agentId: string;
+  /** The agent the new session starts with (Baba on the chat's models, see lib/baba/model-teams). */
+  agent: () => Promise<SessionAgent>;
   environmentId: string;
   /** The workspace's cap per conversation, in cents (for chats saved without a cap). */
   capCents: number;
@@ -175,10 +175,11 @@ export async function switchChatModel(input: {
   const budgetCents = Math.max(1, chatCap - carry.earlierCents);
 
   const files = await earlierFiles(carry.earlierSessions);
+  const agent = await input.agent();
 
   const create = (withFiles: boolean) =>
     claude.beta.sessions.create({
-      agent: input.picked ? { type: "agent_with_overrides", id: input.agentId, model: { id: input.picked.model, effort: input.picked.effort } } : input.agentId,
+      agent,
       environment_id: input.environmentId,
       title: input.title,
       budget: { type: "limit", max_list_cost: { amount: String(budgetCents), currency: "USD" } },

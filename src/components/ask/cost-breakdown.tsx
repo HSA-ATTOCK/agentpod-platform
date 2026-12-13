@@ -132,12 +132,13 @@ export function CostBreakdownPanel({ conversationId }: { conversationId: string 
               <div className="space-y-1.5 border-t border-border pt-2.5 text-[11px] leading-relaxed text-muted">
                 {heavy && (
                   <p>
-                    The {heavy.name} used {pct(heavy.cents, data.totalCents)}% of this chat on {heavy.models.join(", ")}. Specialists&apos; models are set
-                    by the platform admin in{" "}
+                    The {heavy.name} used {pct(heavy.cents, data.totalCents)}% of this chat on {heavy.models.join(", ")}. The model under the message box is
+                    used for Baba and every specialist in this chat (and you can pick one for each agent there); with none picked,
+                    each uses the model the platform admin set in{" "}
                     <Link href={`${routes.admin}/agents`} className="inline-flex items-center gap-0.5 font-medium text-accent underline-offset-2 hover:underline">
                       Admin → Agents <ExternalLink aria-hidden="true" className="size-3" />
                     </Link>
-                    ; Baba&apos;s own model is the one under the message box.
+                    .
                   </p>
                 )}
                 {data.sessions > 1 && <p>This chat changed model {data.sessions - 1} time{data.sessions === 2 ? "" : "s"}: the figures cover every part.</p>}
