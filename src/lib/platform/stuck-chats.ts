@@ -16,7 +16,7 @@ export type ChatCheck = {
   taskStatus: ChatFacts["taskStatus"];
   followed: boolean;
   /** null: the chat has no Claude session; "missing": Claude doesn't know it. */
-  session: (SessionFacts & { capCents: number | null; spentCents: number | null }) | "missing" | null;
+  session: (SessionFacts & { capCents: number | null; spentCents: number | null; lastEvent?: { type: string; at: string | null } }) | "missing" | null;
   /** Claude couldn't be asked (the check isn't reliable). */
   sessionError?: string;
   diagnosis: Diagnosis;
@@ -44,7 +44,18 @@ async function sessionFacts(sessionId: string): Promise<{ session: ChatCheck["se
     const session = await getClaude().beta.sessions.retrieve(sessionId);
     const cap = session.budget ? Number(session.budget.max_list_cost.amount) : null;
     const spent = session.usage?.list_cost ? Number(session.usage.list_cost.amount) : null;
-    return { session: { status: session.status, capLifted: capLifted(session), capCents: cap, spentCents: spent } };
+    // Claude's latest event (best effort: the status above is what counts)
+    let lastEvent: { type: string; at: string | null } | undefined;
+    try {
+      for await (const event of getClaude().beta.sessions.events.list(sessionId, { order: "desc" })) {
+        const at = (event as { processed_at?: string | null }).processed_at ?? null;
+        lastEvent = { type: event.type, at };
+        break;
+      }
+    } catch {
+      // leave it out
+    }
+    return { session: { status: session.status, capLifted: capLifted(session), capCents: cap, spentCents: spent, ...(lastEvent && { lastEvent }) } };
   } catch (error) {
     if ((error as { status?: number }).status === 404) return { session: "missing" };
     return { session: null, error: error instanceof Error ? error.message : "Claude didn't answer." };

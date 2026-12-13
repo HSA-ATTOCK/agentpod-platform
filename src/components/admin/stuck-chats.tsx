@@ -39,6 +39,20 @@ function Sides({ check }: { check: ChatCheck }) {
       </dd>
       <dt className="text-subtle">Claude</dt>
       <dd className="text-muted">{claude}</dd>
+      {s && s !== "missing" && s.lastEvent && (
+        <>
+          <dt className="text-subtle">Last event</dt>
+          <dd className="text-muted">
+            <code>{s.lastEvent.type}</code>
+            {s.lastEvent.at && (
+              <>
+                {" "}
+                · <LocalTime iso={s.lastEvent.at} />
+              </>
+            )}
+          </dd>
+        </>
+      )}
     </dl>
   );
 }
