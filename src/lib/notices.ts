@@ -5,7 +5,7 @@
  * Kept free of server and icon imports so tests can use it.
  */
 
-export type NoticeKind = "heyreach_replies" | "deploy_failed" | "form_messages" | "approvals" | "task_failed" | "n8n_failed";
+export type NoticeKind = "heyreach_replies" | "deploy_failed" | "form_messages" | "approvals" | "task_failed" | "n8n_failed" | "weekly_summary";
 
 export type Notice = {
   /** Stable for the same thing (e.g. "form_messages:<site id>"), so a dismissal sticks. */
@@ -71,6 +71,14 @@ export function noticeView(notice: Notice, count: number): NoticeView {
         action: {
           label: "Fix it",
           prompt: `My n8n workflow ${quote(notice.subject)} (workflow_id ${notice.ref}) has been failing. Read its latest failed run (n8n_read), explain in plain English what went wrong and why, and propose a fix. Show me exactly what you'd change and wait for my OK before saving; then test it and tell me whether it works now.`,
+        },
+      };
+    case "weekly_summary":
+      return {
+        title: `Last week: ${notice.subject ?? "your tasks"}, ${notice.ref ?? "some time"} saved. See what Baba did?`,
+        action: {
+          label: "See the summary",
+          prompt: "Show me last week's summary of what Baba did (weekly_summary): what got done, the time it saved me and what each task cost. Keep it short.",
         },
       };
   }

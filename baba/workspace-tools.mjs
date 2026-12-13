@@ -91,6 +91,11 @@ export const workspaceTools = [
   ),
   tool("site_list", "List this workspace's websites with their preview links and versions."),
   tool(
+    "weekly_summary",
+    "Add up what Baba did in this workspace in one week (Monday to Monday, UTC): tasks finished and not finished, a rough estimate of the time saved, what was spent in total and per task, the busiest helpers and the costliest tasks. Use it when the user asks what Baba did, how much time it saved or what tasks cost. Show the numbers as they come back and say the time saved is an estimate.",
+    { weeks_ago: { type: "integer", description: "1 = last week (the default), 0 = this week so far, up to 12." } },
+  ),
+  tool(
     "site_publish_production",
     "Publish a website version to its live production address (waits for the user's approval). Only after the user has reviewed the preview and asked to go live.",
     { site_id: { type: "string" }, version: { type: "integer", description: "Defaults to the version on the preview link. An older version = rollback." } },

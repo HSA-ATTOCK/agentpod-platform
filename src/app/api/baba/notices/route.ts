@@ -1,4 +1,6 @@
 import { babaGate } from "@/lib/baba/conversations";
+import { buildWeeklySummary } from "@/lib/briefing/weekly";
+import { timeText, weekRange } from "@/lib/briefing/weekly-summary";
 import { heyreachUnreadReplies } from "@/lib/integrations/heyreach";
 import { n8nFailures } from "@/lib/integrations/n8n";
 import { failedDeploys, type Notice } from "@/lib/notices";
@@ -11,7 +13,8 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 /**
  * GET /api/baba/notices — things Baba noticed in this workspace, for the "Baba noticed" cards on
  * the Ask screen: failed Vercel deploys, broken n8n automations, new website form messages, unread HeyReach replies,
- * actions waiting for approval and the person's own tasks that stopped with an error. Only what
+ * actions waiting for approval, the person's own tasks that stopped with an error and last week's
+ * "what Baba did" summary. Only what
  * the person can already see elsewhere in the app. Viewers get none (they can't act on them).
  */
 export async function GET() {
@@ -23,7 +26,7 @@ export async function GET() {
   const ws = ctx.workspace.id;
   const db = ctx.supabase;
 
-  const [deploys, forms, approvals, tasks, replies, automations] = await Promise.all([
+  const [deploys, forms, approvals, tasks, replies, automations, week] = await Promise.all([
     db.from("vercel_deploys").select("id, project, status, created_at").eq("workspace_id", ws).gte("created_at", ago(3 * DAY)).order("created_at", { ascending: false }).limit(100),
     db.from("site_form_submissions").select("id, site_id, data, created_at").eq("workspace_id", ws).gte("created_at", ago(14 * DAY)).order("created_at", { ascending: false }).limit(300),
     db.from("tool_approvals").select("id, created_at").eq("workspace_id", ws).eq("status", "pending").order("created_at", { ascending: false }).limit(100),
@@ -32,9 +35,17 @@ export async function GET() {
     isAdminConfigured() ? heyreachUnreadReplies(ws).catch(() => null) : Promise.resolve(null),
     // Broken n8n automations (switched on, latest run failed in the last 3 days); n8n gets 8 seconds
     isAdminConfigured() ? Promise.race([n8nFailures(ws, 3 * DAY).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 8000))]) : Promise.resolve(null),
+    // Last week's "what Baba did" summary, offered all this week
+    buildWeeklySummary(ctx, 1).catch(() => null),
   ]);
 
   const notices: Notice[] = [];
+
+  if (week?.finished) {
+    const { start, end } = weekRange(new Date(), 1);
+    const subject = `${week.finished} ${week.finished === 1 ? "task" : "tasks"} done`;
+    notices.push({ id: `weekly:${start}`, kind: "weekly_summary", keys: [start], subject, ref: `${timeText(week.minutes)}`, at: `${end}T00:00:00.000Z` });
+  }
 
   if (replies) notices.push({ id: "heyreach_replies", kind: "heyreach_replies", keys: replies.keys, at: replies.at });
 

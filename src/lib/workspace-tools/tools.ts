@@ -12,6 +12,7 @@ import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
 import { replicateWebsite } from "@/lib/site-import/replica";
 import { readWebPage } from "@/lib/site-import/read-page";
+import { weeklySummaryText } from "@/lib/briefing/weekly";
 import { runWebSearch } from "@/lib/web-search/run";
 import { previewReply } from "@/lib/sites/live-check-core";
 import { checkRestoredSite, listSitesText, publishSitePreview, restoreSiteVersion } from "@/lib/sites/sites";
@@ -45,6 +46,7 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "website_replicate",
   "read_web_page",
   "search_web",
+  "weekly_summary",
 ]);
 
 /** Changes a person must approve first. */
@@ -72,6 +74,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   website_replicate: "Copying the website exactly: every page, style, font and picture",
   read_web_page: "Reading a web page",
   search_web: "Searching the web",
+  weekly_summary: "Adding up what Baba did this week",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -160,6 +163,8 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return await readWebPage(ctx, str(input, "url"));
       case "search_web":
         return await runWebSearch({ workspaceId: ctx.workspace.id, userId: ctx.user.id, conversationId: scope.conversationId }, str(input, "query"));
+      case "weekly_summary":
+        return await weeklySummaryText(ctx, input.weeks_ago);
       default:
         return { text: `Unknown tool "${name}".`, isError: true };
     }
