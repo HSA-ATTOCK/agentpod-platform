@@ -60,7 +60,7 @@ export const contentTypeFor = (path: string) => CONTENT_TYPES[path.split(".").po
 export const previewUrl = (slug: string) => (isAwsPreviewConfigured() ? awsPreviewUrl(slug) : `${serverOrigin()}/preview/${slug}`);
 
 /** The stored files of one version (for re-publishing it). */
-async function loadVersionFiles(siteId: string, version: number) {
+export async function loadVersionFiles(siteId: string, version: number) {
   const db = getSupabaseAdmin();
   const { data: v } = await db.from("site_versions").select("files").eq("site_id", siteId).eq("version", version).maybeSingle();
   if (!v) throw new Error("That version wasn't found.");
