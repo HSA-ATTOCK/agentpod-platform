@@ -44,7 +44,7 @@ test("Baba's instructions: plan, ask, build, check, test, then switch on only af
   for (const step of ["UNDERSTAND", "PLAN", "LOGINS", "BUILD", "n8n_check", "TEST", "REPORT", "n8n_publish only after"]) assert.ok(N8N_RULES.includes(step), step);
   assert.match(N8N_RULES, /NEVER ask for the API key/);
   assert.match(N8N_RULES, /At most 3 fix-and-test rounds/);
-  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
+  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "IDEAS", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
 });
 
 test("the approval card says what will happen, in plain words", () => {

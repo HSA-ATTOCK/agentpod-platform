@@ -65,7 +65,7 @@ If Baba was down for maintenance on the 1st, the report still comes on the 2nd o
 
   Saving, testing, switching on or off and deleting each wait for your OK. A test really runs the steps (an email step really sends), so Baba shows the test data first. You can also ask "what's in my n8n?", "why did my invoice workflow fail last night?" or "switch off the lead workflow".
 
-  To change one, just say what ("also add the lead to my Google Sheet"): the approval card lists every change, before → after. "What does my lead workflow do?" gets a step-by-step explanation with a little tree of its steps. Baba keeps a copy before every change or delete, so "go back to yesterday's version" or "bring back the workflow I deleted" works (each waits for your OK).
+  To change one, just say what ("also add the lead to my Google Sheet"): the approval card lists every change, before → after. "What does my lead workflow do?" gets a step-by-step explanation with a little tree of its steps. Baba keeps a copy before every change or delete, so "go back to yesterday's version" or "bring back the workflow I deleted" works (each waits for your OK). Not sure what to automate? Integrations → **Automations** lists ideas for the tools you've connected and ready-made starters; click one and Baba plans it with you.
 
   When a switched-on workflow starts failing, the Ask screen shows **Baba noticed … Fix it?** and the morning briefing lists it. **Fix it** (or "fix my n8n workflow") has Baba read the failed run, explain it and show a fix for your OK.
 - **Mobile apps**: an Expo app with a web preview and the full source code.

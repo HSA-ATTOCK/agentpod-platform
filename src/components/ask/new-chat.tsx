@@ -1,4 +1,4 @@
-import { CalendarRange, Database, FileText, Globe, Inbox, Mail, Megaphone, MessageSquare, Receipt, Search, ShoppingBag, Users } from "lucide-react";
+import { CalendarRange, Database, FileText, Globe, Inbox, Mail, Megaphone, MessageSquare, Receipt, Search, ShoppingBag, Users, Zap } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { EXAMPLE_ICONS } from "@/components/examples/example-card";
@@ -25,6 +25,7 @@ const ICONS: Record<StarterIcon, typeof Inbox> = {
   search: Search,
   shop: ShoppingBag,
   users: Users,
+  zap: Zap,
 };
 
 type NewChatProps = {

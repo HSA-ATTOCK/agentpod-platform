@@ -1,7 +1,8 @@
 "use client";
 
 import { BrandLogo } from "./brand-logo";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Zap } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { N8nKeySteps } from "@/components/ask/n8n-card";
@@ -10,6 +11,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { routes } from "@/config/routes";
+import { AUTOMATION_STARTERS, automationIdeas, type AutomationIdea } from "@/lib/integrations/n8n-ideas";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
 import { connectN8n, disconnectN8n } from "./hosting-client";
@@ -18,7 +21,7 @@ import { useIntegrationSearch } from "./integration-search";
 export type N8nSummary = { baseUrl: string; workflows: number; connectedAt: string | null } | null;
 
 /** n8n on the Integrations page: the workspace's own n8n, where Baba builds, tests and switches on workflows. */
-export function N8nSection({ connection, canManage, available }: { connection: N8nSummary; canManage: boolean; available: boolean }) {
+export function N8nSection({ connection, canManage, available, connected = [] }: { connection: N8nSummary; canManage: boolean; available: boolean; connected?: string[] }) {
   const search = useIntegrationSearch();
   const router = useRouter();
   const { toast, showToast } = useToast();
@@ -131,6 +134,51 @@ export function N8nSection({ connection, canManage, available }: { connection: N
         )}
         {available && !canManage && !connection && <p className="text-xs text-muted">Only owners and admins can connect n8n.</p>}
       </Card>
+      {connection && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          <IdeaList id="n8n-ideas" title="Ideas for your connected tools" ideas={automationIdeas(connected)} empty="Connect Shopify, HubSpot, QuickBooks, Xero, Gmail, Outlook or Slack above and Baba suggests automations that join them up." />
+          <IdeaList id="n8n-starters" title="Ready-made starters" ideas={AUTOMATION_STARTERS} />
+        </div>
+      )}
     </section>
+  );
+}
+
+/** "Build an n8n workflow that checks… Plan it first…" → "Checks…". */
+function shortText(prompt: string) {
+  const text = prompt.replace(/^Build an n8n workflow(: | that | )/, "").replace(/ Plan it first.*$/, "");
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A list of automation ideas; each opens a new chat where Baba plans the workflow first. */
+function IdeaList({ id, title, ideas, empty }: { id: string; title: string; ideas: AutomationIdea[]; empty?: string }) {
+  return (
+    <Card className="p-4" aria-labelledby={id}>
+      <h3 id={id} className="mb-2 text-sm font-semibold text-foreground">
+        {title}
+      </h3>
+      {ideas.length === 0 ? (
+        <p className="text-xs text-muted">{empty}</p>
+      ) : (
+        <ul className="space-y-1">
+          {ideas.map((idea) => (
+            <li key={idea.title}>
+              <Link
+                href={`${routes.ask}?prompt=${encodeURIComponent(idea.prompt)}`}
+                title={idea.prompt}
+                className="flex min-h-11 items-start gap-2 rounded-lg px-2 py-2 text-sm text-foreground hover:bg-surface-raised"
+              >
+                <Zap aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-accent" />
+                <span>
+                  <span className="font-medium">{idea.title}</span>
+                  <span className="block text-xs text-muted">{shortText(idea.prompt)}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="mt-2 text-xs text-subtle">Baba shows you the plan first and asks before saving anything in n8n.</p>
+    </Card>
   );
 }

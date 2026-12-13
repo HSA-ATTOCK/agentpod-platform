@@ -1,5 +1,7 @@
+import { AUTOMATION_STARTERS, automationIdeas } from "@/lib/integrations/n8n-ideas";
+
 /** Icon names; the screen maps them to pictures (kept out of here so this file has no UI code). */
-export type StarterIcon = "calendar" | "database" | "file" | "globe" | "inbox" | "mail" | "megaphone" | "message" | "receipt" | "search" | "shop" | "users";
+export type StarterIcon = "calendar" | "database" | "file" | "globe" | "inbox" | "mail" | "megaphone" | "message" | "receipt" | "search" | "shop" | "users" | "zap";
 export type Starter = { icon: StarterIcon; title: string; prompt: string };
 
 /** Ideas that use the tools this workspace has connected. */
@@ -45,10 +47,16 @@ const GENERAL: Starter[] = [
 
 const DOCUMENTS: Starter = { icon: "file", title: "Ask my documents", prompt: "What are the most important points in my knowledge base documents?" };
 
-/** Up to six ideas: ones for connected tools first, then general ones. */
+/** Two automation ideas when n8n is connected: ones for connected tools first, then ready-made starters. */
+function automations(connected: string[]): Starter[] {
+  if (!connected.includes("n8n")) return [];
+  return [...automationIdeas(connected), ...AUTOMATION_STARTERS].slice(0, 2).map((i) => ({ icon: "zap" as const, title: i.title, prompt: i.prompt }));
+}
+
+/** Up to six ideas: up to three for connected tools, two automations (with n8n), then the rest and general ones. */
 export function startersFor(connected: string[], hasDocuments: boolean): Starter[] {
   const have = new Set(connected);
   const picked = CONNECTED.filter((c) => c.needs.some((n) => have.has(n))).map((c) => c.starter);
   if (hasDocuments) picked.push(DOCUMENTS);
-  return [...picked, ...GENERAL].slice(0, 6);
+  return [...picked.slice(0, 3), ...automations(connected), ...picked.slice(3), ...GENERAL].slice(0, 6);
 }

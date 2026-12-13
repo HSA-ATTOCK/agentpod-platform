@@ -143,7 +143,12 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
         <SearchVisible id="whatsapp">
           <WhatsAppSection connection={whatsappShown} canManage={canManage(ctx.workspace.role)} available={admin} />
         </SearchVisible>
-        <N8nSection connection={admin ? await n8nSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+        <N8nSection
+          connection={admin ? await n8nSummary(ctx.workspace.id) : null}
+          canManage={canManage(ctx.workspace.role)}
+          available={admin}
+          connected={[...new Set((rows ?? []).filter((r) => r.status === "connected").map((r) => r.provider))]}
+        />
         <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} org={admin ? await heyreachOrgSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">

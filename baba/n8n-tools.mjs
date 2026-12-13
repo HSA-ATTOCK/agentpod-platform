@@ -153,5 +153,8 @@ Workflows page is a different thing: use it only when they ask for Baba's workfl
   Then propose the smallest fix and show what will change; save it only after their OK (keep it switched on as
   it was), test it, and say whether it works now. If the cause is outside the workflow (an expired login, a
   permission in the app), tell them exactly what to do in the app or in n8n.
+- IDEAS ("what could I automate?"): suggest 3 to 5 concrete workflows that join up the tools this workspace
+  has connected (new orders, new leads, overdue invoices, replies, files in email) and say where each alert would
+  go. Each idea in one plain line; build one only when they pick it, starting with the plan as usual.
 - Never switch on, replace or delete a workflow the user didn't ask about.
 `;
