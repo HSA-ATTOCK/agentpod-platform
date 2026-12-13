@@ -24,6 +24,8 @@ const state = {
   /** The session's saved files on each look (1 = the first), and how many looks there were. */
   files: undefined as ((look: number) => Record<string, unknown>[]) | undefined,
   fileLooks: 0,
+  /** What Claude says the session is doing when asked. */
+  sessionStatus: "running",
 };
 
 let n = 0;
@@ -65,7 +67,7 @@ const server = createServer(async (req, res) => {
     return json(res, { data: events });
   }
   if (url.pathname.endsWith("/events")) return json(res, { data: state.history, next_page: null });
-  if (url.pathname.startsWith("/v1/sessions/")) return json(res, { id: "sess_1", type: "session", status: "running" });
+  if (url.pathname.startsWith("/v1/sessions/")) return json(res, { id: "sess_1", type: "session", status: state.sessionStatus });
   if (url.pathname.startsWith("/v1/files")) {
     const look = ++state.fileLooks;
     const data = state.files ? state.files(look) : [{ id: "file_1", type: "file", filename: "out.txt", size_bytes: 3, created_at: at(), mime_type: "text/plain" }];
@@ -87,6 +89,7 @@ before(async () => {
   mod.turnTimings.autoContinueDelaysMs = [5, 5];
   mod.turnTimings.reconnectBaseMs = 5;
   mod.turnTimings.reconnectMaxMs = 20;
+  mod.turnTimings.quietCheckMs = 40;
   const outputs = await import("../../src/lib/baba/output-files");
   outputs.outputTimings.checkMs = 5;
   outputs.outputTimings.waitMs = 400;
@@ -105,6 +108,7 @@ beforeEach(() => {
   state.onSend = () => {};
   state.files = undefined;
   state.fileLooks = 0;
+  state.sessionStatus = "running";
 });
 
 async function run(catchUp = false) {
@@ -330,4 +334,68 @@ test("opening the chat again while it waits for an OK (catching up from Claude's
   const { done, events } = await runWithTools(new Set(["app_update_workspace"]), 1500, true);
   assert.equal(done?.reason, "needs_approval", `the turn didn't end (got: ${events.map((e) => e.type).join(", ")})`);
   assert.ok(Date.now() - started < 1000);
+});
+
+// ---- Continue after the spending cap when nothing was left to do (the user's endless cap loop) ----
+// Baba's last step can finish its work AND cross the cap: Claude still pauses the session at the cap.
+// Raising the cap then has nothing to resume, so Claude stays idle and sends nothing more.
+const budgetRaised = (cents: string) => ev("session.updated", { budget: { type: "limit", max_list_cost: { amount: cents, currency: "USD" } } });
+
+test("Continue on a task that had already finished its work ends as done, instead of waiting forever and pausing again", async () => {
+  state.history = [userMessage("Build my site"), agentMessage("Your website is ready."), idle("budget_reached")];
+  state.sessionStatus = "idle";
+  const raised = budgetRaised("1178");
+  // Claude's stream reports the new cap, then nothing (no "running": there's no work left)
+  state.streams = [{ events: [raised], hold: true }];
+  const events: BabaStreamEvent[] = [];
+  const finishes: string[] = [];
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
+  await runTurn({
+    logName: "test",
+    prepare: async () => "sess_1",
+    kickoff: async () => void state.history.push(raised),
+    emit: (event) => events.push(event),
+    track: { event: () => {}, finish: async (reason) => void finishes.push(reason) },
+    customTools: async () => "handled",
+    signal: controller.signal,
+  });
+  clearTimeout(timer);
+  controller.abort();
+  const done = events.find((e) => e.type === "done") as { reason: string } | undefined;
+  assert.equal(done?.reason, "end_turn", `the turn didn't end as done (got: ${events.map((e) => e.type).join(", ")})`);
+  assert.deepEqual(finishes, ["end_turn"]);
+});
+
+test("catching up on a chat whose cap was raised after the pause doesn't pause it again", async () => {
+  state.history = [userMessage("Build my site"), agentMessage("Your website is ready."), idle("budget_reached"), budgetRaised("1178")];
+  state.sessionStatus = "idle";
+  state.streams = [{ events: [], hold: true }];
+  const { done, finishes } = await runWithTools(new Set(), 2000, true);
+  assert.equal(done?.reason, "end_turn");
+  assert.deepEqual(finishes, ["end_turn"]);
+});
+
+test("a task still paused at its cap (no cap raised since) stays paused when caught up", async () => {
+  state.history = [userMessage("Build my site"), agentMessage("Working on it"), idle("budget_reached")];
+  state.sessionStatus = "idle";
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 2000, true);
+  assert.equal(done?.reason, "budget_reached");
+});
+
+test("an update that didn't change the cap (e.g. the chat's model notes) doesn't lift the pause", async () => {
+  state.history = [userMessage("Build my site"), agentMessage("Working on it"), idle("budget_reached"), ev("session.updated", { metadata: { baba_model: "x" } })];
+  state.sessionStatus = "idle";
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 2000, true);
+  assert.equal(done?.reason, "budget_reached");
+});
+
+test("a quiet stream while Claude is still working doesn't end the turn", async () => {
+  state.history = [userMessage("Build my site")];
+  state.sessionStatus = "running";
+  state.streams = [{ events: [], hold: true }];
+  const { done } = await runWithTools(new Set(), 500);
+  assert.equal(done, undefined);
 });

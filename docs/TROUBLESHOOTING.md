@@ -2,6 +2,7 @@
 
 | Problem | Likely cause | Fix |
 |---|---|---|
+| The "Paused at the spending cap" card keeps coming back after **Continue**, and the cost doesn't change | Fixed on 2027-01-06: Baba's work had already finished when the cap was reached, so Continue had nothing to resume and the chat waited forever | Update the server. A chat already stuck like this ends as done about a minute after you press Continue once more. |
 | "Baba isn't set up yet" | Missing `ANTHROPIC_API_KEY`, `BABA_AGENT_ID` or `BABA_ENVIRONMENT_ID` | Add the key to `.env.local`, run `npm run baba:setup`, restart. |
 | Baba doesn't know about a new tool or agent | Agents not republished | `npm run baba:setup`, then restart. Older chats get the new tools automatically. |
 | "Baba is switched off on this deployment" | Production without `BABA_ALLOW_PUBLIC=true` | Set it once accounts need approval (they do by default). |

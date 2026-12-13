@@ -83,6 +83,12 @@ export const turnTimings = {
   autoContinueDelaysMs: [20_000, 90_000],
   reconnectBaseMs: 1000,
   reconnectMaxMs: 15_000,
+  /**
+   * Claude's stream quiet this long: ask Claude whether the task is still going (idle at two checks
+   * in a row = it's over). Raising the cap on a task whose work had already finished resumes nothing,
+   * and Claude sends no further event, so without this the turn would wait forever.
+   */
+  quietCheckMs: 30_000,
 };
 const backoff = (attempt: number) => Math.min(turnTimings.reconnectMaxMs, turnTimings.reconnectBaseMs * 2 ** attempt);
 
@@ -273,9 +279,11 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         const isNew = !seen.has(event.id);
         seen.add(event.id);
         const result = await handle(event as BetaManagedAgentsStreamSessionEvents, isNew, !answered.has(event.id));
-        // An earlier pause (e.g. at the budget) that was later resumed doesn't end the turn
+        // An earlier pause (e.g. at the budget) that was later resumed doesn't end the turn. Raising the
+        // cap lifts a pause at the cap even when Claude had nothing left to run (no "running" follows)
         if (result.finished) ended = result.finished;
         else if (event.type === "session.status_running" || isAutoContinue(event as { type: string; content?: unknown })) ended = undefined;
+        else if (ended?.reason === "budget_reached" && event.type === "session.updated" && event.budget !== undefined) ended = undefined;
       }
       answered.forEach((id) => resolved.add(id));
       finished = ended;
@@ -351,7 +359,25 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
       // Live events until the turn is over (skipped if the catch-up already reached the end)
       if (!finished) {
         try {
-          for await (const event of events) {
+          const iterator = events[Symbol.asyncIterator]();
+          let next: ReturnType<typeof iterator.next> | undefined;
+          while (true) {
+            next ??= iterator.next();
+            const step = await quietOr(next, turnTimings.quietCheckMs);
+            if (step === QUIET) {
+              // Nothing from Claude for a while: has the task ended without saying so?
+              if (signal?.aborted) break;
+              await checkSession();
+              if (finished) {
+                next.catch(() => {});
+                events.controller.abort();
+                break;
+              }
+              continue;
+            }
+            next = undefined;
+            if (step.done) break;
+            const event = step.value;
             attempt = 0;
             if ("id" in event && typeof event.id === "string") {
               if (seen.has(event.id)) continue;
@@ -424,6 +450,17 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
   } finally {
     signal?.removeEventListener("abort", stopLiveFiles);
     liveFiles.abort();
+  }
+}
+
+const QUIET = Symbol("quiet");
+/** The next stream event, or QUIET if none comes within `ms`. */
+async function quietOr<T>(next: Promise<T>, ms: number): Promise<T | typeof QUIET> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([next, new Promise<typeof QUIET>((resolve) => (timer = setTimeout(() => resolve(QUIET), ms)))]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
