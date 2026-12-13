@@ -20,6 +20,7 @@ import { storedFileKind } from "./client";
 import type { BabaStreamEvent } from "./protocol";
 import type { RunProblem } from "./run-problems";
 import { babaUnavailable } from "./server";
+import { continueChoices } from "./continue-amounts";
 
 /** One step of a task as saved in tasks.steps (shown on the Activity page). */
 export type TaskStepRecord = {
@@ -403,6 +404,18 @@ export function trackTurn(ctx: AppContext, conversation: ConversationRow, taskId
 /** Spending cap for one conversation, from the workspace's AI & spending settings. */
 export function conversationCapCents(ctx: AppContext) {
   return Math.max(1, Math.round(ctx.workspace.taskCapUsd * 100));
+}
+
+/** The amounts this workspace's Continue button may add to a paused chat (see continue-amounts.ts). */
+export async function continueChoicesFor(ctx: AppContext) {
+  const monthLimit = Math.round(ctx.workspace.monthlyLimitUsd * 100);
+  const monthLeft = monthLimit > 0 ? Math.max(0, monthLimit - (await monthlySpendCents(ctx))) : null;
+  const plan = ctx.workspace.limits.taskCapUsd;
+  return continueChoices({
+    perChatCents: conversationCapCents(ctx),
+    planCapCents: plan === null ? null : Math.round(plan * 100),
+    monthLeftCents: monthLeft,
+  });
 }
 
 /** What the workspace has spent on Baba since the start of this month (UTC), in cents. */

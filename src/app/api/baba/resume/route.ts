@@ -1,7 +1,7 @@
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import {
   babaGate,
-  conversationCapCents,
+  continueChoicesFor,
   loadConversation,
   monthlyLimitReached,
   notFound,
@@ -10,6 +10,7 @@ import { follow, followerResponse } from "@/lib/baba/follower";
 import { memberContext } from "@/lib/baba/member-context";
 import { errorMessage, getClaude } from "@/lib/baba/server";
 import { carryFrom } from "@/lib/baba/model-switch";
+import { pickContinueCents } from "@/lib/baba/continue-amounts";
 
 import { appOrigin } from "@/lib/email/mailer";
 
@@ -17,9 +18,10 @@ export const maxDuration = 300;
 
 /**
  * POST /api/baba/resume — the "Continue" button on a conversation paused at its spending cap.
- * Body: { conversationId }
+ * Body: { conversationId, addCents? }
  *
- * Raises the session's cap by one more per-conversation amount (Settings → AI & spending).
+ * Raises the session's cap by the amount picked on the card (`addCents`, one of continueChoicesFor;
+ * otherwise the smallest: one more per-conversation amount from Settings → AI & spending).
  * Claude keeps the paused session's history and workspace, so the work continues exactly
  * where it stopped — nothing is redone or paid for twice.
  */
@@ -28,7 +30,7 @@ export async function POST(request: Request) {
   if (!gate.ok) return gate.response;
   const { ctx } = gate;
 
-  const { conversationId } = (await request.json().catch(() => ({}))) as { conversationId?: string };
+  const { conversationId, addCents } = (await request.json().catch(() => ({}))) as { conversationId?: string; addCents?: unknown };
   const conversation = await loadConversation(ctx, conversationId);
   if (!conversation?.claude_session_id) return notFound();
   const sessionId = conversation.claude_session_id;
@@ -36,6 +38,7 @@ export async function POST(request: Request) {
   const overLimit = await monthlyLimitReached(ctx);
   if (overLimit) return overLimit;
 
+  const add = pickContinueCents(addCents, await continueChoicesFor(ctx));
   const claude = getClaude();
 
   // Work out the new cap before streaming, so problems come back as a normal error
@@ -52,7 +55,7 @@ export async function POST(request: Request) {
     }
     // The new cap must be above what's been spent so far (which can be a little over the old cap)
     const spentCents = Number(session.usage.list_cost?.amount ?? session.budget?.max_list_cost.amount ?? "0");
-    newCapCents = Math.ceil(spentCents) + conversationCapCents(ctx);
+    newCapCents = Math.ceil(spentCents) + add;
     earlierCents = carryFrom(session.metadata as Record<string, string> | undefined).earlierCents;
     conversation.earlier_cents = earlierCents;
   } catch (error) {

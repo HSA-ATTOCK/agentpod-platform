@@ -13,11 +13,18 @@ type BudgetPausedCardProps = {
   cost?: { cents: number; capCents: number | null };
   /** True while Baba is working (Continue is disabled). */
   busy: boolean;
-  onContinue: () => void;
+  /** What Continue may add, in cents, smallest first (one button each). None: one Continue button. */
+  choices?: number[];
+  onContinue: (addCents?: number) => void;
 };
 
 /** Shown when a conversation reaches its spending cap. Continue picks up the same task. */
-export function BudgetPausedCard({ item, cost, busy, onContinue }: BudgetPausedCardProps) {
+/** "$5", "$2.50": whole dollars without cents. */
+function formatAdd(cents: number) {
+  return cents % 100 === 0 ? `$${cents / 100}` : formatUsd(cents);
+}
+
+export function BudgetPausedCard({ item, cost, busy, choices, onContinue }: BudgetPausedCardProps) {
   if (item.status === "resumed") {
     return (
       <p role="status" className="flex items-center gap-2 text-sm text-muted">
@@ -47,12 +54,25 @@ export function BudgetPausedCard({ item, cost, busy, onContinue }: BudgetPausedC
             </p>
           </div>
         </div>
-        <div>
-          <Button onClick={onContinue} disabled={busy}>
-            <CirclePlay aria-hidden="true" className="size-4" />
-            Continue task
-          </Button>
-        </div>
+        {choices && choices.length > 1 ? (
+          <div role="group" aria-label="Continue and add to the cap" className="flex flex-wrap items-center gap-2">
+            <span className="text-sm text-muted">Continue and add:</span>
+            {choices.map((cents, i) => (
+              <Button key={cents} variant={i === 0 ? "primary" : "secondary"} onClick={() => onContinue(cents)} disabled={busy}>
+                {i === 0 && <CirclePlay aria-hidden="true" className="size-4" />}
+                {`+${formatAdd(cents)}`}
+                {cost?.capCents != null && <span className="sr-only">{` (new cap ${formatUsd(cost.cents + cents)})`}</span>}
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <div>
+            <Button onClick={() => onContinue(choices?.[0])} disabled={busy}>
+              <CirclePlay aria-hidden="true" className="size-4" />
+              Continue task
+            </Button>
+          </div>
+        )}
       </div>
     </section>
   );

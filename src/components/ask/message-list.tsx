@@ -42,7 +42,10 @@ type MessageListProps = {
   onUpdateItem: (itemId: string, patch: Partial<ChatItem>) => void;
   /** `trust`: approve and let Baba do this kind of step without asking for a while (owners and admins). */
   onToolDecision: (itemId: string, toolUseId: string, allow: boolean, trust?: "hour" | "day" | "always") => Promise<void>;
-  onContinue: (itemId: string) => void;
+  /** `addCents`: the amount picked on the "paused at cap" card (one of `continueChoices`). */
+  onContinue: (itemId: string, addCents?: number) => void;
+  /** The amounts Continue may add, in cents, smallest first (the card offers each). */
+  continueChoices?: number[];
   /** Spend so far, shown on the "paused at cap" card. */
   cost?: { cents: number; capCents: number | null };
   onRetry: () => void;
@@ -67,7 +70,7 @@ type MessageListProps = {
 
 type Handlers = Pick<
   MessageListProps,
-  "onUpdateItem" | "onToolDecision" | "onContinue" | "cost" | "working" | "canManage" | "conversationId" | "onSend"
+  "onUpdateItem" | "onToolDecision" | "onContinue" | "continueChoices" | "cost" | "working" | "canManage" | "conversationId" | "onSend"
 > & {
   /** Set on the error a task stopped on (the latest one), when it can be carried on. */
   carryOn?: () => void;
@@ -95,7 +98,7 @@ const NO_AVATAR = new Set<ChatItem["type"]>(["sources", "file", "task_time"]);
 
 function renderItem(
   item: ChatItem,
-  { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, carryOn, interim, canWrite = true }: Handlers,
+  { onUpdateItem, onToolDecision, onContinue, continueChoices, cost, working, canManage, conversationId, onSend, carryOn, interim, canWrite = true }: Handlers,
 ): ReactNode {
   const cardProps = { canManage, conversationId, onSend, busy: working, onUpdate: (patch: Partial<ChatItem>) => onUpdateItem(item.id, patch) };
   switch (item.type) {
@@ -148,7 +151,7 @@ function renderItem(
     case "choices":
       return <ChoicesCard item={item} conversationId={conversationId} onUpdate={cardProps.onUpdate} onSend={onSend} busy={working} canPick={canWrite} />;
     case "budget_paused":
-      return <BudgetPausedCard item={item} cost={cost} busy={working} onContinue={() => onContinue(item.id)} />;
+      return <BudgetPausedCard item={item} cost={cost} busy={working} choices={continueChoices} onContinue={(addCents) => onContinue(item.id, addCents)} />;
     case "deploy_progress":
       return <DeployProgressCard item={item} />;
     case "task_time":
@@ -166,6 +169,7 @@ export function MessageList({
   onUpdateItem,
   onToolDecision,
   onContinue,
+  continueChoices,
   cost,
   onRetry,
   onCarryOn,
@@ -307,7 +311,7 @@ export function MessageList({
                 {!canWrite && NEEDS_ACTION.has(item.type) ? (
                   <div>
                     <div inert className="opacity-70">
-                      {renderItem(item, { onUpdateItem, onToolDecision, onContinue, cost, working, canManage, conversationId, onSend, interim: interimIds.has(item.id) })}
+                      {renderItem(item, { onUpdateItem, onToolDecision, onContinue, continueChoices, cost, working, canManage, conversationId, onSend, interim: interimIds.has(item.id) })}
                     </div>
                     <p className="mt-1.5 text-xs text-subtle">Waiting for a member, admin or owner: viewers can&apos;t respond to this.</p>
                   </div>
@@ -316,6 +320,7 @@ export function MessageList({
                     onUpdateItem,
                     onToolDecision,
                     onContinue,
+                    continueChoices,
                     cost,
                     working,
                     canManage,

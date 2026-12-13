@@ -128,6 +128,8 @@ type AskBabaProps = {
   defaultModel?: string;
   /** The models picked here, kept on the server so they follow you to your other devices. */
   initialPicks?: ModelPicks;
+  /** What Continue may add to a chat paused at its cap, in cents, smallest first. */
+  continueChoices?: number[];
 };
 
 // The model picked for new chats, remembered in this browser
@@ -194,6 +196,7 @@ export function AskBaba({
   startState,
   defaultModel = "Sonnet 5.5 · Medium",
   initialPicks,
+  continueChoices,
 }: AskBabaProps) {
   const router = useRouter();
   const [conversations, setConversations] = useState<Conversation[]>(initialConversations);
@@ -1089,7 +1092,7 @@ export function AskBaba({
   }
 
   /** "Continue" on a conversation paused at its spending cap (from its card, or any other Continue button). */
-  function continueAfterCap(itemId?: string) {
+  function continueAfterCap(itemId?: string, addCents?: number) {
     if (!active?.sessionId || working) return;
     itemId ??= openPausedCard(active.items)?.id;
     const sessionId = active.sessionId;
@@ -1111,7 +1114,7 @@ export function AskBaba({
       }),
     }));
     const id = active.id;
-    void runBaba(id, sessionId, (options) => resumeBaba(id, options), pausedProgress?.id);
+    void runBaba(id, sessionId, (options) => resumeBaba(id, options, addCents), pausedProgress?.id);
   }
 
   async function decideTool(itemId: string, toolUseId: string, allow: boolean, trust?: "hour" | "day" | "always") {
@@ -1516,6 +1519,7 @@ export function AskBaba({
               onUpdateItem={updateItem}
               onToolDecision={decideTool}
               onContinue={continueAfterCap}
+              continueChoices={continueChoices}
               cost={active.cost}
               onRetry={retry}
               onCarryOn={carryOn}

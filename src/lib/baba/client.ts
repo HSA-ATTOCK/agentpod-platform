@@ -48,8 +48,8 @@ export function streamBaba(request: BabaChatRequest, options: StreamOptions) {
 }
 
 /** "Continue" after the spending cap: raises the cap and streams the rest of the same task. */
-export function resumeBaba(conversationId: string, options: StreamOptions) {
-  return postAndStream("/api/baba/resume", { conversationId }, options);
+export function resumeBaba(conversationId: string, options: StreamOptions, addCents?: number) {
+  return postAndStream("/api/baba/resume", { conversationId, ...(addCents ? { addCents } : {}) }, options);
 }
 
 /** Reconnects to a running task after the connection dropped (replays what was missed). */
