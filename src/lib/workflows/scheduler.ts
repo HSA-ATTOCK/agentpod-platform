@@ -16,6 +16,7 @@ export function startScheduler() {
     return;
   }
   let lastBriefingCheck = 0;
+  let lastDeployCheck = 0;
   const tick = () => {
     void runDueWorkflows().catch((error) => console.error("[workflows] check failed:", error));
     // Running tasks nobody follows (after a restart or deploy): follow them, so their tools run
@@ -27,6 +28,14 @@ export function startScheduler() {
     void import("@/lib/integrations/social")
       .then(({ runDueSocialPosts }) => runDueSocialPosts())
       .catch((error) => console.error("[social] check failed:", error));
+    // After a deploy (the first check after start-up), then hourly: database updates not run yet or
+    // older agent instructions on Claude are sent to the platform admins with the exact steps
+    if (Date.now() - lastDeployCheck >= 60 * 60_000) {
+      lastDeployCheck = Date.now();
+      void import("@/lib/platform/deploy-check")
+        .then(({ checkAfterDeploy }) => checkAfterDeploy())
+        .catch((error) => console.error("[deploy check] failed:", error));
+    }
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {
       lastBriefingCheck = Date.now();

@@ -8,6 +8,7 @@ import type { Database } from "@/types/database";
 import { DATABASE_UPDATES, missingDatabaseUpdates } from "./db-updates";
 import type { AccountStatus } from "./account";
 import type { AdminContext } from "./admin";
+import type { DeployState } from "./deploy-check-core";
 
 /** Read-only queries for the admin dashboard. All take an AdminContext (secret-key client). */
 
@@ -267,23 +268,41 @@ export type HealthCheck = { name: string; ok: boolean; detail: string };
  * app, so a deploy doesn't change them: only `npm run baba:setup` does. It saves the team's
  * fingerprint on Baba (metadata.baba_team_version) and the build saves the app's copy.
  */
-export async function teamInstructionsCheck(): Promise<HealthCheck> {
-  const name = "Agents' instructions on Claude";
+export async function readTeamInstructions(): Promise<{ state: DeployState["instructions"]; onClaude?: string; error?: string }> {
   const { agentId } = babaConfig();
-  if (!agentId || !process.env.ANTHROPIC_API_KEY) return { name, ok: false, detail: "Baba isn't set up yet (run npm run baba:setup)" };
+  if (!agentId || !process.env.ANTHROPIC_API_KEY) return { state: "not-set-up" };
   try {
     const agent = await getClaude().beta.agents.retrieve(agentId);
     const onClaude = (agent.metadata as Record<string, string> | undefined)?.baba_team_version;
-    if (onClaude === teamBuild.version) return { name, ok: true, detail: `Up to date (${teamBuild.version})` };
-    return {
-      name,
-      ok: false,
-      detail: onClaude
-        ? `Older than this version of the app (Claude has ${onClaude}, the app ${teamBuild.version}). Run npm run baba:setup in the Codespace to send the new instructions and tools to the agents.`
-        : "Not known yet: run npm run baba:setup in the Codespace once. Until then the agents may still have older instructions and tools than this app.",
-    };
+    if (onClaude === teamBuild.version) return { state: "current", onClaude };
+    return onClaude ? { state: "older", onClaude } : { state: "unknown" };
   } catch (error) {
-    return { name, ok: false, detail: `Couldn't ask Claude: ${error instanceof Error ? error.message : String(error)}` };
+    return { state: "unreadable", error: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+export async function teamInstructionsCheck(): Promise<HealthCheck> {
+  const name = "Agents' instructions on Claude";
+  const team = await readTeamInstructions();
+  switch (team.state) {
+    case "current":
+      return { name, ok: true, detail: `Up to date (${teamBuild.version})` };
+    case "not-set-up":
+      return { name, ok: false, detail: "Baba isn't set up yet (run npm run baba:setup)" };
+    case "older":
+      return {
+        name,
+        ok: false,
+        detail: `Older than this version of the app (Claude has ${team.onClaude}, the app ${teamBuild.version}). Run npm run baba:setup in the Codespace to send the new instructions and tools to the agents.`,
+      };
+    case "unknown":
+      return {
+        name,
+        ok: false,
+        detail: "Not known yet: run npm run baba:setup in the Codespace once. Until then the agents may still have older instructions and tools than this app.",
+      };
+    default:
+      return { name, ok: false, detail: `Couldn't ask Claude: ${team.error}` };
   }
 }
 
