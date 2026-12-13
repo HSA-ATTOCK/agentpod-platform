@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink, buttonClasses } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { ReplyDraft } from "@/components/sites/reply-draft";
 import { LocalTime } from "@/components/ui/local-time";
 import { useToast } from "@/components/ui/toast";
 import { routes } from "@/config/routes";
@@ -129,6 +130,7 @@ function SiteMessages({
                     </div>
                   ))}
                 </dl>
+                {canManage && !meta.doneAt && <ReplyDraft siteId={site.id} submissionId={f.id} />}
               </li>
             );
           })}
