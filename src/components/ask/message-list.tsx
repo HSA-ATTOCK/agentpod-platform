@@ -1,5 +1,7 @@
 "use client";
 
+import { workflowLinkFromChat } from "@/lib/workflows/from-chat";
+import { routes } from "@/config/routes";
 import { ArrowDown } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { isConnectionNoise } from "@/lib/baba/client";
@@ -347,6 +349,7 @@ export function MessageList({
                       request: askedBefore(items, index),
                     }}
                     template={canWrite && workspaceId ? { workspaceId, request: askedBefore(items, index) } : undefined}
+                    workflowHref={canWrite && askedBefore(items, index).trim() ? workflowLinkFromChat(routes.workflows, askedBefore(items, index), cost?.cents ?? 0) : undefined}
                   />
                 )}
               </BabaRow>

@@ -1,7 +1,8 @@
 "use client";
 
 import { SaveTemplate } from "./task-templates";
-import { Check, Copy, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, Repeat, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
@@ -35,6 +36,8 @@ type MessageActionsProps = {
   feedback?: MessageFeedback;
   /** Save the request that led to this reply as a workspace template (people who can give tasks). */
   template?: { workspaceId: string; request: string };
+  /** "Make it a workflow": opens Workflows with this request filled in to run every week. */
+  workflowHref?: string;
 };
 
 const NOTE_MAX = 2000;
@@ -63,7 +66,7 @@ async function send(feedback: MessageFeedback, rating: Rating | null, note: stri
  * same thumb again takes it away. Ratings come back after a reload, and the platform admin sees
  * them on Admin → Feedback.
  */
-export function MessageActions({ copyText, onRetry, feedback, template }: MessageActionsProps) {
+export function MessageActions({ copyText, onRetry, feedback, template, workflowHref }: MessageActionsProps) {
   const [copied, setCopied] = useState(false);
   // While saving, the click shows straight away; the saved value takes over when it's back
   const [pending, setPending] = useState<{ value: FeedbackValue | null } | null>(null);
@@ -164,6 +167,11 @@ export function MessageActions({ copyText, onRetry, feedback, template }: Messag
           <button type="button" onClick={onRetry} aria-label="Retry" className={actionButton}>
             <RotateCcw aria-hidden="true" className="size-4" />
           </button>
+        )}
+        {workflowHref && (
+          <Link href={workflowHref} aria-label="Make it a workflow (run this every week)" title="Make it a workflow" className={actionButton}>
+            <Repeat aria-hidden="true" className="size-4" />
+          </Link>
         )}
         {template && <SaveTemplate workspaceId={template.workspaceId} request={template.request} buttonClassName={actionButton} />}
         {feedback && (

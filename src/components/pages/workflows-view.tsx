@@ -3,7 +3,7 @@
 import { CalendarClock, Info, Play, Plus, Repeat } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ import type { WorkflowRecord } from "@/types/app-data";
 import { WorkflowHistory, WorkflowStepsEditor } from "@/components/workflows/workflow-steps";
 import { cleanSteps, workflowPrompt, type WorkflowStep } from "@/lib/workflows/steps";
 import { RunStatusBadge } from "./run-status-badge";
+import type { WorkflowPrefill } from "@/lib/workflows/from-chat";
 import { RunHistory } from "@/components/workflows/run-history";
 
 // Shown Monday-first; stored as 0 = Sunday … 6 = Saturday
@@ -106,12 +107,18 @@ type WorkflowsViewProps = {
   canManageAll: boolean;
   /** The workspace timezone schedules run in (Settings → Workspace). */
   timeZone: string;
+  /** A new workflow filled in from a chat ("Make it a workflow"), opened straight away. */
+  prefill?: WorkflowPrefill;
 };
 
-export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canManageAll, timeZone }: WorkflowsViewProps) {
+export function WorkflowsView({ workflows, workspaceId, userId, canWrite, canManageAll, timeZone, prefill }: WorkflowsViewProps) {
   const router = useRouter();
-  const [draft, setDraft] = useState<Draft | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(() => (prefill && canWrite ? { ...emptyDraft, ...prefill, steps: [] } : null));
   const [historyFor, setHistoryFor] = useState<{ id: string; name: string } | null>(null);
+  // Opened from a chat: drop the filled-in request from the address, so a reload doesn't open it again
+  useEffect(() => {
+    if (prefill) window.history.replaceState(window.history.state, "", routes.workflows);
+  }, [prefill]);
   const [errors, setErrors] = useState<{ name?: string; instruction?: string; cap?: string }>({});
   const [saving, setSaving] = useState(false);
   /** A new webhook link, shown once (only a fingerprint of it is stored). */
