@@ -1,5 +1,6 @@
 "use client";
 
+import { SaveTemplate } from "./task-templates";
 import { Check, Copy, RotateCcw, Sparkles, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
@@ -32,6 +33,8 @@ type MessageActionsProps = {
   onRetry?: () => void;
   /** Like / dislike, saved for the platform admin (Admin → Feedback). Without it the thumbs are hidden. */
   feedback?: MessageFeedback;
+  /** Save the request that led to this reply as a workspace template (people who can give tasks). */
+  template?: { workspaceId: string; request: string };
 };
 
 const NOTE_MAX = 2000;
@@ -60,7 +63,7 @@ async function send(feedback: MessageFeedback, rating: Rating | null, note: stri
  * same thumb again takes it away. Ratings come back after a reload, and the platform admin sees
  * them on Admin → Feedback.
  */
-export function MessageActions({ copyText, onRetry, feedback }: MessageActionsProps) {
+export function MessageActions({ copyText, onRetry, feedback, template }: MessageActionsProps) {
   const [copied, setCopied] = useState(false);
   // While saving, the click shows straight away; the saved value takes over when it's back
   const [pending, setPending] = useState<{ value: FeedbackValue | null } | null>(null);
@@ -162,6 +165,7 @@ export function MessageActions({ copyText, onRetry, feedback }: MessageActionsPr
             <RotateCcw aria-hidden="true" className="size-4" />
           </button>
         )}
+        {template && <SaveTemplate workspaceId={template.workspaceId} request={template.request} buttonClassName={actionButton} />}
         {feedback && (
           <>
             <button

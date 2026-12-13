@@ -38,6 +38,8 @@ import { teamOnTask, type TeamLive } from "@/lib/chat/team";
 
 type MessageListProps = {
   items: ChatItem[];
+  /** The chat's workspace (for saving a request as a template). */
+  workspaceId?: string;
   working: boolean;
   onUpdateItem: (itemId: string, patch: Partial<ChatItem>) => void;
   /** `trust`: approve and let Baba do this kind of step without asking for a while (owners and admins). */
@@ -165,6 +167,7 @@ function renderItem(
 /** Scrollable list of chat items with a "Jump to latest" button. */
 export function MessageList({
   items: allItems,
+  workspaceId,
   working,
   onUpdateItem,
   onToolDecision,
@@ -343,6 +346,7 @@ export function MessageList({
                       message: itemToPlainText(item),
                       request: askedBefore(items, index),
                     }}
+                    template={canWrite && workspaceId ? { workspaceId, request: askedBefore(items, index) } : undefined}
                   />
                 )}
               </BabaRow>

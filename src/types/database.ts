@@ -1665,6 +1665,33 @@ export type Database = {
         }
         Relationships: []
       }
+      task_templates: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          prompt: string
+          title: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prompt: string
+          title: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          prompt?: string
+          title?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       support_access: {
         Row: {
           workspace_id: string

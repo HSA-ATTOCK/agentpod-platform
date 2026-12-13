@@ -10,6 +10,7 @@ import { BabaNotices } from "./baba-notices";
 import { GettingStarted } from "./getting-started";
 import { LookLikeThis } from "./look-like-this";
 import { startersFor, type StarterIcon } from "./starters";
+import { TaskTemplates } from "./task-templates";
 
 const ICONS: Record<StarterIcon, typeof Inbox> = {
   calendar: CalendarRange,
@@ -36,10 +37,12 @@ type NewChatProps = {
   workspaceId: string;
   /** "Make it look like this": attach the pictures and fill in the request (people who can give tasks). */
   onLookLikeThis?: (files: File[]) => void;
+  /** The workspace's saved templates (people who can give tasks): picking one fills the message box. */
+  templates?: { canManage: boolean; onUse: (prompt: string) => void };
 };
 
 /** Empty state for a new conversation: greeting, big message box, suggestions. */
-export function NewChat({ composer, onSend, startState, workspaceId, onLookLikeThis }: NewChatProps) {
+export function NewChat({ composer, onSend, startState, workspaceId, onLookLikeThis, templates }: NewChatProps) {
   const ideas = startState ? startersFor(startState.connected, startState.hasDocuments) : [];
   return (
     <div className="min-h-0 flex-1 overflow-y-auto px-4 py-8 lg:px-8">
@@ -58,6 +61,8 @@ export function NewChat({ composer, onSend, startState, workspaceId, onLookLikeT
 
         <div className="w-full max-w-2xl">{composer}</div>
         {onLookLikeThis && <LookLikeThis onPictures={onLookLikeThis} />}
+
+        {templates && <TaskTemplates workspaceId={workspaceId} canManage={templates.canManage} onUse={templates.onUse} />}
 
         {ideas.length > 0 && (
         <section aria-labelledby="suggestions-title" className="mt-10 w-full">

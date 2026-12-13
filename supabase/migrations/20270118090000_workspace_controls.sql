@@ -3,7 +3,7 @@
 --
 -- workspace_controls: per-workspace settings set by an owner or admin
 --   auto_topup_usd  automatic top-up allowance per chat per month (0 = off; Settings → AI & spending)
---   retention_days  delete chats and their files older than this many days (null = keep everything)
+--   retention_days  delete chats with no activity for this many days (null = keep everything)
 -- chat_cap_raises: every raise of a chat's spending cap (Continue, or automatic), so the automatic
 --   allowance can be counted per chat per month and admins can see who raised what.
 
@@ -35,3 +35,21 @@ revoke all on public.workspace_controls from anon, authenticated;
 revoke all on public.chat_cap_raises from anon, authenticated;
 grant select, insert, update, delete on public.workspace_controls to service_role;
 grant select, insert, update, delete on public.chat_cap_raises to service_role;
+
+-- task_templates: requests saved from a chat so anyone in the workspace can start them again
+--   (Ask Baba → a new chat → "Your team's templates"). Members read them; members who can give tasks
+--   add them; the person who saved one, or an owner or admin, removes it. Checked by the app's API.
+create table if not exists public.task_templates (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  title text not null check (char_length(title) between 1 and 80),
+  prompt text not null check (char_length(prompt) between 1 and 4000),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists task_templates_workspace_idx on public.task_templates (workspace_id, created_at desc);
+
+alter table public.task_templates enable row level security;
+revoke all on public.task_templates from anon, authenticated;
+grant select, insert, update, delete on public.task_templates to service_role;

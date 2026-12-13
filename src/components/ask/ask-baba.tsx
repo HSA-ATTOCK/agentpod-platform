@@ -1523,6 +1523,7 @@ export function AskBaba({
           <>
             <MessageList
               key={active.id}
+              workspaceId={workspaceId}
               focusItemId={focus?.itemId}
               focusKey={focus?.n}
               items={shownItems}
@@ -1567,6 +1568,17 @@ export function AskBaba({
             onSend={(prompt) => void send(prompt, [])}
             startState={canWrite ? startState : undefined}
             workspaceId={workspaceId}
+            templates={
+              canWrite
+                ? {
+                    canManage,
+                    onUse: (prompt) => {
+                      setDraft(prompt);
+                      requestAnimationFrame(() => textareaRef.current?.focus());
+                    },
+                  }
+                : undefined
+            }
             onLookLikeThis={
               canWrite
                 ? (files) => {
