@@ -1503,6 +1503,42 @@ export type Database = {
           },
         ]
       }
+      site_link_checks: {
+        Row: {
+          site_id: string
+          workspace_id: string
+          url: string
+          kind: string
+          checked_at: string | null
+          claimed_at: string | null
+          ok: boolean | null
+          broken: boolean | null
+          summary: string | null
+        }
+        Insert: {
+          site_id: string
+          workspace_id: string
+          url: string
+          kind: string
+          checked_at?: string | null
+          claimed_at?: string | null
+          ok?: boolean | null
+          broken?: boolean | null
+          summary?: string | null
+        }
+        Update: {
+          site_id?: string
+          workspace_id?: string
+          url?: string
+          kind?: string
+          checked_at?: string | null
+          claimed_at?: string | null
+          ok?: boolean | null
+          broken?: boolean | null
+          summary?: string | null
+        }
+        Relationships: []
+      }
       sites: {
         Row: {
           conversation_id: string | null

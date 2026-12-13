@@ -17,6 +17,8 @@ export function startScheduler() {
   }
   let lastBriefingCheck = 0;
   let lastDeployCheck = 0;
+  // The first daily website check about 5 minutes after start-up (not while the server is starting)
+  let lastSiteCheck = Date.now() - 55 * 60_000;
   const tick = () => {
     void runDueWorkflows().catch((error) => console.error("[workflows] check failed:", error));
     // Running tasks nobody follows (after a restart or deploy): follow them, so their tools run
@@ -35,6 +37,13 @@ export function startScheduler() {
       void import("@/lib/platform/deploy-check")
         .then(({ checkAfterDeploy }) => checkAfterDeploy())
         .catch((error) => console.error("[deploy check] failed:", error));
+    }
+    // Every website's links, opened again like a visitor once a day: a few links each hour
+    if (Date.now() - lastSiteCheck >= 60 * 60_000) {
+      lastSiteCheck = Date.now();
+      void import("@/lib/sites/link-watch")
+        .then(({ checkWebsitesDaily }) => checkWebsitesDaily())
+        .catch((error) => console.error("[sites] daily check failed:", error));
     }
     // Daily briefings: every 5 minutes is plenty (each goes out once a day)
     if (Date.now() - lastBriefingCheck >= 5 * 60_000) {

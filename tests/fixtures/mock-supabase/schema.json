@@ -802,6 +802,20 @@
     "updated_at": "string"
    },
    "relationships": []
+  },
+  "site_link_checks": {
+   "columns": {
+    "site_id": "string",
+    "workspace_id": "string",
+    "url": "string",
+    "kind": "string",
+    "checked_at": "string | null",
+    "claimed_at": "string | null",
+    "ok": "boolean | null",
+    "broken": "boolean | null",
+    "summary": "string | null"
+   },
+   "relationships": []
   }
  },
  "enums": {

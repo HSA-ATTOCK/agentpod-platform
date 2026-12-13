@@ -163,12 +163,13 @@ function problemsOf(report: PageReport) {
 const FIX =
   "Fix: send these exact problems to the Website Builder. Like a live site, the preview only runs the site's own code: no eval() or new Function(), no scripts loaded from other sites, fetch() only to the site's own address (forms post to __BABA_FORM_ENDPOINT__ with a normal form submit), and no iframes; anything that reads the browser's storage or the address must also work when it's empty. Then rebuild both zips, have the QA Reviewer check again, and publish again with the same site_id.";
 
-/** The report Baba gets after publishing. ok: nothing to fix; broken: visitors can't use the site. */
+/** The report Baba gets after publishing. ok: nothing to fix; broken: visitors can't use the site; checked: the browser really opened it. */
 export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null, reason?: string) {
   if (!reports) {
     return {
       ok: true,
       broken: false,
+      checked: false,
       text: `Baba couldn't check the real link in a browser this time (${reason ?? "unknown reason"}). The QA Reviewer's checks still apply.`,
     };
   }
@@ -189,7 +190,7 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
       lines.get(key)!.add(report.device);
     }
   }
-  if (!lines.size) return { ok: true, broken: false, text: `Checked the real link: ${checked}: no errors.` };
+  if (!lines.size) return { ok: true, broken: false, checked: true, text: `Checked the real link: ${checked}: no errors.` };
 
   const listed = [...lines].slice(0, MAX_LINES).map(([line, on]) => `- ${line}${on.size === 1 && devices.length > 1 ? ` (${[...on][0]})` : ""}`);
   if (lines.size > MAX_LINES) listed.push(`- ...and ${lines.size - MAX_LINES} more`);
@@ -200,7 +201,7 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
   const tail = broken
     ? `${FIX} Share the link only once this check passes. If the same problem is still there after one rebuild, it may be in Baba's publishing rather than the site: stop, tell the user plainly that the preview isn't working yet and what was tried, and don't share the link.`
     : FIX;
-  return { ok: false, broken, text: [head, ...listed, tail].join("\n") };
+  return { ok: false, broken, checked: true, text: [head, ...listed, tail].join("\n") };
 }
 
 /** Baba's reply from site_publish_preview: where the site is, the check of its real link, and what to do next. */

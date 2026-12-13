@@ -134,6 +134,9 @@ test("when the check couldn't run, it says so and doesn't block the link", () =>
   assert.equal(result.broken, false);
   assert.match(result.text, /couldn't check the real link/i);
   assert.match(result.text, /no browser is installed/);
+  // Not saved as a passing check
+  assert.equal(result.checked, false);
+  assert.equal(describeLiveCheck(URL, [ok("/")]).checked, true);
 });
 
 test("a broken site doesn't send Baba round in circles: one rebuild, then tell the user", () => {
@@ -176,7 +179,7 @@ test("publishing and restoring through Baba check the real link", () => {
   assert.match(restore, /checkRestoredSite\(/);
   assert.match(restore, /isError: Boolean\(check\?\.broken\)/);
   const restoreCheck = sites.slice(sites.indexOf("export async function checkRestoredSite"));
-  assert.match(restoreCheck, /checkLiveSite\(previewUrl\(restored\.slug\)/);
+  assert.match(restoreCheck, /const url = previewUrl\(restored\.slug\);\n  const check = await checkLiveSite\(url,/);
 });
 
 test("forms: a test message that arrived is mentioned, and the site works", () => {

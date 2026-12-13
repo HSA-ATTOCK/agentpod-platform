@@ -9,6 +9,7 @@ import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { awsPreviewUrl, isAwsPreviewConfigured, removeAwsPreview, uploadAwsPreview, waitForPreviewRefresh } from "./aws-preview";
 import { checkLiveSite, type FormTest } from "./live-check";
+import { recordLinkCheck } from "./link-watch";
 import { siteCheckToken } from "./site-check-token";
 import { missingBasePath } from "./placeholders";
 
@@ -238,6 +239,8 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
   // Open the real link like a visitor (once CloudFront serves the new version), so a site that only
   // breaks once it's online is caught before anyone is given the link
   const check = await checkLiveSite(url, paths, () => waitForPreviewRefresh(refreshId), formTest(site.slug));
+  // The daily check starts from this result (and doesn't open the link again today)
+  if (check.checked) await recordLinkCheck({ id: site.id, workspace_id: ctx.workspace.id }, { kind: "preview", url }, check);
   return { url, siteId: site.id, version, files: paths, name: site.name, check };
 }
 
@@ -252,14 +255,17 @@ export async function restoreSiteVersion(ctx: AppContext, siteId: string, versio
   const { error } = await db.from("sites").update({ current_version: version }).eq("id", siteId).eq("workspace_id", ctx.workspace.id);
   if (error) throw new Error(error.message);
   await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: "site.version_restored", targetType: "site", targetId: siteId, details: { version } });
-  return { slug: site?.slug ?? null, live: Boolean(site && site.status !== "disabled"), refreshId };
+  return { slug: site?.slug ?? null, live: Boolean(site && site.status !== "disabled"), refreshId, workspaceId: ctx.workspace.id };
 }
 
 /** The check of the real link after a restore through Baba (the Websites page button doesn't wait for it). */
-export async function checkRestoredSite(siteId: string, version: number, restored: { slug: string | null; live: boolean; refreshId?: string }) {
+export async function checkRestoredSite(siteId: string, version: number, restored: { slug: string | null; live: boolean; refreshId?: string; workspaceId: string }) {
   if (!restored.slug || !restored.live) return null;
   const { data: v } = await getSupabaseAdmin().from("site_versions").select("files").eq("site_id", siteId).eq("version", version).maybeSingle();
-  return checkLiveSite(previewUrl(restored.slug), ((v?.files as string[]) ?? []), () => waitForPreviewRefresh(restored.refreshId), formTest(restored.slug));
+  const url = previewUrl(restored.slug);
+  const check = await checkLiveSite(url, ((v?.files as string[]) ?? []), () => waitForPreviewRefresh(restored.refreshId), formTest(restored.slug));
+  if (check.checked) await recordLinkCheck({ id: siteId, workspace_id: restored.workspaceId }, { kind: "preview", url }, check);
+  return check;
 }
 
 /** Where a site's forms post, and the signed mark for the link check's test messages (deleted at once, nobody told). */
