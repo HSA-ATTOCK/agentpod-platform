@@ -48,6 +48,11 @@ type TurnOptions = {
   headless?: boolean;
   /** Specialists this workspace may not use: if Baba starts one, the turn is stopped. */
   blockedAgents?: string[];
+  /**
+   * The task just reached its spending cap: raise it automatically if the workspace allows
+   * (Settings → AI & spending). Returns the cents added (0: pause and ask the person, as before).
+   */
+  onBudgetReached?: () => Promise<number>;
 };
 
 type Finished = BabaStreamEvent & { type: "done" };
@@ -135,7 +140,7 @@ const sleep = (ms: number, signal?: AbortSignal) =>
  * reconnects and catches up on what it missed; after a temporary error on Claude's side it tells
  * Baba to carry on from where it stopped (at most MAX_AUTO_CONTINUES times per task).
  */
-export async function runTurn({ logName, prepare, kickoff, catchUp, track, customTools, headless, blockedAgents, emit: rawEmit, signal }: RunOptions) {
+export async function runTurn({ logName, prepare, kickoff, catchUp, track, customTools, headless, blockedAgents, onBudgetReached, emit: rawEmit, signal }: RunOptions) {
   const claude = getClaude();
   // Baba's replies in this task: a file it names there is offered even if it was made earlier
   let replies = "";
@@ -432,6 +437,25 @@ export async function runTurn({ logName, prepare, kickoff, catchUp, track, custo
         continue;
       }
       if (finished?.reason === "failed") emit({ type: "error", message: failureMessage(lastError) });
+      // At the cap: top up automatically when allowed (only a cap reached just now, never an old chat's)
+      if (finished?.reason === "budget_reached" && onBudgetReached && !signal?.aborted && !(finished.at !== undefined && Date.now() - finished.at > AUTO_CONTINUE_WITHIN_MS)) {
+        const added = await onBudgetReached().catch((error) => {
+          console.error(`[${logName}] automatic top-up`, error);
+          return 0;
+        });
+        if (added > 0) {
+          const id = `auto-topup-${Date.now()}`;
+          emit({
+            type: "step",
+            id,
+            label: `Raised the spending cap by $${(added / 100).toFixed(2)} automatically`,
+            detail: "Allowed by the automatic top-up in Settings → AI & spending.",
+            status: "done",
+          });
+          finished = undefined;
+          continue;
+        }
+      }
       if (finished) break;
       // The stream ended but the task hasn't: reconnect and catch up
       if (signal?.aborted) return;

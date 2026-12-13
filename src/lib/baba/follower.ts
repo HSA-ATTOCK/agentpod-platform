@@ -4,6 +4,7 @@ import { serverOrigin } from "@/lib/origin";
 import { blockedAgentNames } from "@/lib/platform/limits";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { trackTurn, type ConversationRow } from "./conversations";
+import { automaticTopup } from "./workspace-controls";
 import { createCustomToolHandler } from "./custom-tools";
 import { memberContext } from "./member-context";
 import type { BabaStreamEvent } from "./protocol";
@@ -228,6 +229,7 @@ function startFollower(spec: FollowSpec, holder: string, blockedAgents: string[]
             return sessionId;
           }),
         kickoff: spec.kickoff,
+        onBudgetReached: () => automaticTopup({ ctx: spec.ctx, conversation: spec.conversation, taskId: spec.taskId }),
         emit,
         signal: controller.signal,
       });

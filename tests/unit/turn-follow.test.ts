@@ -461,3 +461,63 @@ test("reloading after the cap was raised while Baba is working again: keeps foll
   const { done } = await runWithTools(new Set(), 500, true);
   assert.equal(done, undefined);
 });
+
+// ---- Automatic top-up (Settings → AI & spending) ----
+async function runWithTopup(topup: () => Promise<number>, catchUp = false) {
+  const events: BabaStreamEvent[] = [];
+  const finishes: string[] = [];
+  let calls = 0;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 2000);
+  await runTurn({
+    logName: "test",
+    catchUp,
+    prepare: async () => "sess_1",
+    emit: (event) => events.push(event),
+    track: { event: () => {}, finish: async (reason) => void finishes.push(reason) },
+    customTools: async () => "handled",
+    onBudgetReached: async () => {
+      calls++;
+      return topup();
+    },
+    signal: controller.signal,
+  });
+  clearTimeout(timer);
+  controller.abort();
+  return { events, finishes, calls, messages: events.flatMap((e) => (e.type === "message" ? [e.text] : [])) };
+}
+
+test("at the cap with an automatic top-up allowed: the cap is raised and Baba carries on, no paused card", async () => {
+  const pause = idle("budget_reached");
+  state.history = [userMessage("Build my site"), pause];
+  state.streams = [{ events: [pause] }];
+  const { events, finishes, calls, messages } = await runWithTopup(async () => {
+    const after = [ev("session.status_running"), agentMessage("Finished the site"), idle("end_turn")];
+    state.history.push(...after);
+    state.streams.push({ events: after });
+    return 100;
+  });
+  assert.equal(calls, 1);
+  assert.deepEqual(finishes, ["end_turn"]);
+  assert.deepEqual(messages, ["Finished the site"]);
+  const step = events.find((e) => e.type === "step" && /automatically/.test(e.label));
+  assert.ok(step, "the chat says the cap was raised automatically");
+});
+
+test("at the cap with no top-up left: it pauses as before", async () => {
+  const pause = idle("budget_reached");
+  state.history = [userMessage("Build my site"), pause];
+  state.streams = [{ events: [pause] }];
+  const { finishes, calls } = await runWithTopup(async () => 0);
+  assert.equal(calls, 1);
+  assert.deepEqual(finishes, ["budget_reached"]);
+});
+
+test("a chat that paused at its cap long ago isn't topped up when opened again", async () => {
+  state.history = [userMessage("Build my site"), idle("budget_reached", 2 * 60 * 60_000)];
+  state.sessionStatus = "idle";
+  state.streams = [{ events: [], hold: true }];
+  const { finishes, calls } = await runWithTopup(async () => 100, true);
+  assert.equal(calls, 0);
+  assert.deepEqual(finishes, ["budget_reached"]);
+});

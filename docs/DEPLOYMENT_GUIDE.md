@@ -566,6 +566,13 @@ How it works: `src/lib/site-import/replica.ts` drives the browser (puppeteer-cor
 
 Tested with a local test website in a real Chromium (the copy's screenshot is identical to the original's, pixel for pixel). Not yet tried with real Claude agents or on real public websites.
 
+### C33. Continue amounts and automatic top-up (2027-01)
+
+1. Run `supabase/migrations/20270118090000_workspace_controls.sql` in the Supabase SQL editor. Safe to run more than once. It adds `workspace_controls` (one row per workspace: the automatic top-up allowance, and how long chats are kept) and `chat_cap_raises` (every raise of a chat's cap: Continue or automatic). Only Baba's server reads and writes them (Row Level Security on, no policies). Until it's run, the top-up field in Settings is greyed out with a note, Continue works as before and Admin → System health lists the update.
+2. Deploy. No new settings.
+
+How it works: `src/lib/baba/auto-topup.ts` works out each top-up (the chat's own cap, never past the allowance left this month or the monthly limit), `src/lib/baba/workspace-controls.ts` reads and saves the settings and raises the cap, and `runTurn` (`stream-turn.ts`) calls it through `onBudgetReached` when a chat reaches its cap just now (never for an old pause found while catching up). Tested against a fake Claude; not yet tried on a real chat.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

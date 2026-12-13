@@ -8,12 +8,13 @@ import { getWorkspaceSettings, listInvites, listMembers, modelInfo, monthStart }
 import { Suspense } from "react";
 import { taskCentsSince } from "@/lib/data/all-rows";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
+import { readControls } from "@/lib/baba/workspace-controls";
 
 export const metadata: Metadata = { title: "Settings" };
 
 async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [settings, members, invites, monthSpend, monthCount, prefs, claims, briefing, profile, quiet, digest, monthly] = await Promise.all([
+  const [settings, members, invites, monthSpend, monthCount, prefs, claims, briefing, profile, quiet, digest, monthly, controls] = await Promise.all([
     getWorkspaceSettings(ctx),
     listMembers(ctx),
     listInvites(ctx),
@@ -33,6 +34,7 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
     ctx.supabase.from("weekly_digests").select("enabled").eq("user_id", ctx.user.id).eq("workspace_id", ctx.workspace.id).maybeSingle(),
     // Before the monthly-reports SQL is run this comes back empty (the switch shows as off)
     ctx.supabase.from("monthly_reports").select("enabled").eq("user_id", ctx.user.id).eq("workspace_id", ctx.workspace.id).maybeSingle(),
+    readControls(ctx.workspace.id),
   ]);
 
   const appMetadata = claims.data?.claims.app_metadata as { providers?: string[] } | undefined;
@@ -55,6 +57,7 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
       quietHours={parseQuietHours(quiet.data?.quiet_hours) ?? DEFAULT_QUIET_HOURS}
       weeklyDigest={digest.data?.enabled ?? false}
       monthlyReport={monthly.data?.enabled ?? false}
+      controls={{ autoTopupUsd: controls.autoTopupUsd, ready: controls.ready }}
       planLimits={{ monthlyLimitUsd: ctx.workspace.limits.monthlyLimitUsd, taskCapUsd: ctx.workspace.limits.taskCapUsd }}
       isPlatformAdmin={ctx.isPlatformAdmin}
       initialTab={typeof params.tab === "string" ? params.tab : undefined}

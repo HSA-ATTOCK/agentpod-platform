@@ -111,6 +111,8 @@ type SettingsViewProps = {
   weeklyDigest: boolean;
   /** This person's monthly "what Baba did" report for this workspace. */
   monthlyReport?: boolean;
+  /** Owner/admin controls kept by Baba's server (automatic top-up); ready is false before the database update. */
+  controls?: { autoTopupUsd: number; ready: boolean };
 };
 
 export function SettingsView({
@@ -133,6 +135,7 @@ export function SettingsView({
   quietHours,
   weeklyDigest,
   monthlyReport = false,
+  controls = { autoTopupUsd: 0, ready: false },
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -159,8 +162,8 @@ export function SettingsView({
   const [wsError, setWsError] = useState<string | null>(null);
 
   // Spending
-  const [caps, setCaps] = useState({ task: settings.taskCapUsd.toFixed(2), month: settings.monthlyLimitUsd.toFixed(2) });
-  const [capErrors, setCapErrors] = useState<{ task?: string; month?: string }>({});
+  const [caps, setCaps] = useState({ task: settings.taskCapUsd.toFixed(2), month: settings.monthlyLimitUsd.toFixed(2), topup: controls.autoTopupUsd.toFixed(2) });
+  const [capErrors, setCapErrors] = useState<{ task?: string; month?: string; topup?: string }>({});
 
   // Team
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -254,12 +257,29 @@ export function SettingsView({
     event.preventDefault();
     const task = Number(caps.task);
     const month = Number(caps.month);
+    const topup = caps.topup.trim() === "" ? 0 : Number(caps.topup);
     const next = {
       task: Number.isFinite(task) && task >= 0.01 && task <= 1000 ? undefined : "Enter an amount between 0.01 and 1000.",
       month: Number.isFinite(month) && month >= 1 ? (month < task ? "Must be at least the per-conversation cap." : undefined) : "Enter at least 1.",
+      topup: Number.isFinite(topup) && topup >= 0 && topup <= 1000 ? undefined : "Enter an amount between 0 and 1000 (0 turns it off).",
     };
     setCapErrors(next);
-    if (next.task || next.month) return;
+    if (next.task || next.month || next.topup) return;
+    // The automatic top-up is kept by Baba's server (owners and admins only)
+    if (Math.round(topup * 100) !== Math.round(controls.autoTopupUsd * 100)) {
+      setBusy("spending");
+      const response = await fetch(`/api/workspaces/${settings.id}/controls`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ autoTopupUsd: Math.round(topup * 100) / 100 }),
+      }).catch(() => null);
+      setBusy(null);
+      if (!response?.ok) {
+        const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+        setCapErrors({ topup: body?.error ?? "Couldn't save the automatic top-up. Please try again." });
+        return;
+      }
+    }
     await run(
       "spending",
       () =>
@@ -690,6 +710,24 @@ export function SettingsView({
                     error={capErrors.month}
                     hint={`New tasks are blocked once the workspace spends this much in a month.${planMonthly !== null ? ` Your plan allows up to $${planMonthly.toFixed(2)} a month; the lower amount applies (see Usage & billing to change plan).` : ""}`}
                   />
+                  <div className="sm:col-span-2">
+                    <Input
+                      id="cap-topup"
+                      type="number"
+                      min="0"
+                      step="1"
+                      label="Automatic top-up per conversation each month ($)"
+                      value={caps.topup}
+                      onChange={(e) => setCaps({ ...caps, topup: e.target.value })}
+                      error={capErrors.topup}
+                      disabled={!controls.ready}
+                      hint={
+                        controls.ready
+                          ? "When a conversation reaches its cap, Baba raises it by the per-conversation amount and keeps going, up to this much extra per conversation each month (never past the monthly limit). The chat shows each raise. 0 turns it off: Baba pauses and asks, as before."
+                          : "Needs the database update 20270118090000_workspace_controls.sql (Admin → System health shows how to run it)."
+                      }
+                    />
+                  </div>
                 </fieldset>
                 {planTask !== null && settings.taskCapUsd > planTask && (
                   <Alert variant="warning" title={`Chats pause at $${planTask.toFixed(2)}, not $${settings.taskCapUsd.toFixed(2)}`}>

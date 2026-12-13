@@ -10,6 +10,7 @@ import { follow, followerResponse } from "@/lib/baba/follower";
 import { memberContext } from "@/lib/baba/member-context";
 import { errorMessage, getClaude } from "@/lib/baba/server";
 import { carryFrom } from "@/lib/baba/model-switch";
+import { recordCapRaise } from "@/lib/baba/workspace-controls";
 import { pickContinueCents } from "@/lib/baba/continue-amounts";
 
 import { appOrigin } from "@/lib/email/mailer";
@@ -73,6 +74,7 @@ export async function POST(request: Request) {
     .limit(1)
     .maybeSingle();
   if (task) await db.from("tasks").update({ status: "running", cap_cents: earlierCents + newCapCents }).eq("id", task.id);
+  await recordCapRaise({ workspaceId: conversation.workspace_id, conversationId: conversation.id, cents: add, automatic: false, userId: ctx.user.id });
 
   const owner = (await memberContext(conversation.workspace_id, ctx.user.id)) ?? ctx;
   const follower = await follow(

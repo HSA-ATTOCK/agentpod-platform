@@ -1611,6 +1611,60 @@ export type Database = {
         }
         Relationships: []
       }
+      workspace_controls: {
+        Row: {
+          workspace_id: string
+          auto_topup_usd: number
+          retention_days: number | null
+          updated_at: string
+          updated_by: string | null
+        }
+        Insert: {
+          workspace_id: string
+          auto_topup_usd?: number
+          retention_days?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Update: {
+          workspace_id?: string
+          auto_topup_usd?: number
+          retention_days?: number | null
+          updated_at?: string
+          updated_by?: string | null
+        }
+        Relationships: []
+      }
+      chat_cap_raises: {
+        Row: {
+          id: string
+          workspace_id: string
+          conversation_id: string
+          cents: number
+          automatic: boolean
+          user_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          conversation_id: string
+          cents: number
+          automatic?: boolean
+          user_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          conversation_id?: string
+          cents?: number
+          automatic?: boolean
+          user_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       support_access: {
         Row: {
           workspace_id: string
