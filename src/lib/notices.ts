@@ -5,7 +5,7 @@
  * Kept free of server and icon imports so tests can use it.
  */
 
-export type NoticeKind = "heyreach_replies" | "deploy_failed" | "form_messages" | "approvals" | "task_failed";
+export type NoticeKind = "heyreach_replies" | "deploy_failed" | "form_messages" | "approvals" | "task_failed" | "n8n_failed";
 
 export type Notice = {
   /** Stable for the same thing (e.g. "form_messages:<site id>"), so a dismissal sticks. */
@@ -17,6 +17,8 @@ export type Notice = {
   subject?: string;
   /** Where the "open" action goes (a page in the app). */
   href?: string;
+  /** An id the action needs (an n8n workflow id). */
+  ref?: string;
   /** Newest event (ISO time), for ordering. */
   at: string;
 };
@@ -62,6 +64,14 @@ export function noticeView(notice: Notice, count: number): NoticeView {
       return {
         title: `A task stopped with an error: ${quote(notice.subject) || "an earlier task"}. Carry on?`,
         action: { label: "Open it", href: notice.href },
+      };
+    case "n8n_failed":
+      return {
+        title: `Your n8n workflow ${quote(notice.subject) || "(unnamed)"} failed${count > 1 ? ` ${count} times` : ""}. Fix it?`,
+        action: {
+          label: "Fix it",
+          prompt: `My n8n workflow ${quote(notice.subject)} (workflow_id ${notice.ref}) has been failing. Read its latest failed run (n8n_read), explain in plain English what went wrong and why, and propose a fix. Show me exactly what you'd change and wait for my OK before saving; then test it and tell me whether it works now.`,
+        },
       };
   }
 }

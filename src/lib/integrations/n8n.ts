@@ -7,8 +7,9 @@ import { audit } from "@/lib/platform/account";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
-import { createN8nApi, N8nError, type CredentialSchema, type N8nApi } from "./n8n-api";
+import { createN8nApi, N8nError, type CredentialSchema, type Execution, type N8nApi } from "./n8n-api";
 import { testWorkflow } from "./n8n-test";
+import { failedWorkflows, failureReason, latestRealRun, type FailedWorkflow } from "./n8n-watch";
 import { buildCatalog, checkWorkflow, findNodes, n8nBaseUrl, nodeDetails, prepareWorkflow, summarizeExecution, type Catalog, type N8nWorkflow } from "./n8n-workflow";
 import { credentialSource, withConnectionUse } from "./sharing";
 
@@ -116,6 +117,49 @@ async function catalogFor(baseUrl: string, api: N8nApi) {
   } catch {
     return null;
   }
+}
+
+// ---- Broken automations (for "Baba noticed" and the briefing) ----
+
+const failureCache = new Map<string, { at: number; list: FailedWorkflow[] }>();
+
+/**
+ * Switched-on workflows whose latest run failed in the last `windowMs`, with what went wrong. null
+ * when n8n isn't connected. Kept for 5 minutes per workspace, n8n and window, so opening the Ask
+ * screen doesn't call n8n every time. Errors from n8n are thrown (callers decide what to show).
+ */
+export async function n8nFailures(workspaceId: string, windowMs: number): Promise<FailedWorkflow[] | null> {
+  const conn = await withConnectionUse("read", () => n8nConnection(workspaceId));
+  if (!conn) return null;
+  const key = `${workspaceId}|${conn.config.baseUrl}|${windowMs}`;
+  const hit = failureCache.get(key);
+  if (hit && Date.now() - hit.at < 5 * 60_000) return hit.list;
+  const list = await findFailures(apiFor(conn.config.baseUrl, conn.key), windowMs);
+  if (failureCache.size > 500) failureCache.clear();
+  failureCache.set(key, { at: Date.now(), list });
+  return list;
+}
+
+/** Switched-on workflows whose latest run failed in the last `windowMs` (at most 10, reasons for the first 5). */
+async function findFailures(api: N8nApi, windowMs: number): Promise<FailedWorkflow[]> {
+  const sinceMs = Date.now() - windowMs;
+  const [errors, workflows] = await Promise.all([api.listExecutions({ status: "error", limit: 100 }), api.listWorkflows({ limit: 250 })]);
+  const candidates = [...new Set(errors.data.map((e) => e.workflowId).filter((id): id is string => Boolean(id)))].slice(0, 10);
+  const latest = new Map<string, Execution>();
+  await Promise.all(
+    candidates.map(async (id) => {
+      const newest = latestRealRun((await api.listExecutions({ workflowId: id, limit: 10 }).catch(() => null))?.data ?? []);
+      if (newest) latest.set(id, newest);
+    }),
+  );
+  const list = failedWorkflows(errors.data, latest, workflows.data, sinceMs).slice(0, 10);
+  await Promise.all(
+    list.slice(0, 5).map(async (f) => {
+      const execution = await api.getExecution(f.failedRunIds[0]).catch(() => null);
+      if (execution) f.reason = failureReason(execution);
+    }),
+  );
+  return list;
 }
 
 // ---- Credentials typed into the secure form ----
@@ -408,6 +452,16 @@ async function readTool(api: N8nApi, input: Input, link: (id: string) => string)
       const wf = typeof execution.workflowId === "string" ? await api.getWorkflow(execution.workflowId).catch(() => null) : null;
       return { text: summarizeExecution(execution, wf).text, isError: false };
     }
+    case "failures": {
+      const list = await findFailures(api, 7 * 86_400_000);
+      if (!list.length) return { text: "No switched-on workflow has a failed latest run in the last 7 days.", isError: false };
+      return {
+        isError: false,
+        text: list
+          .map((f) => `- ${f.name} [workflow_id ${f.workflowId}]: failed ${f.failedRunIds.length}x, last ${f.lastFailedAt.slice(0, 16).replace("T", " ")} (run ${f.failedRunIds[0]})${f.reason ? `: ${f.reason}` : ""}`)
+          .join("\n"),
+      };
+    }
     case "credentials": {
       const page = await api.listCredentials({ limit: 100, cursor });
       return { text: page.data.map((c) => `- ${c.name} [id ${c.id}, type ${c.type}]`).join("\n") || "No credentials yet.", isError: false };
@@ -424,6 +478,6 @@ async function readTool(api: N8nApi, input: Input, link: (id: string) => string)
       };
     }
     default:
-      return fail('Pick what: "workflows", "workflow", "executions", "execution", "credentials" or "credential_fields".');
+      return fail('Pick what: "workflows", "workflow", "executions", "execution", "failures", "credentials" or "credential_fields".');
   }
 }

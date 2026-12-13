@@ -1,5 +1,6 @@
 import { babaGate } from "@/lib/baba/conversations";
 import { heyreachUnreadReplies } from "@/lib/integrations/heyreach";
+import { n8nFailures } from "@/lib/integrations/n8n";
 import { failedDeploys, type Notice } from "@/lib/notices";
 import { submissionMeta } from "@/lib/sites/submission-format";
 import { isAdminConfigured } from "@/lib/supabase/admin";
@@ -9,7 +10,7 @@ const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 
 /**
  * GET /api/baba/notices — things Baba noticed in this workspace, for the "Baba noticed" cards on
- * the Ask screen: failed Vercel deploys, new website form messages, unread HeyReach replies,
+ * the Ask screen: failed Vercel deploys, broken n8n automations, new website form messages, unread HeyReach replies,
  * actions waiting for approval and the person's own tasks that stopped with an error. Only what
  * the person can already see elsewhere in the app. Viewers get none (they can't act on them).
  */
@@ -22,18 +23,24 @@ export async function GET() {
   const ws = ctx.workspace.id;
   const db = ctx.supabase;
 
-  const [deploys, forms, approvals, tasks, replies] = await Promise.all([
+  const [deploys, forms, approvals, tasks, replies, automations] = await Promise.all([
     db.from("vercel_deploys").select("id, project, status, created_at").eq("workspace_id", ws).gte("created_at", ago(3 * DAY)).order("created_at", { ascending: false }).limit(100),
     db.from("site_form_submissions").select("id, site_id, data, created_at").eq("workspace_id", ws).gte("created_at", ago(14 * DAY)).order("created_at", { ascending: false }).limit(300),
     db.from("tool_approvals").select("id, created_at").eq("workspace_id", ws).eq("status", "pending").order("created_at", { ascending: false }).limit(100),
     db.from("tasks").select("id, request, status, conversation_id, started_at").eq("workspace_id", ws).eq("created_by", ctx.user.id).gte("started_at", ago(2 * DAY)).order("started_at", { ascending: false }).limit(40),
     // HeyReach needs the server's secret key to read the saved connection
     isAdminConfigured() ? heyreachUnreadReplies(ws).catch(() => null) : Promise.resolve(null),
+    // Broken n8n automations (switched on, latest run failed in the last 3 days); n8n gets 8 seconds
+    isAdminConfigured() ? Promise.race([n8nFailures(ws, 3 * DAY).catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), 8000))]) : Promise.resolve(null),
   ]);
 
   const notices: Notice[] = [];
 
   if (replies) notices.push({ id: "heyreach_replies", kind: "heyreach_replies", keys: replies.keys, at: replies.at });
+
+  for (const f of (automations ?? []).slice(0, 3)) {
+    notices.push({ id: `n8n_failed:${f.workflowId}`, kind: "n8n_failed", keys: f.failedRunIds, subject: f.name, ref: f.workflowId, at: f.lastFailedAt });
+  }
 
   for (const deploy of failedDeploys(deploys.data ?? [])) {
     notices.push({ id: `deploy_failed:${deploy.project}`, kind: "deploy_failed", keys: [deploy.id], subject: deploy.project, at: deploy.created_at });

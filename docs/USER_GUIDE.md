@@ -64,6 +64,8 @@ If Baba was down for maintenance on the 1st, the report still comes on the 2nd o
   - tells you what each step did, with a link to open the workflow in n8n, and switches it on only when you say so.
 
   Saving, testing, switching on or off and deleting each wait for your OK. A test really runs the steps (an email step really sends), so Baba shows the test data first. You can also ask "what's in my n8n?", "why did my invoice workflow fail last night?" or "switch off the lead workflow".
+
+  When a switched-on workflow starts failing, the Ask screen shows **Baba noticed … Fix it?** and the morning briefing lists it. **Fix it** (or "fix my n8n workflow") has Baba read the failed run, explain it and show a fix for your OK.
 - **Mobile apps**: an Expo app with a web preview and the full source code.
 - **Your tools**: Gmail, Drive, Calendar, Slack, HubSpot, Outlook, QuickBooks, Xero, Shopify (the last three read-only), Facebook and Instagram, LinkedIn, any service with an API key, and read-only PostgreSQL/MySQL.
 - **Voice**: click the microphone in the chat box to dictate.

@@ -42,10 +42,11 @@ export const n8nTools = [
       "Read from the user's n8n (changes nothing). Pick what:",
       "- workflows (name to filter, limit, cursor) · workflow (workflow_id): the full JSON",
       "- executions (workflow_id, status: success | error | running | waiting, limit, cursor) · execution (execution_id): step by step with errors",
+      "- failures: switched-on workflows whose latest run failed in the last 7 days, with the failing step",
       "- credentials: the app logins (id, name, type) · credential_fields (credential_type): what a login needs, or that it's a sign-in (OAuth) one",
     ].join("\n"),
     {
-      what: { type: "string", enum: ["workflows", "workflow", "executions", "execution", "credentials", "credential_fields"] },
+      what: { type: "string", enum: ["workflows", "workflow", "executions", "execution", "failures", "credentials", "credential_fields"] },
       workflow_id: workflowId,
       execution_id: { type: "string" },
       credential_type: { type: "string" },
@@ -130,7 +131,11 @@ Workflows page is a different thing: use it only when they ask for Baba's workfl
      /webhook/<path>; a form's is shown in n8n).
 - Changing an existing workflow: read it (n8n_read what: workflow), change only what was asked, keep its other
   nodes, ids and credentials, save it with its workflow_id, and test again.
-- When a running workflow fails: read its executions (status error), explain the failing step in plain words,
-  and fix and test as above.
+- FIXING a broken workflow ("fix my n8n workflow", or the "Fix it" notice): find it (n8n_read what: "failures"
+  when no workflow is named), read the failed run (what: "execution") and the workflow, and explain in plain
+  words which step failed and why (a login that expired, a renamed sheet column, data that was missing...).
+  Then propose the smallest fix and show what will change; save it only after their OK (keep it switched on as
+  it was), test it, and say whether it works now. If the cause is outside the workflow (an expired login, a
+  permission in the app), tell them exactly what to do in the app or in n8n.
 - Never switch on, replace or delete a workflow the user didn't ask about.
 `;

@@ -1,6 +1,8 @@
 import { withConnectionUse } from "@/lib/integrations/sharing";
 import "server-only";
 import { visitsYesterday } from "@/lib/sites/visits";
+import { n8nFailures } from "@/lib/integrations/n8n";
+import { failuresSection } from "@/lib/integrations/n8n-watch";
 import { visitsLine } from "@/lib/sites/visits-core";
 import { allRows } from "@/lib/data/all-rows";
 import { routes } from "@/config/routes";
@@ -263,6 +265,15 @@ async function reviews(workspaceId: string): Promise<BriefingSection | null> {
 }
 
 // ---------------------------------------------------------------------------
+// n8n automations that broke in the last 24 hours (nothing shown when all is well)
+// ---------------------------------------------------------------------------
+
+async function automations(workspaceId: string): Promise<BriefingSection | null> {
+  const failed = await n8nFailures(workspaceId, 86_400_000);
+  return failed ? failuresSection(failed) : null;
+}
+
+// ---------------------------------------------------------------------------
 // Build, send, schedule
 // ---------------------------------------------------------------------------
 
@@ -282,6 +293,7 @@ async function build(workspaceId: string, timeZone: string): Promise<Briefing> {
       part("your shop", () => shop(workspaceId)),
       part("your Google reviews", () => reviews(workspaceId)),
       part("your website visitors", () => websiteVisitors(workspaceId)),
+      part("your n8n automations", () => automations(workspaceId)),
       activity(workspaceId),
     ])
   ).filter((s): s is BriefingSection => Boolean(s));

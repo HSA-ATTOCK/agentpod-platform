@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleAlert, Inbox, MessagesSquare, ShieldCheck, Sparkles, TriangleAlert, X } from "lucide-react";
+import { CircleAlert, Inbox, Workflow, MessagesSquare, ShieldCheck, Sparkles, TriangleAlert, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
@@ -12,6 +12,7 @@ const ICONS: Record<NoticeKind, typeof Inbox> = {
   form_messages: Inbox,
   approvals: ShieldCheck,
   task_failed: CircleAlert,
+  n8n_failed: Workflow,
 };
 
 const TONE: Record<NoticeKind, string> = {
@@ -20,6 +21,7 @@ const TONE: Record<NoticeKind, string> = {
   form_messages: "bg-accent/15 text-accent",
   approvals: "bg-warning/15 text-warning",
   task_failed: "bg-danger/15 text-danger",
+  n8n_failed: "bg-danger/15 text-danger",
 };
 
 const SHOWN = 3;

@@ -331,7 +331,7 @@ const outputItems = (run: RawNode) => {
   const main = (run.data as { main?: unknown[] } | undefined)?.main;
   return Array.isArray(main) ? main.flatMap((branch) => (Array.isArray(branch) ? (branch as Item[]) : [])) : [];
 };
-const errorText = (e: unknown) => {
+export const errorText = (e: unknown) => {
   if (!e || typeof e !== "object") return "";
   const err = e as { message?: unknown; description?: unknown };
   return [strOf(err.message), strOf(err.description)].filter(Boolean).join(" · ");
