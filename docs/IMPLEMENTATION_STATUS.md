@@ -89,6 +89,7 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | Mobile apps (Expo source + web preview) | IMPLEMENTED |
 | App Store / Play Store publishing | NOT_STARTED (needs the customer's developer accounts; never automatic) |
 | Forms on generated websites (stored, emailed, CSV export, spam protection) | IMPLEMENTED (unit-tested) |
+| Real-link checks: after publish and restore, then daily for every address (preview, live, own domain, Vercel, Cloudflare), with a test message through each form (deleted straight away); owners told when a link breaks or works again (2027-01) | PARTIAL: unit-tested with mutation checks; tried end to end with the real app, the stand-in database and real Chromium (several days simulated). Not yet tried on real CloudFront, Vercel or Cloudflare, or with the Docker image's Chromium. Needs `20270113090000_site_link_checks.sql`. Sites on a path of another domain aren't checked daily yet |
 | Websites with their own custom server code or database | NOT_STARTED (sites are static plus Baba's form backend) |
 
 ### Data, memory and knowledge (PRD §11, §13)
@@ -119,6 +120,7 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 |---|---|
 | RLS everywhere; encrypted secrets; approvals; append-only audit log | VERIFIED |
 | Security headers; rate limit on Baba requests | VERIFIED |
+| After-deploy reminder (missing database updates, agents' instructions) and Admin self-test button (2027-01) | PARTIAL: unit-tested; the self-test was run through the real app on the stand-in database (publish, browser, form, delete all passed). Email, phone notifications and Stripe in the self-test not yet tried with real accounts |
 | Data export; account deletion; sign out of all devices | VERIFIED |
 | Health endpoint; structured error logs; alert webhook; CloudWatch alarms | VERIFIED (health); IMPLEMENTED (alerts) |
 | Docker image (standalone server, non-root, health check) | PARTIAL: the standalone server was built and run and its health check passed; the full image build was blocked here by registry rate limits |
