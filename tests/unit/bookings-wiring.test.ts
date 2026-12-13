@@ -67,7 +67,7 @@ test("the server asks before setting up or cancelling, shows exactly what change
   assert.match(tools, /if \(BOOKING_TOOL_NAMES\.has\(name\)\) return runBookingTool\(name, input, \{ workspaceId: scope\.workspaceId, userId: scope\.ctx\.user\.id, role: scope\.ctx\.workspace\.role \}\);/);
   assert.match(tools, /!BOOKING_TOOL_NAMES\.has\(event\.name\)/, "not refused as an unknown tool");
   assert.match(tools, /if \(BOOKING_NEEDS_APPROVAL\.has\(name\)\) return bookingApprovalText\(name, input, workspaceId\);/);
-  assert.match(tools, /summary: await approvalSummary\(event\.name, input, scope\.workspaceId\),/);
+  assert.match(tools, /summary: await approvalSummary\(event\.name, input, scope\.workspaceId, scope\.ctx\),/);
   const outside = new RegExp(/const OUTSIDE_CONTENT =\s*\/(.*)\/;/.exec(tools)![1]);
   assert.ok(outside.test("bookings_list"), "customers' names and notes are labelled as data");
   assert.ok(!outside.test("bookings_setup"));

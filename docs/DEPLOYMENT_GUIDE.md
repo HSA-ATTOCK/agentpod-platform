@@ -577,7 +577,7 @@ Chat retention: `src/lib/baba/retention-job.ts` (`pruneOldChats`) runs hourly on
 
 ### C34. n8n automations (2027-01)
 
-No database change and no new settings. Deploy, run `npm run baba:setup` once (so Baba gets the n8n tools) and start a new chat. Each workspace connects its own n8n (n8n Cloud or self-hosted, version 1.x or later, reachable on a public https address):
+Run `supabase/migrations/20270119090000_automation_extras.sql` in the Supabase SQL editor (it adds `n8n_workflow_versions`, the copies kept before each change, restore or delete; safe to run more than once). No new settings. Deploy, run `npm run baba:setup` once (so Baba gets the n8n tools) and start a new chat. Each workspace connects its own n8n (n8n Cloud or self-hosted, version 1.x or later, reachable on a public https address):
 
 1. In Baba, say "connect n8n" (or Integrations → **Automations → n8n**). Owners and admins only.
 2. In n8n: **Settings → n8n API → Create an API key**. Copy the key into the secure box with the n8n address. Baba checks both by listing workflows (`GET /api/v1/workflows`) and stores the key encrypted (`integration_credentials`); the address is kept in `integrations.config`. The AI never sees the key.
@@ -588,6 +588,7 @@ How it works:
 - `src/lib/integrations/n8n-test.ts` runs a test: one run per branch end with the sample data as the trigger's output. On an n8n without the run API, it saves a temporary copy whose trigger is a test webhook, switches it on, calls it, reads the run, then switches it off and deletes it.
 - Baba's tools: `n8n_status`, `n8n_nodes`, `n8n_read`, `n8n_check` (no approval); `n8n_save`, `n8n_test`, `n8n_publish`, `n8n_delete` (approval every time, viewers refused, audit-logged as `integration.n8n_*`). Cards: `n8n_connect` (the key box) and `n8n_credential_request` (the app-login form, posting to `/api/integrations/n8n/credentials`; members and up).
 - Broken automations: `n8nFailures` (`n8n.ts`, rules in `n8n-watch.ts`) lists switched-on workflows whose latest non-test run failed, cached 5 minutes per workspace. Used by `GET /api/baba/notices` (kind `n8n_failed`, 8-second limit) and the daily briefing (`n8n automations` part). The tool `n8n_read what: "failures"` reads it uncached.
+- Changes and undo: `n8n-changes.ts` lists what a save or restore changes (shown on the approval card by `n8nApprovalText`) and explains a workflow (`n8n_read what: "explain"`). `n8n_save` with a workflow_id, `n8n_delete` and `n8n_versions restore` keep a copy first in `n8n_workflow_versions` (newest 30 per workflow). Without the table they still work and say no copy was kept.
 - Calls to n8n go only to public internet addresses (checked after DNS). For a local test n8n, `N8N_ALLOW_PRIVATE=1` lifts that outside production only.
 - An API key limited to some scopes may be refused some calls (n8n answers 403); Baba then says which permission is missing. Listing credentials needs an owner's or admin's key; without it, Baba asks which logins exist.
 

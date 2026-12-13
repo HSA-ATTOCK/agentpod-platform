@@ -10,6 +10,8 @@ import { decrypt, encrypt } from "./crypto";
 import { createN8nApi, N8nError, type CredentialSchema, type Execution, type N8nApi } from "./n8n-api";
 import { testWorkflow } from "./n8n-test";
 import { failedWorkflows, failureReason, latestRealRun, type FailedWorkflow } from "./n8n-watch";
+import { explainWorkflow, workflowChanges } from "./n8n-changes";
+import { isMissingTable, warnMissingUpdateOnce } from "@/lib/platform/db-updates";
 import { buildCatalog, checkWorkflow, findNodes, n8nBaseUrl, nodeDetails, prepareWorkflow, summarizeExecution, type Catalog, type N8nWorkflow } from "./n8n-workflow";
 import { credentialSource, withConnectionUse } from "./sharing";
 
@@ -239,8 +241,10 @@ const fail = (text: string): Result => ({ text, isError: true });
 const MAX = 30_000;
 const cut = (t: string) => (t.length > MAX ? `${t.slice(0, MAX)}\n…[cut off: ask for less with limit, or the next page with cursor]` : t);
 
-export const N8N_TOOL_NAMES = new Set(["n8n_status", "n8n_nodes", "n8n_read", "n8n_check", "n8n_save", "n8n_test", "n8n_publish", "n8n_delete"]);
+export const N8N_TOOL_NAMES = new Set(["n8n_status", "n8n_nodes", "n8n_read", "n8n_check", "n8n_save", "n8n_test", "n8n_publish", "n8n_delete", "n8n_versions"]);
 export const N8N_NEEDS_APPROVAL = new Set(["n8n_save", "n8n_test", "n8n_publish", "n8n_delete"]);
+/** Every change waits for the person's OK; listing old versions doesn't, putting one back does. */
+export const n8nNeedsApproval = (name: string, input: Input) => N8N_NEEDS_APPROVAL.has(name) || (name === "n8n_versions" && input.action === "restore");
 export const N8N_CARD_TOOLS = new Set(["n8n_connect", "n8n_credential_request"]);
 /** Approved tools that can take a while (a test waits for the run to finish). */
 export const N8N_LONG_RUNNING = new Set(["n8n_test"]);
@@ -256,6 +260,7 @@ export const N8N_LABELS: Record<string, string> = {
   n8n_test: "Test-running the workflow in n8n",
   n8n_publish: "Switching the workflow on or off in n8n",
   n8n_delete: "Deleting a workflow in n8n",
+  n8n_versions: "Looking at a workflow's earlier versions",
 };
 
 /** The workflow from the tool input: an object, or JSON text of one. */
@@ -297,13 +302,50 @@ export function n8nApprovalSummary(name: string, input: Input) {
   if (name === "n8n_publish") {
     return input.on === false ? `Switch off workflow ${id} in your n8n (it stops running by itself).` : `Switch on workflow ${id} in your n8n: from now on it runs by itself whenever its trigger fires.`;
   }
-  if (name === "n8n_delete") return `Delete workflow ${id} from your n8n (its past runs go too).`;
+  if (name === "n8n_delete") return `Delete workflow ${id} from your n8n (its past runs go too). Baba keeps a copy, so it can be brought back.`;
+  if (name === "n8n_versions") return `Put workflow ${id} in your n8n back to an earlier version (${str(input, "version_id")}). The version it has now is kept too.`;
   return name;
+}
+
+/**
+ * The approval card for replacing a workflow or putting an old version back: the summary plus exactly what
+ * changes (read from n8n now). Falls back to the plain summary when n8n or the history can't be read.
+ */
+export async function n8nApprovalText(name: string, input: Input, ctx: AppContext): Promise<string> {
+  const plain = n8nApprovalSummary(name, input);
+  const id = str(input, "workflow_id");
+  if (!id || (name !== "n8n_save" && name !== "n8n_versions")) return plain;
+  try {
+    const conn = await n8nConnection(ctx.workspace.id);
+    if (!conn) return plain;
+    const api = apiFor(conn.config.baseUrl, conn.key);
+    let after: N8nWorkflow | null = null;
+    let headline = plain;
+    let gone = plain;
+    if (name === "n8n_save") {
+      const wf = workflowFrom(input);
+      if (!wf) return plain;
+      after = prepareWorkflow(wf);
+    } else {
+      const version = await findVersion(ctx, id, str(input, "version_id"));
+      if (!version) return plain;
+      after = version.snapshot as unknown as N8nWorkflow;
+      headline = `Put workflow "${version.name}" (${id}) back to the version from ${when(version.created_at)} UTC. The version it has now is kept too, so this can be undone.`;
+      gone = `Bring back workflow "${version.name}" (${id}), which was deleted, as it was at ${when(version.created_at)} UTC (the copy kept ${REASONS[version.reason] ?? "then"}). It comes back as a new workflow, switched off; nothing runs until it's tested and switched on.`;
+    }
+    const current = await api.getWorkflow(id).catch(() => null);
+    if (!current) return gone;
+    const changes = workflowChanges(current, after);
+    return `${headline}\n${changes.length ? `What changes:\n${changes.map((c) => `- ${c}`).join("\n")}` : "Nothing changes: it's already like this."}`;
+  } catch {
+    return plain;
+  }
 }
 
 /** What can't work, said before asking anyone to approve it. */
 export function n8nPrecheck(name: string, input: Input): string | null {
-  if (["n8n_test", "n8n_publish", "n8n_delete"].includes(name) && !str(input, "workflow_id")) return "Give workflow_id (n8n_read what: workflows lists them).";
+  if (["n8n_test", "n8n_publish", "n8n_delete", "n8n_versions"].includes(name) && !str(input, "workflow_id")) return "Give workflow_id (n8n_read what: workflows lists them).";
+  if (name === "n8n_versions" && input.action === "restore" && !str(input, "version_id")) return "Give version_id (action: list shows them).";
   if (name === "n8n_save" || name === "n8n_check") {
     const wf = workflowFrom(input);
     if (!wf) return "Give workflow as an object: { name, nodes, connections, settings }.";
@@ -317,7 +359,7 @@ const NOT_CONNECTED = "n8n isn't connected to this workspace yet. Call n8n_conne
 
 export async function runN8nTool(name: string, input: Input, scope: { ctx: AppContext }): Promise<Result> {
   const { ctx } = scope;
-  if (N8N_NEEDS_APPROVAL.has(name) && ctx.workspace.role === "viewer") return fail("Viewers can't make changes in n8n. Ask an owner, admin or member.");
+  if (n8nNeedsApproval(name, input) && ctx.workspace.role === "viewer") return fail("Viewers can't make changes in n8n. Ask an owner, admin or member.");
   const problem = n8nPrecheck(name, input);
   if (problem) return fail(problem);
   const conn = await n8nConnection(ctx.workspace.id);
@@ -325,8 +367,8 @@ export async function runN8nTool(name: string, input: Input, scope: { ctx: AppCo
   const api = apiFor(conn.config.baseUrl, conn.key);
   const base = conn.config.baseUrl;
   try {
-    const result = await runInner(name, input, api, base);
-    if (!result.isError && N8N_NEEDS_APPROVAL.has(name)) {
+    const result = await runInner(name, input, api, base, ctx);
+    if (!result.isError && n8nNeedsApproval(name, input)) {
       await audit({ actorId: ctx.user.id, actorEmail: ctx.user.email, workspaceId: ctx.workspace.id, action: `integration.${name}`, targetType: "n8n_workflow", targetId: str(input, "workflow_id") || null, details: name === "n8n_publish" ? { on: input.on !== false } : {} });
     }
     return result;
@@ -336,7 +378,7 @@ export async function runN8nTool(name: string, input: Input, scope: { ctx: AppCo
   }
 }
 
-async function runInner(name: string, input: Input, api: N8nApi, base: string): Promise<Result> {
+async function runInner(name: string, input: Input, api: N8nApi, base: string, ctx: AppContext): Promise<Result> {
   const link = (id: string) => `${base}/workflow/${id}`;
   switch (name) {
     case "n8n_status": {
@@ -372,7 +414,7 @@ async function runInner(name: string, input: Input, api: N8nApi, base: string): 
       };
     }
     case "n8n_read":
-      return readTool(api, input, link);
+      return readTool(api, input, link, base);
     case "n8n_check": {
       const wf = prepareWorkflow(workflowFrom(input)!);
       const cat = await catalogFor(base, api);
@@ -390,10 +432,17 @@ async function runInner(name: string, input: Input, api: N8nApi, base: string): 
       const { problems, warnings } = checkWorkflow(wf, cat?.catalog ?? null);
       if (problems.length) return fail(`Not saved: fix these first.\n${problems.map((p) => `- ${p}`).join("\n")}`);
       const id = str(input, "workflow_id");
+      let history = "";
+      if (id) {
+        const current = await api.getWorkflow(id);
+        const changes = workflowChanges(current, wf);
+        const kept = await keepVersion(ctx, id, current, "before_change");
+        history = `\nChanged:${changes.length ? `\n${changes.map((c) => `- ${c}`).join("\n")}` : " nothing (it was already like this)."}\n${kept ? "The version before this change is kept: n8n_versions puts it back." : "No copy of the previous version was kept (version history needs the database update 20270119090000_automation_extras.sql)."}`;
+      }
       const saved = id ? await api.updateWorkflow(id, wf) : await api.createWorkflow(wf);
       return {
         isError: false,
-        text: `${id ? "Updated" : "Created"} "${saved.name}" (workflow_id ${saved.id}), switched ${saved.active ? "on" : "off"}. Open it: ${link(saved.id)}${warnings.length ? `\nWorth a look:\n${warnings.map((w) => `- ${w}`).join("\n")}` : ""}\nNext: test it with n8n_test and realistic sample data.`,
+        text: `${id ? "Updated" : "Created"} "${saved.name}" (workflow_id ${saved.id}), switched ${saved.active ? "on" : "off"}. Open it: ${link(saved.id)}${history}${warnings.length ? `\nWorth a look:\n${warnings.map((w) => `- ${w}`).join("\n")}` : ""}\nNext: test it with n8n_test and realistic sample data.`,
       };
     }
     case "n8n_test": {
@@ -416,15 +465,73 @@ async function runInner(name: string, input: Input, api: N8nApi, base: string): 
     }
     case "n8n_delete": {
       const id = str(input, "workflow_id");
+      const current = await api.getWorkflow(id);
+      const kept = await keepVersion(ctx, id, current, "before_delete");
       await api.deleteWorkflow(id);
-      return { text: `Workflow ${id} is deleted.`, isError: false };
+      return { text: `Workflow "${current.name}" (${id}) is deleted.${kept ? " A copy is kept: n8n_versions can bring it back (as a new workflow, switched off)." : ""}`, isError: false };
     }
+    case "n8n_versions":
+      return versionsTool(api, input, link, ctx);
     default:
       return fail(`Unknown tool "${name}".`);
   }
 }
 
-async function readTool(api: N8nApi, input: Input, link: (id: string) => string): Promise<Result> {
+// ---- Version history (a copy before every change, restore or delete) ----
+
+const VERSIONS = "n8n_workflow_versions";
+const KEEP_VERSIONS = 30;
+const REASONS: Record<string, string> = { before_change: "before a change", before_delete: "before it was deleted", before_restore: "before a restore" };
+
+/** Keeps a copy of the workflow as n8n has it now. false when it couldn't (history isn't set up). */
+async function keepVersion(ctx: AppContext, workflowId: string, wf: N8nWorkflow, reason: "before_change" | "before_delete" | "before_restore") {
+  const db = getSupabaseAdmin();
+  const snapshot = { name: wf.name, nodes: wf.nodes, connections: wf.connections, settings: wf.settings ?? {} };
+  const { error } = await db.from(VERSIONS).insert({ workspace_id: ctx.workspace.id, workflow_id: workflowId, name: String(wf.name ?? "").slice(0, 200), reason, snapshot: snapshot as unknown as Json, created_by: ctx.user.id });
+  if (error) {
+    if (isMissingTable(error)) warnMissingUpdateOnce("n8n version history", VERSIONS);
+    else console.error("[n8n] keep version", error.message);
+    return false;
+  }
+  const { data: old } = await db.from(VERSIONS).select("id").eq("workspace_id", ctx.workspace.id).eq("workflow_id", workflowId).order("created_at", { ascending: false }).range(KEEP_VERSIONS, KEEP_VERSIONS + 50);
+  if (old?.length) await db.from(VERSIONS).delete().in("id", old.map((v) => v.id));
+  return true;
+}
+
+async function findVersion(ctx: AppContext, workflowId: string, versionId: string) {
+  const { data, error } = await getSupabaseAdmin().from(VERSIONS).select("id, workflow_id, name, reason, snapshot, created_at").eq("workspace_id", ctx.workspace.id).eq("workflow_id", workflowId).eq("id", versionId).maybeSingle();
+  if (error && isMissingTable(error)) throw new Error("Version history isn't set up on this server yet (database update 20270119090000_automation_extras.sql).");
+  return data;
+}
+
+const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
+
+async function versionsTool(api: N8nApi, input: Input, link: (id: string) => string, ctx: AppContext): Promise<Result> {
+  const id = str(input, "workflow_id");
+  if (str(input, "action") === "restore") {
+    const version = await findVersion(ctx, id, str(input, "version_id"));
+    if (!version) return fail("No such version of this workflow. List them with action: list.");
+    const snapshot = version.snapshot as unknown as N8nWorkflow;
+    const current = await api.getWorkflow(id).catch((e: unknown) => (e instanceof N8nError && e.status === 404 ? null : Promise.reject(e)));
+    if (!current) {
+      const made = await api.createWorkflow(prepareWorkflow({ ...snapshot }));
+      return { isError: false, text: `Workflow ${id} no longer exists in n8n, so the version from ${when(version.created_at)} was brought back as a new workflow: "${made.name}" (workflow_id ${made.id}), switched off. Open it: ${link(made.id)}\nTest it before switching it on.` };
+    }
+    const changes = workflowChanges(current, snapshot);
+    const kept = await keepVersion(ctx, id, current, "before_restore");
+    await api.updateWorkflow(id, { ...snapshot });
+    return {
+      isError: false,
+      text: `Workflow "${snapshot.name}" (${id}) is back to the version from ${when(version.created_at)} (${current.active ? "still switched on" : "switched off"}).${changes.length ? `\nWhat changed back:\n${changes.map((c) => `- ${c}`).join("\n")}` : " It was already the same."}${kept ? "\nThe version you had just now is kept too, so this can be undone." : ""}\nTest it with n8n_test to make sure it works.`,
+    };
+  }
+  const { data, error } = await getSupabaseAdmin().from(VERSIONS).select("id, name, reason, created_at, created_by").eq("workspace_id", ctx.workspace.id).eq("workflow_id", id).order("created_at", { ascending: false }).limit(KEEP_VERSIONS);
+  if (error) return fail(isMissingTable(error) ? "Version history isn't set up on this server yet (database update 20270119090000_automation_extras.sql)." : `Couldn't read the versions: ${error.message}`);
+  if (!data.length) return { isError: false, text: `No earlier versions of workflow ${id} are kept yet. Baba keeps one each time it changes, restores or deletes a workflow.` };
+  return { isError: false, text: `Earlier versions of workflow ${id}, newest first (version_id, when, name):\n${data.map((v) => `- ${v.id}: ${when(v.created_at)} UTC, "${v.name}", kept ${REASONS[v.reason] ?? v.reason}`).join("\n")}` };
+}
+
+async function readTool(api: N8nApi, input: Input, link: (id: string) => string, base: string): Promise<Result> {
   const what = str(input, "what");
   const limit = Math.min(Math.max(Number(input.limit) || 25, 1), 100);
   const cursor = str(input, "cursor") || undefined;
@@ -452,6 +559,16 @@ async function readTool(api: N8nApi, input: Input, link: (id: string) => string)
       const wf = typeof execution.workflowId === "string" ? await api.getWorkflow(execution.workflowId).catch(() => null) : null;
       return { text: summarizeExecution(execution, wf).text, isError: false };
     }
+    case "explain": {
+      const id = str(input, "workflow_id");
+      if (!id) return fail("Give workflow_id.");
+      const [wf, runs, cat] = await Promise.all([api.getWorkflow(id), api.listExecutions({ workflowId: id, limit: 5 }).catch(() => null), catalogFor(base, api)]);
+      const recent = (runs?.data ?? []).map((e) => `${e.status ?? "?"}${e.startedAt ? ` ${when(String(e.startedAt))}` : ""}${e.mode === "manual" ? " (test)" : ""}`);
+      return {
+        isError: false,
+        text: `${explainWorkflow(wf, cat?.catalog ?? null)}\nSwitched ${wf.active ? "on" : "off"}. Last runs: ${recent.join("; ") || "none yet"}.\nOpen it: ${link(id)}\n(Explain this to the user in plain words, step by step; show the tree as a code block.)`,
+      };
+    }
     case "failures": {
       const list = await findFailures(api, 7 * 86_400_000);
       if (!list.length) return { text: "No switched-on workflow has a failed latest run in the last 7 days.", isError: false };
@@ -478,6 +595,6 @@ async function readTool(api: N8nApi, input: Input, link: (id: string) => string)
       };
     }
     default:
-      return fail('Pick what: "workflows", "workflow", "executions", "execution", "failures", "credentials" or "credential_fields".');
+      return fail('Pick what: "workflows", "workflow", "explain", "executions", "execution", "failures", "credentials" or "credential_fields".');
   }
 }

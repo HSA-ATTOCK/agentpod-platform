@@ -41,12 +41,13 @@ export const n8nTools = [
     [
       "Read from the user's n8n (changes nothing). Pick what:",
       "- workflows (name to filter, limit, cursor) · workflow (workflow_id): the full JSON",
+      "- explain (workflow_id): how it starts, its steps as a tree from the trigger (branches named), steps that never run, the logins it uses and its last runs",
       "- executions (workflow_id, status: success | error | running | waiting, limit, cursor) · execution (execution_id): step by step with errors",
       "- failures: switched-on workflows whose latest run failed in the last 7 days, with the failing step",
       "- credentials: the app logins (id, name, type) · credential_fields (credential_type): what a login needs, or that it's a sign-in (OAuth) one",
     ].join("\n"),
     {
-      what: { type: "string", enum: ["workflows", "workflow", "executions", "execution", "failures", "credentials", "credential_fields"] },
+      what: { type: "string", enum: ["workflows", "workflow", "explain", "executions", "execution", "failures", "credentials", "credential_fields"] },
       workflow_id: workflowId,
       execution_id: { type: "string" },
       credential_type: { type: "string" },
@@ -95,7 +96,13 @@ export const n8nTools = [
     { workflow_id: workflowId, on: { type: "boolean" } },
     ["workflow_id"],
   ),
-  tool("n8n_delete", "Delete a workflow from the user's n8n (only when they ask). Waits for the user's approval.", { workflow_id: workflowId }, ["workflow_id"]),
+  tool("n8n_delete", "Delete a workflow from the user's n8n (only when they ask). A copy is kept first, so n8n_versions can bring it back. Waits for the user's approval.", { workflow_id: workflowId }, ["workflow_id"]),
+  tool(
+    "n8n_versions",
+    "Earlier versions of a workflow: Baba keeps a copy each time it changes, restores or deletes one. action list: the copies (version_id, when, name). action restore (version_id): put the workflow back to that copy (a deleted one comes back as a new workflow, switched off); the version it has now is kept too, so a restore can be undone. Restoring waits for the user's approval; test afterwards.",
+    { action: { type: "string", enum: ["list", "restore"] }, workflow_id: workflowId, version_id: { type: "string" } },
+    ["action", "workflow_id"],
+  ),
 ];
 
 export const N8N_RULES = `
@@ -129,8 +136,17 @@ Workflows page is a different thing: use it only when they ask for Baba's workfl
      requirements, and anything you assumed. Only then offer to switch it on, and call n8n_publish only after
      they say yes. For a webhook or form trigger, give them the live address to use (their n8n address +
      /webhook/<path>; a form's is shown in n8n).
-- Changing an existing workflow: read it (n8n_read what: workflow), change only what was asked, keep its other
-  nodes, ids and credentials, save it with its workflow_id, and test again.
+- CHANGING an existing workflow ("also add the lead to my Google Sheet"): read it (n8n_read what: workflow),
+  say in plain words what you'll change (which steps are added, changed or removed) and ask anything you need
+  (which sheet, which columns). Change only what was asked: keep its other nodes, their ids, names, positions
+  and credentials, so the approval card shows just your change. Save it with its workflow_id (the card lists
+  every change, before → after; the version before is kept), then test again and report.
+- EXPLAINING ("what does my invoice workflow do?"): n8n_read what: "explain". Tell them in plain words, step by
+  step: what starts it, what each step does with the data (from the workflow's parameters, read with what:
+  "workflow" when you need detail), the branches, what it sends where, and whether it's switched on and working
+  lately. Show the tree as a code block. Don't change anything unless they ask.
+- UNDO ("go back to yesterday's version", "bring back the workflow I deleted"): n8n_versions action: list,
+  pick the copy they mean by its time and say which one; restore it (it waits for their OK), then test it.
 - FIXING a broken workflow ("fix my n8n workflow", or the "Fix it" notice): find it (n8n_read what: "failures"
   when no workflow is named), read the failed run (what: "execution") and the workflow, and explain in plain
   words which step failed and why (a login that expired, a renamed sheet column, data that was missing...).

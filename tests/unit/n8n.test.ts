@@ -9,6 +9,7 @@ import {
   N8N_NEEDS_APPROVAL,
   N8N_TOOL_NAMES,
   n8nApprovalSummary,
+  n8nNeedsApproval,
   n8nPrecheck,
   workflowFrom,
 } from "../../src/lib/integrations/n8n";
@@ -32,12 +33,18 @@ test("every n8n tool Baba has is answered on the server, and every change waits 
   assert.ok(N8N_LONG_RUNNING.has("n8n_test"));
   // Never something the workspace can let run without asking
   for (const name of N8N_NEEDS_APPROVAL) assert.equal(trustOffer(name, { workflow_id: "w1" }), null);
+  // Listing earlier versions is free; putting one back waits for an OK, and is never trusted either
+  assert.equal(n8nNeedsApproval("n8n_versions", { action: "list", workflow_id: "w1" }), false);
+  assert.equal(n8nNeedsApproval("n8n_versions", { action: "restore", workflow_id: "w1", version_id: "v" }), true);
+  assert.equal(trustOffer("n8n_versions", { action: "restore", workflow_id: "w1", version_id: "v" }), null);
+  assert.equal(n8nNeedsApproval("n8n_read", {}), false);
 });
 
 test("Baba's instructions: plan, ask, build, check, test, then switch on only after a yes", () => {
   for (const step of ["UNDERSTAND", "PLAN", "LOGINS", "BUILD", "n8n_check", "TEST", "REPORT", "n8n_publish only after"]) assert.ok(N8N_RULES.includes(step), step);
   assert.match(N8N_RULES, /NEVER ask for the API key/);
   assert.match(N8N_RULES, /At most 3 fix-and-test rounds/);
+  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
 });
 
 test("the approval card says what will happen, in plain words", () => {
@@ -57,6 +64,9 @@ test("the approval card says what will happen, in plain words", () => {
 test("what can't work is sent back before anyone is asked", () => {
   assert.match(n8nPrecheck("n8n_test", {}) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_publish", {}) ?? "", /workflow_id/);
+  assert.match(n8nPrecheck("n8n_versions", { action: "list" }) ?? "", /workflow_id/);
+  assert.match(n8nPrecheck("n8n_versions", { action: "restore", workflow_id: "w1" }) ?? "", /version_id/);
+  assert.equal(n8nPrecheck("n8n_versions", { action: "list", workflow_id: "w1" }), null);
   assert.match(n8nPrecheck("n8n_save", { workflow: "not json" }) ?? "", /object/);
   assert.match(n8nPrecheck("n8n_save", {}) ?? "", /object/);
   assert.match(n8nPrecheck("n8n_test", { workflow_id: "w1", sample: "hello" }) ?? "", /sample/);

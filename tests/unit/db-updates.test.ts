@@ -12,7 +12,7 @@ test("every table a database update creates is listed with the update that creat
   const expected: { file: string; tables: string[] }[] = [];
   for (const file of readdirSync(dir).filter((f) => f.endsWith(".sql")).sort()) {
     const tables: string[] = [];
-    for (const m of readFileSync(join(dir, file), "utf8").matchAll(/create table(?: if not exists)? (?:public\.)?([a-z_]+)/gi)) {
+    for (const m of readFileSync(join(dir, file), "utf8").matchAll(/create table(?: if not exists)? (?:public\.)?([a-z_][a-z0-9_]*)/gi)) {
       const table = m[1].toLowerCase();
       if (!seen.has(table) && !tables.includes(table)) tables.push(table);
     }

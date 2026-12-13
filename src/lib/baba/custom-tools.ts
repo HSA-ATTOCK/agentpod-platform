@@ -55,7 +55,8 @@ import {
   N8N_CARD_TOOLS,
   N8N_LABELS,
   N8N_LONG_RUNNING,
-  N8N_NEEDS_APPROVAL,
+  n8nApprovalText,
+  n8nNeedsApproval,
   N8N_TOOL_NAMES,
   n8nApprovalSummary,
   n8nPrecheck,
@@ -121,7 +122,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || N8N_NEEDS_APPROVAL.has(name) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || n8nNeedsApproval(name, input) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -164,9 +165,10 @@ function summary(name: string, input: Input) {
  * exactly what the customer will get (the template as they'll see it, the times they'll be offered, the booking
  * that's cancelled).
  */
-async function approvalSummary(name: string, input: Input, workspaceId: string) {
+async function approvalSummary(name: string, input: Input, workspaceId: string, ctx?: AppContext) {
   if (WHATSAPP_NEEDS_APPROVAL.has(name)) return whatsappApprovalText(name, input, workspaceId);
   if (BOOKING_NEEDS_APPROVAL.has(name)) return bookingApprovalText(name, input, workspaceId);
+  if (ctx && (name === "n8n_save" || name === "n8n_versions")) return n8nApprovalText(name, input, ctx);
   return summary(name, input);
 }
 
@@ -878,7 +880,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         type: "approval",
         toolUseId: event.id,
         toolName: stepLabel,
-        summary: await approvalSummary(event.name, input, scope.workspaceId),
+        summary: await approvalSummary(event.name, input, scope.workspaceId, scope.ctx),
         fresh,
         ...(offer ? { trust: { label: offer.label, durations: offer.durations } } : {}),
       });

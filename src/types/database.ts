@@ -1665,6 +1665,39 @@ export type Database = {
         }
         Relationships: []
       }
+      n8n_workflow_versions: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          id: string
+          name: string
+          reason: string
+          snapshot: Json
+          workflow_id: string
+          workspace_id: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          reason: string
+          snapshot: Json
+          workflow_id: string
+          workspace_id: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          id?: string
+          name?: string
+          reason?: string
+          snapshot?: Json
+          workflow_id?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_comments: {
         Row: {
           body: string
