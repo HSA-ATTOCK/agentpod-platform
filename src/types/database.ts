@@ -250,6 +250,9 @@ export type Database = {
           label: string
           provider: string
           scopes: string[]
+          share_access: string | null
+          share_id: string | null
+          shared_from: string | null
           status: string
           workspace_id: string
         }
@@ -263,6 +266,9 @@ export type Database = {
           label?: string
           provider: string
           scopes?: string[]
+          share_access?: string | null
+          share_id?: string | null
+          shared_from?: string | null
           status?: string
           workspace_id: string
         }
@@ -276,6 +282,9 @@ export type Database = {
           label?: string
           provider?: string
           scopes?: string[]
+          share_access?: string | null
+          share_id?: string | null
+          shared_from?: string | null
           status?: string
           workspace_id?: string
         }
@@ -1647,6 +1656,48 @@ export type Database = {
         }
         Relationships: []
       }
+      integration_shares: {
+        Row: {
+          id: string
+          integration_id: string
+          from_workspace_id: string
+          to_email: string
+          access: string
+          status: string
+          to_workspace_id: string | null
+          shared_by: string | null
+          decided_by: string | null
+          created_at: string
+          decided_at: string | null
+        }
+        Insert: {
+          id?: string
+          integration_id: string
+          from_workspace_id: string
+          to_email: string
+          access: string
+          status?: string
+          to_workspace_id?: string | null
+          shared_by?: string | null
+          decided_by?: string | null
+          created_at?: string
+          decided_at?: string | null
+        }
+        Update: {
+          id?: string
+          integration_id?: string
+          from_workspace_id?: string
+          to_email?: string
+          access?: string
+          status?: string
+          to_workspace_id?: string | null
+          shared_by?: string | null
+          decided_by?: string | null
+          created_at?: string
+          decided_at?: string | null
+        }
+        Relationships: []
+      }
       sites: {
         Row: {
           conversation_id: string | null
@@ -2182,6 +2233,7 @@ export type Database = {
       ensure_workspace: { Args: Record<PropertyKey, never>; Returns: string }
       book_slot: { Args: { p_page_id: string; p_starts_at: string; p_ends_at: string; p_details: Json }; Returns: string | null }
       record_site_visit: { Args: { p_site: string; p_workspace: string; p_day: string; p_path: string; p_visitor: string; p_source: string }; Returns: undefined }
+      accept_integration_share: { Args: { p_share: string; p_workspace: string; p_user: string }; Returns: string }
       delete_my_account: { Args: Record<PropertyKey, never>; Returns: undefined }
       transfer_ownership: { Args: { ws: string; new_owner: string }; Returns: undefined }
       my_invites: {

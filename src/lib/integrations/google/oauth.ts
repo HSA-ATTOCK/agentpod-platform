@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { credentialSource } from "../sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { decrypt, encrypt } from "../crypto";
 import { BASE_GOOGLE_SCOPES, scopesFor, type GoogleAccess } from "./access";
@@ -315,10 +316,12 @@ export async function googleAccessToken(workspaceId: string, accountEmail?: stri
   }
 
   const admin = getSupabaseAdmin();
+  // An account another workspace shared: its token, refreshed with that workspace's Google app
+  const source = await credentialSource(account.id, workspaceId);
   const { data } = await admin
     .from("integration_credentials")
     .select("secret_enc, access_token_enc, access_token_expires_at")
-    .eq("integration_id", account.id)
+    .eq("integration_id", source.id)
     .maybeSingle();
   if (!data) throw new Error(`The connection for ${account.email} is incomplete. Reconnect it in Integrations.`);
 
@@ -327,7 +330,7 @@ export async function googleAccessToken(workspaceId: string, accountEmail?: stri
   }
 
   try {
-    const client = await googleClientFor(workspaceId, account.client);
+    const client = await googleClientFor(source.workspaceId, account.client);
     if (!client) throw new Error("the Google app this account was connected with was removed");
     const tokens = await tokenRequest(client, { grant_type: "refresh_token", refresh_token: decrypt(data.secret_enc) });
     await admin
@@ -337,12 +340,12 @@ export async function googleAccessToken(workspaceId: string, accountEmail?: stri
         access_token_expires_at: new Date(Date.now() + (tokens.expires_in - 60) * 1000).toISOString(),
         updated_at: new Date().toISOString(),
       })
-      .eq("integration_id", account.id);
-    if (account.status !== "connected") await admin.from("integrations").update({ status: "connected" }).eq("id", account.id);
+      .eq("integration_id", source.id);
+    if (account.status !== "connected") await admin.from("integrations").update({ status: "connected" }).eq("id", source.id);
     return { token: tokens.access_token, email: account.email, scopes: account.scopes };
   } catch (error) {
     // Revoked or expired for good: show it on the Integrations page
-    await admin.from("integrations").update({ status: "error" }).eq("id", account.id);
+    await admin.from("integrations").update({ status: "error" }).eq("id", source.id);
     throw new Error(
       `Google access for ${account.email} expired or was revoked. Reconnect it in Integrations. (${error instanceof Error ? error.message : error})`,
     );

@@ -3,6 +3,7 @@ import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
 import mysql from "mysql2/promise";
 import pg from "pg";
+import { credentialSource } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { cleanHost } from "./connections";
@@ -311,7 +312,8 @@ export async function dbQuery(workspaceId: string, input: Record<string, unknown
   } catch (error) {
     return { text: error instanceof Error ? error.message : "Query not allowed.", isError: true };
   }
-  const { data: cred } = await getSupabaseAdmin().from("integration_credentials").select("secret_enc").eq("integration_id", db.id).maybeSingle();
+  const source = await credentialSource(db.id, workspaceId);
+  const { data: cred } = await getSupabaseAdmin().from("integration_credentials").select("secret_enc").eq("integration_id", source.id).maybeSingle();
   if (!cred) return { text: "This connection's password is missing. Ask the user to add the database again.", isError: true };
   try {
     const result = await run(db.config, decrypt(cred.secret_enc), statement, maxRows);

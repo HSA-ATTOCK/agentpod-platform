@@ -1,3 +1,4 @@
+import { withConnectionUse } from "@/lib/integrations/sharing";
 import "server-only";
 import { visitsYesterday } from "@/lib/sites/visits";
 import { visitsLine } from "@/lib/sites/visits-core";
@@ -266,6 +267,11 @@ async function reviews(workspaceId: string): Promise<BriefingSection | null> {
 // ---------------------------------------------------------------------------
 
 export async function buildBriefing(workspaceId: string, timeZone: string): Promise<Briefing> {
+  // It only reads (connections shared as read only are included)
+  return withConnectionUse("read", () => build(workspaceId, timeZone));
+}
+
+async function build(workspaceId: string, timeZone: string): Promise<Briefing> {
   const tz = safeTimeZone(timeZone);
   const { date } = localNow(tz);
   const sections = (

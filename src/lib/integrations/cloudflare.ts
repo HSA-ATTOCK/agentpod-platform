@@ -5,6 +5,7 @@ import { canManage, type AppContext } from "@/lib/data/context";
 import { publicOnlyAgent } from "@/lib/net/public-only";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
+import { credentialSource, withConnectionUse } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { CloudflareDeployEntry, CloudflareHosting } from "@/lib/sites/website-model";
 import type { Json } from "@/types/database";
@@ -80,14 +81,15 @@ export async function cloudflareConnection(workspaceId: string): Promise<Cloudfl
     .limit(1)
     .maybeSingle();
   if (!row) return null;
-  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", row.id).maybeSingle();
+  const source = await credentialSource(row.id, workspaceId);
+  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", source.id).maybeSingle();
   if (!cred) return null;
   return { id: row.id, config: row.config as unknown as CloudflareConfig, token: decrypt(cred.secret_enc) };
 }
 
 /** What the Integrations page and the chat card show (never the token). */
 export async function cloudflareSummary(workspaceId: string) {
-  const conn = await cloudflareConnection(workspaceId).catch(() => null);
+  const conn = await withConnectionUse("read", () => cloudflareConnection(workspaceId)).catch(() => null);
   if (!conn) return null;
   const { accountId, accountName, accounts, subdomain, deployments = [], connectedAt } = conn.config;
   return { accountId, accountName, accounts, subdomain, connectedAt, deployments: deployments.slice(0, 10).map((d) => ({ worker: d.worker, url: d.url, at: d.at, domains: [...d.origins.filter((o) => !o.endsWith(".workers.dev")), ...(d.mounts ?? []).map(mountUrl)] })) };

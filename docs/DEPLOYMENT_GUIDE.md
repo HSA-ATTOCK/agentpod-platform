@@ -548,6 +548,15 @@ How it works: Managed Agents can only override the top-level agent's model per s
 
 Tried in a browser with the real app on the stand-in database (laptop and phone); the migration was tested on a real PostgreSQL. Not yet tried with real agent copies on Claude.
 
+### C31. Sharing connections between workspaces (2027-01)
+
+1. Run `supabase/migrations/20270117090000_integration_shares.sql` in the Supabase SQL editor: table `integration_shares` (server only), columns `integrations.shared_from`, `share_id`, `share_access`, triggers that keep shared links without a login, copy name and status changes from the original, and end the share when a link is removed, and the function `accept_integration_share` (service role only). Until it's run, Integrations shows a notice in **Shared connections** and nothing else changes.
+2. Deploy. No new settings. Emails use the existing email setup.
+
+How it works: every place that reads a login goes through `credentialSource()` (`src/lib/integrations/sharing.ts`), which for a shared link returns the original's id and workspace. Read-only is decided per tool call: Baba's tools run inside `withConnectionUse("read"|"write")` (a tool that needs approval counts as a change); anything without a setting counts as a change, so it's refused on a read-only link. Code: `src/lib/integrations/sharing-core.ts`, `sharing.ts`, `src/app/api/integrations/shares/route.ts`, `src/components/integrations/shared-connections.tsx`.
+
+Tried in a browser with the real app on the stand-in database (laptop and phone); the migration was tested on a real PostgreSQL. Not yet tried with a real Google or other sign-in refreshing through a shared link.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

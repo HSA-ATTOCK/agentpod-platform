@@ -20,6 +20,8 @@ import { heyreachOrgSummary, heyreachSummary } from "@/lib/integrations/heyreach
 import { vercelSummary } from "@/lib/integrations/vercel";
 import { whatsappSummary } from "@/lib/integrations/whatsapp";
 import { isAdminConfigured } from "@/lib/supabase/admin";
+import { SharedConnections } from "@/components/integrations/shared-connections";
+import { sharingView } from "@/lib/integrations/sharing";
 
 export const metadata: Metadata = { title: "Integrations" };
 
@@ -111,10 +113,21 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
   const whatsapp = admin ? await whatsappSummary(ctx.workspace.id) : null;
   const whatsappShown = whatsapp && !canManage(ctx.workspace.role) ? { ...whatsapp, webhookUrl: "", verifyToken: "" } : whatsapp;
 
+  // Sharing connections with other workspaces (invites for you show at the top)
+  const sharing = admin
+    ? await sharingView({ workspaceId: ctx.workspace.id, workspaceName: ctx.workspace.name, userId: ctx.user.id, userEmail: ctx.user.email, role: ctx.workspace.role }).catch((e: unknown) => {
+        console.error("[integrations] shared connections", e instanceof Error ? e.message : e);
+        return null;
+      })
+    : null;
+  const shared = sharing && <SharedConnections view={sharing} canManage={canManage(ctx.workspace.role)} currentWorkspaceId={ctx.workspace.id} />;
+  const invitesFirst = Boolean(sharing?.invites.length);
+
   return (
     // One search box filters every section on the page
     <IntegrationSearchProvider>
       <div className="space-y-10">
+        {invitesFirst && shared}
         <IntegrationsView
           googleAccounts={googleAccounts}
           apiKeys={apiKeys}
@@ -137,6 +150,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
             <CloudflareIntegration connection={admin ? await cloudflareSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
           </SearchVisible>
         </VercelIntegration>
+        {!invitesFirst && shared}
       </div>
     </IntegrationSearchProvider>
   );

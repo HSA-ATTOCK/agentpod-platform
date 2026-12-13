@@ -1,5 +1,6 @@
 import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { credentialSource } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
@@ -466,11 +467,13 @@ export async function oauthAccessToken(workspaceId: string, p: OAuthProvider, ac
   const chosen = account ? accounts.find((a) => a.label.toLowerCase() === account.toLowerCase()) : (accounts.find((a) => a.isDefault) ?? accounts[0]);
   if (!chosen) return null;
   const db = getSupabaseAdmin();
-  const { data: cred } = await db.from("integration_credentials").select("secret_enc, access_token_enc, access_token_expires_at").eq("integration_id", chosen.id).maybeSingle();
+  // A connection another workspace shared: its token, refreshed with that workspace's app
+  const source = await credentialSource(chosen.id, workspaceId);
+  const { data: cred } = await db.from("integration_credentials").select("secret_enc, access_token_enc, access_token_expires_at").eq("integration_id", source.id).maybeSingle();
   if (!cred) return null;
   const fresh = cred.access_token_enc && (!cred.access_token_expires_at || Date.parse(cred.access_token_expires_at) > Date.now());
   if (fresh) return { token: decrypt(cred.access_token_enc!), label: chosen.label, config: chosen.config };
-  const client = await oauthClientFor(workspaceId, p);
+  const client = await oauthClientFor(source.workspaceId, p);
   if (!client) return null;
   try {
     const token = await tokenRequest(p, client, { grant_type: "refresh_token", refresh_token: decrypt(cred.secret_enc) }, chosen.config.shop);
@@ -482,12 +485,12 @@ export async function oauthAccessToken(workspaceId: string, p: OAuthProvider, ac
         access_token_expires_at: token.expires_in ? new Date(Date.now() + (token.expires_in - 60) * 1000).toISOString() : null,
         updated_at: new Date().toISOString(),
       })
-      .eq("integration_id", chosen.id);
-    await db.from("integrations").update({ status: "connected" }).eq("id", chosen.id);
+      .eq("integration_id", source.id);
+    await db.from("integrations").update({ status: "connected" }).eq("id", source.id);
     return { token: token.access_token!, label: chosen.label, config: chosen.config };
   } catch (error) {
     // Revoked or expired: ask for a reconnect
-    await db.from("integrations").update({ status: "error" }).eq("id", chosen.id);
+    await db.from("integrations").update({ status: "error" }).eq("id", source.id);
     console.error(`[${p}] token refresh failed:`, error instanceof Error ? error.message : error);
     return null;
   }

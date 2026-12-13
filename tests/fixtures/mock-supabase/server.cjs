@@ -193,6 +193,14 @@ function applyFilters(rows, params) {
         const cmp = Number.isNaN(a) || Number.isNaN(b) ? (String(v) < val ? -1 : String(v) > val ? 1 : 0) : a - b;
         return op === "gte" ? cmp >= 0 : op === "lte" ? cmp <= 0 : op === "gt" ? cmp > 0 : cmp < 0;
       }
+      // ...and like/ilike match for real (% and _ as wildcards, \ before one of them for the character itself)
+      if (EXACT && (op === "like" || op === "ilike")) {
+        const special = /[.*+?^${}()|[\]\\]/g;
+        const pattern = val.replace(/\\(.)|([%_])|([^\\%_]+)/gs, (_m, escaped, wild, text) =>
+          escaped !== undefined ? escaped.replace(special, "\\$&") : wild ? (wild === "%" ? ".*" : ".") : text.replace(special, "\\$&"),
+        );
+        return new RegExp(`^${pattern}$`, op === "ilike" ? "is" : "s").test(String(v ?? ""));
+      }
       return true;
     };
     // config->>hookId: a value inside a JSON column (like the real database)
@@ -324,6 +332,26 @@ http
             calendar_provider: null, calendar_event_id: null, calendar_error: null, created_at: now, updated_at: now,
           };
           (data.bookings = data.bookings || []).push(row);
+          return json(res, 200, row.id);
+        }
+        // A stand-in copy of the sharing migration's accept_integration_share (same checks, no locks or
+        // triggers; the real function is tested on PostgreSQL in tests/unit/integration-shares-sql.test.ts)
+        if (fn === "accept_integration_share" && process.env.STORE === "1") {
+          const a = JSON.parse(body || "{}");
+          const fail = (message) => json(res, 400, { code: "P0001", message, details: null, hint: null });
+          const share = (data.integration_shares || []).find((r) => r.id === a.p_share);
+          if (!share || share.status !== "pending") return fail("This share is no longer waiting for an answer.");
+          const person = (data.profiles || []).find((r) => r.id === a.p_user);
+          if (!person || String(person.email).toLowerCase() !== share.to_email) return fail("This share was sent to a different email address.");
+          if (!(data.workspace_members || []).some((m) => m.workspace_id === a.p_workspace && m.user_id === a.p_user && m.role === "owner")) return fail("Only the owner of a workspace can accept a shared connection for it.");
+          if (a.p_workspace === share.from_workspace_id) return fail("This connection is already in that workspace.");
+          const src = (data.integrations || []).find((r) => r.id === share.integration_id);
+          if (!src || src.shared_from) return fail("This connection was removed by the workspace that shared it.");
+          const mine = (data.integrations || []).filter((r) => r.workspace_id === a.p_workspace && r.provider === src.provider);
+          if (["vercel", "cloudflare", "hostinger", "heyreach", "heyreach_org"].includes(src.provider) && mine.length) return fail(`That workspace already has its own ${src.provider} connection. Remove it first, then accept again.`);
+          const row = { ...src, id: crypto.randomUUID(), workspace_id: a.p_workspace, connected_by: a.p_user, is_default: !mine.length, shared_from: src.id, share_id: share.id, share_access: share.access, created_at: new Date().toISOString() };
+          (data.integrations = data.integrations || []).push(row);
+          Object.assign(share, { status: "accepted", to_workspace_id: a.p_workspace, decided_by: a.p_user, decided_at: new Date().toISOString() });
           return json(res, 200, row.id);
         }
         // A stand-in copy of the visitor counts migration's record_site_visit (same rules; the real one is

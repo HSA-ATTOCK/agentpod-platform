@@ -143,6 +143,9 @@
     "label": "string",
     "provider": "string",
     "scopes": "string[]",
+    "share_access": "string | null",
+    "share_id": "string | null",
+    "shared_from": "string | null",
     "status": "string",
     "workspace_id": "string"
    },
@@ -858,6 +861,22 @@
     "fingerprint": "string",
     "version": "number",
     "updated_at": "string"
+   },
+   "relationships": []
+  },
+  "integration_shares": {
+   "columns": {
+    "id": "string",
+    "integration_id": "string",
+    "from_workspace_id": "string",
+    "to_email": "string",
+    "access": "string",
+    "status": "string",
+    "to_workspace_id": "string | null",
+    "shared_by": "string | null",
+    "decided_by": "string | null",
+    "created_at": "string",
+    "decided_at": "string | null"
    },
    "relationships": []
   }

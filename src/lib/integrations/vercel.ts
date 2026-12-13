@@ -6,6 +6,7 @@ import { serverOrigin } from "@/lib/origin";
 import { audit } from "@/lib/platform/account";
 import { rateLimitedShared } from "@/lib/rate-limit";
 import { fillPage, FORM_ENDPOINT_TOKEN, hasPlaceholders } from "@/lib/sites/placeholders";
+import { credentialSource, withConnectionUse } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
@@ -105,14 +106,15 @@ export async function vercelConnection(workspaceId: string): Promise<VercelConne
     .limit(1)
     .maybeSingle();
   if (!row) return null;
-  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", row.id).maybeSingle();
+  const source = await credentialSource(row.id, workspaceId);
+  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", source.id).maybeSingle();
   if (!cred) return null;
   return { id: row.id, config: row.config as unknown as VercelConfig, token: decrypt(cred.secret_enc) };
 }
 
 /** What the Integrations page and the chat card show (never the token). */
 export async function vercelSummary(workspaceId: string) {
-  const conn = await vercelConnection(workspaceId).catch(() => null);
+  const conn = await withConnectionUse("read", () => vercelConnection(workspaceId)).catch(() => null);
   if (!conn) return null;
   const { username, email, teamId, teamName, teams, deployments = [] } = conn.config;
   return { username, email, teamId, teamName, teams, deployments: deployments.slice(0, 10) };

@@ -1,6 +1,7 @@
 import "server-only";
 import type { AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
+import { credentialSource, withConnectionUse } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
@@ -64,7 +65,8 @@ async function connectionFor<T>(workspaceId: string, provider: string) {
     .limit(1)
     .maybeSingle();
   if (!row) return null;
-  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", row.id).maybeSingle();
+  const source = await credentialSource(row.id, workspaceId);
+  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", source.id).maybeSingle();
   if (!cred) return null;
   return { id: row.id, config: row.config as unknown as T, key: decrypt(cred.secret_enc) };
 }
@@ -74,12 +76,12 @@ export const heyreachOrgConnection = (workspaceId: string) => connectionFor<HeyR
 
 /** What the Integrations page shows (never the key). */
 export async function heyreachSummary(workspaceId: string) {
-  const conn = await heyreachConnection(workspaceId).catch(() => null);
+  const conn = await withConnectionUse("read", () => heyreachConnection(workspaceId)).catch(() => null);
   return conn ? { accounts: conn.config.accounts ?? 0, connectedAt: conn.config.connectedAt ?? null } : null;
 }
 
 export async function heyreachOrgSummary(workspaceId: string) {
-  const conn = await heyreachOrgConnection(workspaceId).catch(() => null);
+  const conn = await withConnectionUse("read", () => heyreachOrgConnection(workspaceId)).catch(() => null);
   return conn ? { workspaces: conn.config.workspaces ?? 0, connectedAt: conn.config.connectedAt ?? null } : null;
 }
 

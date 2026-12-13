@@ -1,3 +1,4 @@
+import { withConnectionUse } from "@/lib/integrations/sharing";
 import "server-only";
 import type { BetaManagedAgentsAgentCustomToolUseEvent } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import { after } from "next/server";
@@ -171,7 +172,8 @@ type ToolScope = { workspaceId: string; sessionId: string; conversationId: strin
 
 async function runTool(name: string, input: Input, scope: ToolScope) {
   // Never throw: an unanswered tool call leaves the session waiting forever
-  const raw = await runToolInner(name, input, scope).catch((error: unknown) => {
+  // Connections shared as read only work for reading tools and refuse the rest (see integrations/sharing.ts)
+  const raw = await withConnectionUse(needsApproval(name, input) ? "write" : "read", () => runToolInner(name, input, scope)).catch((error: unknown) => {
     console.error(`[custom-tools] ${name}`, error);
     return { text: `${name} failed on Baba's server: ${error instanceof Error ? error.message : String(error)}. Tell the user it didn't work; try once more only if it looks temporary.`, isError: true };
   });

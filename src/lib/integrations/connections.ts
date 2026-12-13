@@ -3,6 +3,7 @@ import { GOOGLE_ACCESS, hasAccess, type GoogleAccess } from "./google/access";
 import { fetch as undiciFetch } from "undici";
 import { isBabaHost } from "@/lib/app-host";
 import { publicOnlyAgent } from "@/lib/net/public-only";
+import { credentialSource, sharedConnectionsText } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
@@ -248,6 +249,8 @@ export async function listConnectionsText(workspaceId: string) {
       : "WhatsApp Business: not connected. Use whatsapp_connect: it shows a secure box for the number's details from Meta.",
   );
   lines.push("Not built in yet (use an API key with request_api_key where the service offers one): Microsoft Teams, Notion, Salesforce, Stripe data, X (Twitter).");
+  const shared = await sharedConnectionsText(workspaceId);
+  if (shared) lines.push(shared);
   return lines.join("\n\n");
 }
 
@@ -284,10 +287,11 @@ export async function apiRequest(workspaceId: string, input: Input): Promise<{ t
       isError: true,
     };
   }
+  const source = await credentialSource(service.id, workspaceId);
   const { data: cred } = await getSupabaseAdmin()
     .from("integration_credentials")
     .select("secret_enc")
-    .eq("integration_id", service.id)
+    .eq("integration_id", source.id)
     .maybeSingle();
   if (!cred) return { text: `The key for ${service.name} is missing. Ask the user to add it again.`, isError: true };
   const key = decrypt(cred.secret_enc);

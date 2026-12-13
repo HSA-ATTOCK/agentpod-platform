@@ -2,6 +2,7 @@ import "server-only";
 import { inputNamesBabaHost, OWN_SITE_REFUSAL } from "@/lib/app-host";
 import { canManage, type AppContext } from "@/lib/data/context";
 import { audit } from "@/lib/platform/account";
+import { credentialSource, withConnectionUse } from "./sharing";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import type { Json } from "@/types/database";
 import { decrypt, encrypt } from "./crypto";
@@ -47,14 +48,15 @@ export async function hostingerConnection(workspaceId: string) {
     .limit(1)
     .maybeSingle();
   if (!row) return null;
-  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", row.id).maybeSingle();
+  const source = await credentialSource(row.id, workspaceId);
+  const { data: cred } = await db.from("integration_credentials").select("secret_enc").eq("integration_id", source.id).maybeSingle();
   if (!cred) return null;
   return { id: row.id, config: row.config as unknown as HostingerConfig, token: decrypt(cred.secret_enc) };
 }
 
 /** What the Integrations page shows (never the token). */
 export async function hostingerSummary(workspaceId: string) {
-  const conn = await hostingerConnection(workspaceId).catch(() => null);
+  const conn = await withConnectionUse("read", () => hostingerConnection(workspaceId)).catch(() => null);
   return conn ? { domains: conn.config.domains ?? 0, connectedAt: conn.config.connectedAt ?? null } : null;
 }
 
