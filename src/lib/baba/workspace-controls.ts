@@ -14,7 +14,7 @@ import { getClaude } from "./server";
 export type WorkspaceControls = {
   /** Automatic top-up allowance per chat per month, in dollars (0: off). */
   autoTopupUsd: number;
-  /** Chats (and their files) older than this many days are deleted; null keeps everything. */
+  /** Chats with no activity for this many days are deleted; null keeps everything. */
   retentionDays: number | null;
   /** False until the database update has been run (the settings can't be saved yet). */
   ready: boolean;
@@ -123,3 +123,4 @@ export async function automaticTopup({ ctx, conversation, taskId }: { ctx: AppCo
   if (taskId) await admin.from("tasks").update({ status: "running", cap_cents: capCents }).eq("id", taskId);
   return add;
 }
+

@@ -1,6 +1,7 @@
 import { saveControls } from "@/lib/baba/workspace-controls";
 import { getAppContext } from "@/lib/data/context";
 import { maintenanceBlock } from "@/lib/platform/maintenance";
+import { audit } from "@/lib/platform/account";
 
 /**
  * PATCH /api/workspaces/[id]/controls — body: { autoTopupUsd?, retentionDays? }
@@ -20,5 +21,14 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/workspaces
   const body = (await request.json().catch(() => ({}))) as { autoTopupUsd?: unknown; retentionDays?: unknown };
   const error = await saveControls(id, app.user.id, { autoTopupUsd: body.autoTopupUsd, retentionDays: body.retentionDays });
   if (error) return Response.json({ error }, { status: 400 });
+  await audit({
+    actorId: app.user.id,
+    actorEmail: app.user.email,
+    workspaceId: id,
+    action: "workspace.controls_changed",
+    targetType: "workspace",
+    targetId: id,
+    details: { ...(body.autoTopupUsd !== undefined && { autoTopupUsd: body.autoTopupUsd }), ...(body.retentionDays !== undefined && { retentionDays: body.retentionDays }) },
+  });
   return Response.json({ ok: true });
 }

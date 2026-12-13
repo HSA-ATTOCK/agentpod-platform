@@ -48,6 +48,10 @@ export function startScheduler() {
       void import("@/lib/sites/visits")
         .then(({ pruneVisits }) => pruneVisits())
         .catch((error) => console.error("[sites] visitor clean-up failed:", error));
+      // Chats older than their workspace keeps them (Settings → Workspace → Keep chats)
+      void import("@/lib/baba/retention-job")
+        .then(({ pruneOldChats }) => pruneOldChats())
+        .catch((error) => console.error("[retention] clean-up failed:", error));
       // Baba support access to customers' workspaces runs out after 24 hours
       void import("@/lib/platform/support-access")
         .then(({ pruneSupportAccess }) => pruneSupportAccess())

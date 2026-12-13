@@ -25,6 +25,7 @@ import { formatCents } from "@/lib/format";
 import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
+import { RETENTION_CHOICES, retentionLabel } from "@/lib/baba/retention";
 import { emailEnabled, notificationEvents, pushEnabled, type NotificationPrefs } from "@/config/notifications";
 import { PushSettings } from "@/components/settings/push-settings";
 import { QuietDigestSettings } from "@/components/settings/quiet-digest-settings";
@@ -111,8 +112,8 @@ type SettingsViewProps = {
   weeklyDigest: boolean;
   /** This person's monthly "what Baba did" report for this workspace. */
   monthlyReport?: boolean;
-  /** Owner/admin controls kept by Baba's server (automatic top-up); ready is false before the database update. */
-  controls?: { autoTopupUsd: number; ready: boolean };
+  /** Owner/admin controls kept by Baba's server (automatic top-up, how long chats are kept); ready is false before the database update. */
+  controls?: { autoTopupUsd: number; retentionDays: number | null; ready: boolean };
 };
 
 export function SettingsView({
@@ -135,7 +136,7 @@ export function SettingsView({
   quietHours,
   weeklyDigest,
   monthlyReport = false,
-  controls = { autoTopupUsd: 0, ready: false },
+  controls = { autoTopupUsd: 0, retentionDays: null, ready: false },
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -164,6 +165,9 @@ export function SettingsView({
   // Spending
   const [caps, setCaps] = useState({ task: settings.taskCapUsd.toFixed(2), month: settings.monthlyLimitUsd.toFixed(2), topup: controls.autoTopupUsd.toFixed(2) });
   const [capErrors, setCapErrors] = useState<{ task?: string; month?: string; topup?: string }>({});
+
+  // How long chats are kept ("" keeps all)
+  const [retention, setRetention] = useState(controls.retentionDays === null ? "" : String(controls.retentionDays));
 
   // Team
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -251,6 +255,26 @@ export function SettingsView({
       "Workspace saved.",
       "Couldn't save the workspace.",
     );
+  }
+
+  async function saveRetention(value: string) {
+    const previous = retention;
+    setRetention(value);
+    setBusy("retention");
+    const response = await fetch(`/api/workspaces/${settings.id}/controls`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ retentionDays: value === "" ? null : Number(value) }),
+    }).catch(() => null);
+    setBusy(null);
+    if (!response?.ok) {
+      const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setRetention(previous);
+      showToast(body?.error ?? "Couldn't save how long chats are kept. Please try again.");
+      return;
+    }
+    showToast(value === "" ? "Saved. All chats are kept." : `Saved. Chats with no activity for ${retentionLabel(Number(value))} are deleted (checked every hour).`);
+    router.refresh();
   }
 
   async function saveSpending(event: FormEvent) {
@@ -506,6 +530,29 @@ export function SettingsView({
                   <ReadOnlyNote />
                 )}
               </form>
+              <div className="mt-6 border-t border-border pt-6">
+                <Field id="ws-retention" label="Keep chats">
+                  <select
+                    id="ws-retention"
+                    value={retention}
+                    disabled={!canManage || !controls.ready || busy === "retention"}
+                    onChange={(e) => void saveRetention(e.target.value)}
+                    aria-describedby="ws-retention-hint"
+                    className={selectClasses}
+                  >
+                    {RETENTION_CHOICES.map((days) => (
+                      <option key={days ?? "all"} value={days === null ? "" : String(days)}>
+                        {days === null ? retentionLabel(null) : `Delete after ${retentionLabel(days)} without activity`}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+                <p id="ws-retention-hint" className="mt-1.5 text-xs text-muted">
+                  {controls.ready
+                    ? "Chats nobody has used for this long are deleted for everyone, with their messages and steps. Files, websites and the activity history stay. Chats that are still running or waiting for an OK are kept. Owners and admins can change this; it's recorded in the audit log."
+                    : "Needs the database update 20270118090000_workspace_controls.sql (Admin → System health shows how to run it)."}
+                </p>
+              </div>
             </Section>
           )}
           {tab === "workspace" &&
