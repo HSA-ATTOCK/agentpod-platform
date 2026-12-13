@@ -316,6 +316,12 @@ export type Database = {
         Update: { user_id?: string; enabled?: boolean; last_sent_on?: string | null; updated_at?: string }
         Relationships: []
       }
+      spend_guards: {
+        Row: { workspace_id: string; hourly_usd: number | null; resumed_at: string | null; resumed_by: string | null; tripped_at: string | null; updated_at: string; updated_by: string | null }
+        Insert: { workspace_id: string; hourly_usd?: number | null; resumed_at?: string | null; resumed_by?: string | null; tripped_at?: string | null; updated_at?: string; updated_by?: string | null }
+        Update: { workspace_id?: string; hourly_usd?: number | null; resumed_at?: string | null; resumed_by?: string | null; tripped_at?: string | null; updated_at?: string; updated_by?: string | null }
+        Relationships: []
+      }
       monthly_reports: {
         Row: { user_id: string; workspace_id: string; enabled: boolean; last_month: string | null; updated_at: string }
         Insert: { user_id: string; workspace_id: string; enabled?: boolean; last_month?: string | null; updated_at?: string }

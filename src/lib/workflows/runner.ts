@@ -206,8 +206,10 @@ async function runWorkflow(wf: DueWorkflow, slotIso: string, trigger: Trigger = 
   if (!person) return recordProblem(wf, slotIso, "Couldn't run: the person who created this workflow is no longer a member who can run tasks. Recreate it under an active member.");
   const ctx = await contextFor(wf, person);
 
-  if (await monthlyLimitReached(ctx)) {
-    return recordProblem(wf, slotIso, "Couldn't run: the workspace reached its monthly spending limit.");
+  const overLimit = await monthlyLimitReached(ctx);
+  if (overLimit) {
+    const { error } = (await overLimit.json().catch(() => ({}))) as { error?: string };
+    return recordProblem(wf, slotIso, `Couldn't run: ${error ?? "the workspace reached its monthly spending limit."}`);
   }
 
   // The workflow's own cap per run (falls back to the workspace cap if missing)

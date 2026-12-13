@@ -407,7 +407,11 @@ export async function runCustomAgent(ctx: AppContext, scope: { sessionId: string
   if (!agent.enabled) throw new CustomAgentError(`${agent.name} is switched off. An owner or admin can switch it on on the AI Agents page.`);
   if (!agent.claude_agent_id && !agent.model.startsWith("ext:")) throw new CustomAgentError(`${agent.name} isn't ready yet. Ask an owner or admin to save it again.`);
   if (agent.claude_agent_id) requireClaude();
-  if (await monthlyLimitReached(ctx)) throw new CustomAgentError("The workspace has reached its spending limit, so the agent can't run.");
+  const overLimit = await monthlyLimitReached(ctx);
+  if (overLimit) {
+    const { error } = (await overLimit.json().catch(() => ({}))) as { error?: string };
+    throw new CustomAgentError(error ?? "The workspace has reached its spending limit, so the agent can't run.");
+  }
 
   // Never more than the agent's own limit, the workspace's cap per conversation, or what this conversation has left
   const capCents = await runCapCents(ctx, scope, Number(agent.max_cost_usd));

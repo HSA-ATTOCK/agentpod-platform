@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button, ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SpendGuardPanel, type GuardStatusView } from "@/components/settings/spend-guard-panel";
 import { Input, selectClasses, selectClassesFor } from "@/components/ui/input";
 import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
@@ -114,6 +115,8 @@ type SettingsViewProps = {
   monthlyReport?: boolean;
   /** Owner/admin controls kept by Baba's server (automatic top-up, how long chats are kept); ready is false before the database update. */
   controls?: { autoTopupUsd: number; retentionDays: number | null; ready: boolean };
+  /** The spending guard and where the workspace stands now. */
+  spendGuard?: GuardStatusView;
 };
 
 export function SettingsView({
@@ -137,6 +140,7 @@ export function SettingsView({
   weeklyDigest,
   monthlyReport = false,
   controls = { autoTopupUsd: 0, retentionDays: null, ready: false },
+  spendGuard = { ready: false, setting: null, resumedAt: null, check: null },
 }: SettingsViewProps) {
   const router = useRouter();
   const supabase = getSupabaseBrowser();
@@ -827,6 +831,7 @@ export function SettingsView({
                   <ReadOnlyNote />
                 )}
               </form>
+              <SpendGuardPanel workspaceId={settings.id} canManage={canManage} initial={spendGuard} />
               <TrustedActions workspaceId={settings.id} canManage={canManage} members={members} />
             </Section>
           )}

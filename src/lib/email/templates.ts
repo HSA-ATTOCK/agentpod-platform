@@ -211,6 +211,23 @@ export function spendAlertEmail(input: { to: string; workspaceName: string; perc
   };
 }
 
+/** To a workspace's owners and admins: the spending guard paused new work after an unusually expensive hour. */
+export function spendGuardEmail(input: { to: string; workspaceName: string; spent: string; limit: string; url: string }): Email {
+  return {
+    to: input.to,
+    subject: `${input.workspaceName}: Baba paused after an unusually expensive hour`.slice(0, 150),
+    html: layout({
+      heading: "Spending guard: new work paused",
+      paragraphs: [
+        `<strong>${escape(input.workspaceName)}</strong> spent ${escape(input.spent)} on AI in the last hour, more than its spending guard (${escape(input.limit)} an hour).`,
+        "New tasks, workflows and custom agents are paused so a runaway task can't run up a big bill. If the spending was expected, press <strong>Resume</strong> in Settings → AI &amp; spending. Otherwise it carries on by itself once the last hour's spending drops.",
+      ],
+      button: { label: "Open AI & spending", url: input.url },
+    }),
+    text: `${input.workspaceName} spent ${input.spent} on AI in the last hour, more than its spending guard (${input.limit} an hour). New work is paused. If it was expected, press Resume in Settings → AI & spending; otherwise it carries on once the last hour's spending drops.\n\nOpen AI & spending: ${input.url}`,
+  };
+}
+
 /** A password-reset link sent by a platform administrator (the link signs the person in once). */
 export function adminPasswordResetEmail(input: { to: string; url: string }): Email {
   return {

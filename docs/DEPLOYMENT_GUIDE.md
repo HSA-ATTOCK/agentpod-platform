@@ -613,6 +613,10 @@ How it works:
 
 Run `supabase/migrations/20270120090000_admin_weekly_reports.sql` in the Supabase SQL editor (it adds `admin_weekly_reports`, each platform administrator's on/off setting and the last Monday their report went out; safe to run more than once). Every platform administrator then gets one email each Monday from 08:00 in their own time zone with last week's errors, stuck chats, AI spending (with the top five workspaces) and new people waiting for approval, each with a link to the Admin page. It replaces the old email per error. It runs on the same 5-minute timer as the weekly digest (the in-app scheduler, or `/api/cron/briefings` if you use an outside scheduler). Needs email set up (`GMAIL_USER`, `GMAIL_APP_PASSWORD`). Each administrator can turn theirs off, or send one now, in **Admin → System health → Weekly admin report**. Code: `src/lib/platform/admin-weekly.ts`, `admin-weekly-summary.ts`.
 
+### C37. Spending guard (2027-01)
+
+Run `supabase/migrations/20270121090000_spend_guards.sql` in the Supabase SQL editor (it adds `spend_guards`, each workspace's guard setting, when it was last resumed and when its owners were last told; safe to run more than once). Until then the guard stays off. After it, every chat message, workflow run, custom agent and automatic top-up first checks the last hour's AI spending (tasks count in the hour they started): at 5 times the workspace's usual hour (its average over the last 7 days), and never below $10, new work is refused with a "Paused by the spending guard" message until an owner or admin presses **Resume** in Settings → AI & spending, or the hour's spending drops. Owners and admins get a bell notice and an email once per pause; platform admins get a bell notice. Each workspace can choose a fixed amount an hour or turn it off. Work already running carries on under its own cap per conversation. Code: `src/lib/baba/spend-guard.ts`, `spend-guard-core.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

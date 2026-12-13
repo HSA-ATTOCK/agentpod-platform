@@ -9,12 +9,13 @@ import { Suspense } from "react";
 import { taskCentsSince } from "@/lib/data/all-rows";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { readControls } from "@/lib/baba/workspace-controls";
+import { guardStatus } from "@/lib/baba/spend-guard";
 
 export const metadata: Metadata = { title: "Settings" };
 
 async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
   const [ctx, params] = await Promise.all([requireAppContext(), searchParams]);
-  const [settings, members, invites, monthSpend, monthCount, prefs, claims, briefing, profile, quiet, digest, monthly, controls] = await Promise.all([
+  const [settings, members, invites, monthSpend, monthCount, prefs, claims, briefing, profile, quiet, digest, monthly, controls, spendGuard] = await Promise.all([
     getWorkspaceSettings(ctx),
     listMembers(ctx),
     listInvites(ctx),
@@ -35,6 +36,7 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
     // Before the monthly-reports SQL is run this comes back empty (the switch shows as off)
     ctx.supabase.from("monthly_reports").select("enabled").eq("user_id", ctx.user.id).eq("workspace_id", ctx.workspace.id).maybeSingle(),
     readControls(ctx.workspace.id),
+    guardStatus(ctx.workspace.id).catch(() => ({ ready: false, setting: null, resumedAt: null, check: null })),
   ]);
 
   const appMetadata = claims.data?.claims.app_metadata as { providers?: string[] } | undefined;
@@ -58,6 +60,7 @@ async function SettingsPageContent({ searchParams }: PageProps<"/settings">) {
       weeklyDigest={digest.data?.enabled ?? false}
       monthlyReport={monthly.data?.enabled ?? false}
       controls={controls}
+      spendGuard={spendGuard}
       planLimits={{ monthlyLimitUsd: ctx.workspace.limits.monthlyLimitUsd, taskCapUsd: ctx.workspace.limits.taskCapUsd }}
       isPlatformAdmin={ctx.isPlatformAdmin}
       initialTab={typeof params.tab === "string" ? params.tab : undefined}

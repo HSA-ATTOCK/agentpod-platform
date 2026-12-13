@@ -1,4 +1,5 @@
 import "server-only";
+import { spendGuardBlock } from "./spend-guard";
 import { emailEnabled, pushEnabled, type NotificationPrefs } from "@/config/notifications";
 import { sendPush } from "@/lib/push/push";
 import { routes } from "@/config/routes";
@@ -426,7 +427,7 @@ export async function monthlySpendCents(ctx: AppContext) {
   return taskCentsSince(ctx.supabase, ctx.workspace.id, start.toISOString());
 }
 
-/** Returns an error Response when the workspace has used up its monthly limit. */
+/** Returns an error Response when the workspace has used up its daily or monthly limit, or the spending guard has paused it. */
 export async function monthlyLimitReached(ctx: AppContext): Promise<Response | null> {
   // Daily limit from the platform administrator (plan or override)
   if (ctx.workspace.dailyLimitUsd !== null) {
@@ -443,7 +444,8 @@ export async function monthlyLimitReached(ctx: AppContext): Promise<Response | n
   }
   const spent = await monthlySpendCents(ctx);
   const limit = Math.round(ctx.workspace.monthlyLimitUsd * 100);
-  if (spent < limit) return null;
+  // Under the limits: the spending guard can still pause an unusually expensive hour
+  if (spent < limit) return spendGuardBlock(ctx);
   const dollars = "$" + (limit / 100).toFixed(2);
   return Response.json(
     {
