@@ -66,6 +66,12 @@ export const pageEntries: SearchEntry[] = [
   },
   { id: "linkedin", name: "LinkedIn", category: "social", keywords: ["linkedin", "social", "social media", "post", "posts", "company page", "schedule"] },
   {
+    id: "github",
+    name: "GitHub",
+    category: "developer",
+    keywords: ["github", "git", "code", "repository", "repositories", "repo", "push", "commit", "pull requests", "issues", "releases", "source", "deploy"],
+  },
+  {
     id: "vercel",
     name: "Vercel",
     category: "hosting",

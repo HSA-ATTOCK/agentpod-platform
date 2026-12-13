@@ -106,6 +106,7 @@ export function replayItems(items: ChatItem[]): ReplayItem[] {
       case "db_request":
       case "vercel_request":
       case "hostinger_request":
+      case "github_request":
       case "whatsapp_request":
       case "cloudflare_request":
       case "heyreach_request":

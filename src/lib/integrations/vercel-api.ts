@@ -17,6 +17,9 @@ import { hideSecrets } from "@/lib/monitoring/hide-secrets";
  * - GET  /v9/projects/:id/domains      a project's domains (verified, redirect)
  * - POST /v10/projects/:id/promote/:deploymentId   make a production deployment live without a rebuild
  * - POST /v1/projects/:id/rollback/:deploymentId   Instant Rollback to an earlier production deployment
+ * - POST /v11/projects { gitRepository: { type: "github", repo } }, POST /v9/projects/:id/link   a project
+ *   connected to a GitHub repository (every push then deploys by itself; needs Vercel's GitHub app on it)
+ * - POST /v13/deployments { gitSource: { type: "github", org, repo, ref } }   deploy a branch of that repository
  *   (after one, Vercel stops making new production deployments live by itself until one is promoted)
  * Every call adds ?teamId= when the connection is set to a team.
  * No "server-only" import: the unit tests drive this file with a fake Vercel.
@@ -77,6 +80,8 @@ export type ProjectInfo = {
   framework?: string | null;
   targets?: Record<string, { id?: string; url?: string; alias?: string[]; readyState?: string; createdAt?: number } | null>;
   lastAliasRequest?: { type?: string; fromDeploymentId?: string | null; toDeploymentId?: string; jobStatus?: string; requestedAt?: number } | null;
+  /** The Git repository the project is connected to, if any. */
+  link?: { type?: string; org?: string; repo?: string; repoId?: number; productionBranch?: string } | null;
 };
 export type DeployFile = { path: string; bytes: Uint8Array };
 /** A project routing rule. src and dest as written (e.g. "/shop/:path*"); hosts: the domains it's limited to. */
@@ -278,6 +283,24 @@ export function createVercelApi(token: string, teamId: string | null, options: O
     /** framework: a Vercel preset ("nextjs"), null for plain files, undefined to let Vercel detect it on the first build. */
     createProject(name: string, framework?: string | null) {
       return call<{ id: string; name: string }>("POST", "/v11/projects", { body: framework === undefined ? { name } : { name, framework } });
+    },
+
+    /** A new project connected to a GitHub repository ("owner/name"): pushes to it deploy by themselves. */
+    createGitProject(name: string, repo: string, framework?: string | null) {
+      return call<ProjectInfo>("POST", "/v11/projects", { body: { name, gitRepository: { type: "github", repo }, ...(framework === undefined ? {} : { framework }) } });
+    },
+
+    /** Connects an existing project to a GitHub repository ("owner/name"). */
+    linkGitHub(project: string, repo: string) {
+      return call<ProjectInfo>("POST", `/v9/projects/${encodeURIComponent(project)}/link`, { body: { type: "github", repo } });
+    },
+
+    /** Deploys a branch (or commit) of the project's GitHub repository. */
+    deployFromGitHub(input: { project: string; org: string; repo: string; ref: string; production: boolean; meta?: Record<string, string> }) {
+      return call<VercelDeployment>("POST", "/v13/deployments", {
+        body: { name: input.project, project: input.project, gitSource: { type: "github", org: input.org, repo: input.repo, ref: input.ref }, ...(input.production ? { target: "production" } : {}), ...(input.meta ? { meta: input.meta } : {}) },
+        query: { skipAutoDetectionConfirmation: 1 },
+      });
     },
 
     /** Creates the project if it doesn't exist yet. */

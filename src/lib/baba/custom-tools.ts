@@ -32,6 +32,16 @@ import { runWhatsAppTool, whatsappApprovalText, whatsappSummary } from "@/lib/in
 import { BOOKING_LABELS, BOOKING_NEEDS_APPROVAL, BOOKING_TOOL_NAMES } from "@/lib/bookings/names";
 import { bookingApprovalText, runBookingTool } from "@/lib/bookings/bookings";
 import {
+  GITHUB_CARD_TOOLS,
+  GITHUB_LABELS,
+  GITHUB_LONG_RUNNING,
+  GITHUB_NEEDS_APPROVAL,
+  GITHUB_TOOL_NAMES,
+  githubApprovalSummary,
+  githubSummary,
+  runGitHubTool,
+} from "@/lib/integrations/github";
+import {
   HOSTINGER_CARD_TOOLS,
   HOSTINGER_LABELS,
   HOSTINGER_NEEDS_APPROVAL,
@@ -123,7 +133,7 @@ const canManageWorkspace = (ctx: AppContext) => ctx.workspace.role === "owner" |
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 
 function needsApproval(name: string, input: Input) {
-  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || n8nNeedsApproval(name, input) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
+  return GOOGLE_NEEDS_APPROVAL.has(name) || connectionNeedsApproval(name, input) || appToolNeedsApproval(name) || WORKSPACE_NEEDS_APPROVAL.has(name) || NATIVE_NEEDS_APPROVAL.has(name) || VERCEL_NEEDS_APPROVAL.has(name) || HOSTINGER_NEEDS_APPROVAL.has(name) || GITHUB_NEEDS_APPROVAL.has(name) || CLOUDFLARE_NEEDS_APPROVAL.has(name) || HEYREACH_NEEDS_APPROVAL.has(name) || n8nNeedsApproval(name, input) || SOCIAL_NEEDS_APPROVAL.has(name) || WHATSAPP_NEEDS_APPROVAL.has(name) || BOOKING_NEEDS_APPROVAL.has(name);
 }
 
 function label(name: string, input: Input) {
@@ -142,7 +152,7 @@ function label(name: string, input: Input) {
       return `${str(input, "agent") || "Your custom agent"} is working on a sub-task`;
     default:
       if (name.startsWith("heyreach_")) return heyreachLabel(name, input) ?? name;
-      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? BOOKING_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? N8N_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
+      return SOCIAL_LABELS[name] ?? WHATSAPP_LABELS[name] ?? BOOKING_LABELS[name] ?? VERCEL_LABELS[name] ?? HOSTINGER_LABELS[name] ?? GITHUB_LABELS[name] ?? CLOUDFLARE_LABELS[name] ?? N8N_LABELS[name] ?? NATIVE_LABELS[name] ?? WORKSPACE_LABELS[name] ?? APP_LABELS[name] ?? GOOGLE_LABELS[name] ?? name;
   }
 }
 
@@ -153,6 +163,7 @@ function summary(name: string, input: Input) {
   if (NATIVE_TOOL_NAMES.has(name)) return nativeApprovalSummary(name, input);
   if (VERCEL_TOOL_NAMES.has(name)) return vercelApprovalSummary(name, input);
   if (HOSTINGER_TOOL_NAMES.has(name)) return hostingerApprovalSummary(name, input);
+  if (GITHUB_TOOL_NAMES.has(name)) return githubApprovalSummary(name, input);
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return cloudflareApprovalSummary(name, input);
   if (HEYREACH_TOOL_NAMES.has(name)) return heyreachApprovalSummary(name, input);
   if (N8N_TOOL_NAMES.has(name)) return n8nApprovalSummary(name, input);
@@ -179,7 +190,7 @@ async function approvalSummary(name: string, input: Input, workspaceId: string, 
  * agent's reply, Vercel's build log): labelled as data for the AI.
  */
 const OUTSIDE_CONTENT =
-  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|website_replicate$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|n8n_read$|n8n_test$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$)/;
+  /^(gmail_|drive_|calendar_|slack_|hubspot_|outlook_|quickbooks_|xero_|shopify_|api_request$|db_query$|knowledge_search$|website_import$|website_replicate$|read_web_page$|search_web$|run_custom_agent$|vercel_deployment_status$|cloudflare_dns_records$|heyreach_read$|heyreach_status$|heyreach_org_read$|n8n_read$|n8n_test$|social_accounts$|social_scheduled_posts$|whatsapp_conversations$|whatsapp_read$|whatsapp_templates$|bookings_list$|github_status$|github_repos$|github_files$|github_activity$)/;
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
@@ -236,6 +247,7 @@ async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (WHATSAPP_TOOL_NAMES.has(name)) return runWhatsAppTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
   if (BOOKING_TOOL_NAMES.has(name)) return runBookingTool(name, input, { workspaceId: scope.workspaceId, userId: scope.ctx.user.id, role: scope.ctx.workspace.role });
   if (HOSTINGER_TOOL_NAMES.has(name)) return runHostingerTool(name, input, { ctx: scope.ctx });
+  if (GITHUB_TOOL_NAMES.has(name)) return runGitHubTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
   if (CLOUDFLARE_TOOL_NAMES.has(name)) return runCloudflareTool(name, input, { ctx: scope.ctx, conversationId: scope.conversationId });
   if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
   if (N8N_TOOL_NAMES.has(name)) return runN8nTool(name, input, { ctx: scope.ctx });
@@ -451,7 +463,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       return "handled";
     }
 
-    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !N8N_TOOL_NAMES.has(event.name) && !N8N_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name) && !BOOKING_TOOL_NAMES.has(event.name)) {
+    if (!GOOGLE_TOOL_NAMES.has(event.name) && !CONNECTION_TOOL_NAMES.has(event.name) && !APP_TOOL_NAMES.has(event.name) && !WORKSPACE_TOOL_NAMES.has(event.name) && !NATIVE_TOOL_NAMES.has(event.name) && !VERCEL_TOOL_NAMES.has(event.name) && !VERCEL_CARD_TOOLS.has(event.name) && !HOSTINGER_TOOL_NAMES.has(event.name) && !HOSTINGER_CARD_TOOLS.has(event.name) && !GITHUB_TOOL_NAMES.has(event.name) && !GITHUB_CARD_TOOLS.has(event.name) && !CLOUDFLARE_TOOL_NAMES.has(event.name) && !CLOUDFLARE_CARD_TOOLS.has(event.name) && !HEYREACH_TOOL_NAMES.has(event.name) && !HEYREACH_CARD_TOOLS.has(event.name) && !N8N_TOOL_NAMES.has(event.name) && !N8N_CARD_TOOLS.has(event.name) && !SOCIAL_TOOL_NAMES.has(event.name) && !WHATSAPP_TOOL_NAMES.has(event.name) && !WHATSAPP_CARD_TOOLS.has(event.name) && !BOOKING_TOOL_NAMES.has(event.name)) {
       await sendResult(sessionId, event.id, `Unknown tool "${event.name}".`, true);
       return "handled";
     }
@@ -625,6 +637,27 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         sessionId,
         event.id,
         "A secure 'Connect Hostinger' box is now shown in the chat. It explains how to make an API token in hPanel (Account → API) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
+        false,
+      );
+      emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
+      return "handled";
+    }
+
+    if (event.name === "github_connect") {
+      if (!canManageWorkspace(scope.ctx)) {
+        await sendResult(sessionId, event.id, "Only a workspace owner or admin can connect GitHub. Tell the user to ask one of them.", true);
+        return "handled";
+      }
+      const current = await githubSummary(scope.workspaceId);
+      if (current && input.reconnect !== true) {
+        await sendResult(sessionId, event.id, `GitHub is already connected (as ${current.login}). Carry on (github_status lists the repositories). Only if the token stopped working or needs more access, call github_connect with reconnect: true.`, false);
+        return "handled";
+      }
+      emit({ type: "github_request", id: event.id, reason: str(input, "reason").slice(0, 300) });
+      await sendResult(
+        sessionId,
+        event.id,
+        "A secure 'Connect GitHub' box is now shown in the chat. It explains how to make a token on GitHub (a fine-grained token with the repositories and permissions to use, or a classic token with the \"repo\" scope) and has a box to paste it into, never into the chat. Briefly say that, then stop and wait: the user tells you when it's connected (or presses Continue on the card).",
         false,
       );
       emit({ type: "step", id: stepId, label: stepLabel, status: "done" });
@@ -993,7 +1026,7 @@ export async function decidePendingTool(input: {
     return result;
   };
   // A deploy takes minutes: answer the click now, keep going after the response (Baba posts the result)
-  if (VERCEL_LONG_RUNNING.has(claimed.tool_name) || CLOUDFLARE_LONG_RUNNING.has(claimed.tool_name) || N8N_LONG_RUNNING.has(claimed.tool_name)) {
+  if (VERCEL_LONG_RUNNING.has(claimed.tool_name) || CLOUDFLARE_LONG_RUNNING.has(claimed.tool_name) || N8N_LONG_RUNNING.has(claimed.tool_name) || GITHUB_LONG_RUNNING.has(claimed.tool_name)) {
     const run = finish()
       .catch(async (error: unknown) => {
         console.error(`[custom-tools] ${claimed.tool_name} (after approval)`, error);

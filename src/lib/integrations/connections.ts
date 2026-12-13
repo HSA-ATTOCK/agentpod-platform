@@ -190,6 +190,18 @@ export async function listConnectionsText(workspaceId: string) {
       ? `Vercel (hosting): connected as ${vercel.username}${vercel.teamName ? `, team "${vercel.teamName}"` : " (personal account)"}. Use vercel_status, vercel_deploy, vercel_add_domain and vercel_add_path (a path like example.com/shop).`
       : "Vercel (hosting): not connected. Use vercel_connect: it shows a secure box for a Vercel token.",
   );
+  const { data: githubRow } = await getSupabaseAdmin()
+    .from("integrations")
+    .select("config")
+    .eq("workspace_id", workspaceId)
+    .eq("provider", "github")
+    .limit(1)
+    .maybeSingle();
+  lines.push(
+    githubRow
+      ? `GitHub (code): connected as ${(githubRow.config as { login?: string } | null)?.login ?? "?"}. Use github_status, github_repos, github_files, github_activity, github_create_repo, github_push and vercel_from_github.`
+      : "GitHub (code): not connected. Use github_connect: it shows a secure box for a GitHub token.",
+  );
   const { data: hostingerRow } = await getSupabaseAdmin()
     .from("integrations")
     .select("config")

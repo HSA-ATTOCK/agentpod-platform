@@ -64,6 +64,7 @@ export type BabaStreamEvent =
   | { type: "db_request"; id: string; engine: "postgres" | "mysql"; reason: string }
   /** Baba asks for a Hostinger API token: a secure box (the token never goes to Claude). */
   | { type: "hostinger_request"; id: string; reason: string }
+  | { type: "github_request"; id: string; reason: string }
   /** Baba asks for the business's WhatsApp number details: a secure box (the token and app secret never go to Claude). */
   | { type: "whatsapp_request"; id: string; reason: string }
   /** Baba asks for a Cloudflare API token: a secure box (the token never goes to Claude). */

@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { NativeIntegrations, type NativeService } from "@/components/integrations/native-integrations";
 import { CloudflareIntegration } from "@/components/integrations/cloudflare-integration";
 import { HostingerIntegration } from "@/components/integrations/hostinger-integration";
+import { GitHubIntegration } from "@/components/integrations/github-integration";
+import { githubSummary } from "@/lib/integrations/github";
 import { HeyReachSection } from "@/components/integrations/heyreach-integration";
 import { N8nSection } from "@/components/integrations/n8n-integration";
 import { n8nSummary } from "@/lib/integrations/n8n";
@@ -150,6 +152,7 @@ async function PageContent({ searchParams }: PageProps<"/integrations">) {
           connected={[...new Set((rows ?? []).filter((r) => r.status === "connected").map((r) => r.provider))]}
         />
         <HeyReachSection connection={admin ? await heyreachSummary(ctx.workspace.id) : null} org={admin ? await heyreachOrgSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
+        <GitHubIntegration connection={admin ? await githubSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />
         <VercelIntegration connection={admin ? await vercelSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin}>
           <SearchVisible id="hostinger">
             <HostingerIntegration connection={admin ? await hostingerSummary(ctx.workspace.id) : null} canManage={canManage(ctx.workspace.role)} available={admin} />

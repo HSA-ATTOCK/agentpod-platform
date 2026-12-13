@@ -30,10 +30,10 @@ import type { DeployProgress } from "../../src/types/chat";
  * uploaded files by SHA-1, refuses deployments that name files it doesn't have ("missing_files"),
  * and moves each deployment through QUEUED → BUILDING → READY (or ERROR) as it's polled.
  */
-function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstUpload?: boolean; flakyUploads?: number; buildingPolls?: number; logLines?: string[]; envListFails?: boolean } = {}) {
+function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstUpload?: boolean; flakyUploads?: number; buildingPolls?: number; logLines?: string[]; envListFails?: boolean; noGitAccess?: boolean } = {}) {
   const token = options.token ?? "good-token";
   const stored = new Map<string, Uint8Array>();
-  const projects = new Map<string, { id: string; name: string; framework: string | null; env: { key: string; value: string; type: string; target: string[] }[]; domains: string[] }>();
+  const projects = new Map<string, { id: string; name: string; framework: string | null; link?: { type: string; org: string; repo: string } | null; env: { key: string; value: string; type: string; target: string[] }[]; domains: string[] }>();
   const deployments = new Map<string, { id: string; url: string; name: string; target: string | null; polls: number; body: Record<string, unknown> }>();
   const calls: { method: string; path: string; query: URLSearchParams; headers: Headers; body?: unknown }[] = [];
   let flaky = options.flakyUploads ?? 0;
@@ -61,12 +61,15 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
     let m = p.match(/^\/v9\/projects\/([^/]+)$/);
     if (method === "GET" && m) {
       const project = projects.get(decodeURIComponent(m[1]));
-      return project ? json(200, { id: project.id, name: project.name, framework: project.framework, targets: { production: { alias: [`${project.name}.vercel.app`, ...project.domains] } } }) : error(404, "not_found", "Project not found");
+      return project ? json(200, { id: project.id, name: project.name, framework: project.framework, link: project.link ?? null, targets: { production: { alias: [`${project.name}.vercel.app`, ...project.domains] } } }) : error(404, "not_found", "Project not found");
     }
     if (method === "POST" && p === "/v11/projects") {
-      const b = body as { name: string; framework?: string | null };
+      const b = body as { name: string; framework?: string | null; gitRepository?: { type: string; repo: string } };
       if (projects.has(b.name)) return error(409, "conflict", "Project already exists");
-      projects.set(b.name, { id: `prj_${projects.size + 1}`, name: b.name, framework: b.framework ?? null, env: [], domains: [] });
+      // Vercel's GitHub app has to be on the repository for a connected project
+      if (b.gitRepository && options.noGitAccess) return error(400, "bad_request", "To link a GitHub repository, you need to install the GitHub integration first.");
+      const [org, repo] = b.gitRepository?.repo.split("/") ?? [];
+      projects.set(b.name, { id: `prj_${projects.size + 1}`, name: b.name, framework: b.framework ?? null, link: b.gitRepository ? { type: "github", org, repo } : null, env: [], domains: [] });
       return json(200, { id: `prj_${projects.size}`, name: b.name });
     }
     if (method === "POST" && p === "/v2/files") {
@@ -81,6 +84,23 @@ function fakeVercel(options: { token?: string; failBuild?: boolean; forgetFirstU
       if (forget) forget = false;
       else stored.set(sha, bytes);
       return json(200, {});
+    }
+    m = p.match(/^\/v9\/projects\/([^/]+)\/link$/);
+    if (method === "POST" && m) {
+      const project = projects.get(decodeURIComponent(m[1]));
+      if (!project) return error(404, "not_found", "Project not found");
+      if (options.noGitAccess) return error(400, "bad_request", "To link a GitHub repository, you need to install the GitHub integration first.");
+      const [org, repo] = (body as { repo: string }).repo.split("/");
+      project.link = { type: "github", org, repo };
+      return json(200, { id: project.id, name: project.name, link: project.link });
+    }
+    if (method === "POST" && p === "/v13/deployments" && (body as { gitSource?: unknown }).gitSource) {
+      const b = body as { name: string; project: string; target?: string; gitSource: { type: string; org: string; repo: string; ref: string } };
+      const project = findProject(b.project);
+      if (!project?.link || project.link.org !== b.gitSource.org || project.link.repo !== b.gitSource.repo) return error(400, "incorrect_git_source_info", "The project isn't connected to that repository.");
+      const id = `dpl_${deployments.size + 1}`;
+      deployments.set(id, { id, url: `${b.name}-git${deployments.size + 1}.vercel.app`, name: b.name, target: b.target ?? null, polls: 0, body: b });
+      return json(200, { id, url: `${b.name}-git${deployments.size}.vercel.app`, readyState: "QUEUED", target: b.target ?? null, alias: [], projectId: project.id });
     }
     if (method === "POST" && p === "/v13/deployments") {
       const b = body as { name: string; project: string; target?: string; files: { file: string; sha: string; size: number }[] };
@@ -625,4 +645,43 @@ test("vercel: a path's rules, the rules in its way, and the project serving a do
   ];
   assert.equal(projectForDomain(projects, "6wix.com")?.name, "main");
   assert.equal(projectForDomain(projects, "shop.6wix.com"), null);
+});
+
+test("vercel: a project connected to a GitHub repository deploys a branch from it", async () => {
+  const fake = fakeVercel();
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  await api.createGitProject("bakery-site", "annsbakery/website", null);
+  const made = fake.calls.find((c) => c.method === "POST" && c.path === "/v11/projects")!;
+  assert.deepEqual(made.body, { name: "bakery-site", gitRepository: { type: "github", repo: "annsbakery/website" }, framework: null });
+  assert.deepEqual((await api.project("bakery-site"))?.link, { type: "github", org: "annsbakery", repo: "website" });
+
+  const created = await api.deployFromGitHub({ project: "bakery-site", org: "annsbakery", repo: "website", ref: "main", production: true, meta: { source: "baba" } });
+  const sent = fake.calls.find((c) => c.method === "POST" && c.path === "/v13/deployments")!;
+  assert.deepEqual(sent.body, { name: "bakery-site", project: "bakery-site", gitSource: { type: "github", org: "annsbakery", repo: "website", ref: "main" }, target: "production", meta: { source: "baba" } });
+  const run = await runDeployment(api, { project: "bakery-site", files: [], production: true, framework: "static", created, pollMs: 1 });
+  assert.equal(run.ready, true);
+  assert.equal(run.url, "https://bakery-site.vercel.app");
+  // Nothing was uploaded: Vercel fetched the code from GitHub itself
+  assert.equal(fake.calls.filter((c) => c.path === "/v2/files").length, 0);
+
+  // A test deploy has no target
+  await api.deployFromGitHub({ project: "bakery-site", org: "annsbakery", repo: "website", ref: "dev", production: false });
+  assert.equal((fake.calls.filter((c) => c.method === "POST" && c.path === "/v13/deployments")[1].body as { target?: string }).target, undefined);
+});
+
+test("vercel: an existing project is connected to a repository; without Vercel's GitHub app it's refused plainly", async () => {
+  const fake = fakeVercel();
+  const api = createVercelApi("good-token", null, { fetch: fake.fetch, sleep: noSleep });
+  await api.createProject("shop", null);
+  await api.linkGitHub("shop", "annsbakery/shop");
+  assert.deepEqual(fake.calls.at(-1)!.body, { type: "github", repo: "annsbakery/shop" });
+  assert.equal(fake.calls.at(-1)!.path, "/v9/projects/shop/link");
+  assert.equal((await api.project("shop"))?.link?.repo, "shop");
+
+  const blocked = fakeVercel({ noGitAccess: true });
+  const api2 = createVercelApi("good-token", null, { fetch: blocked.fetch, sleep: noSleep });
+  await assert.rejects(api2.createGitProject("x", "a/b"), (e: unknown) => e instanceof VercelError && e.status === 400 && /GitHub integration/.test(e.message));
+  // A deploy from a repository the project isn't connected to is refused too
+  await api2.createProject("y", null);
+  await assert.rejects(api2.deployFromGitHub({ project: "y", org: "a", repo: "b", ref: "main", production: true }), (e: unknown) => e instanceof VercelError && e.status === 400);
 });

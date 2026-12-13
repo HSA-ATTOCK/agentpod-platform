@@ -26,12 +26,24 @@ export type UndoPlan = { tool: string; input: Input; label: string };
 const str = (input: Input, key: string) => (typeof input[key] === "string" ? (input[key] as string).trim() : "");
 const UUID = /\(id ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\)/i;
 const SNAPSHOT = /restore (?:Hostinger DNS )?snapshot (\d+) \(hostinger_restore_dns\)/;
+const PREVIOUS_COMMIT = /\(previous commit ([0-9a-f]{40}) on branch ([^)\s]+)\)/;
 
 /** Where a path step puts the site: "6wix.com/bb". */
 function pathText(input: Input) {
   const domain = str(input, "domain");
   const path = str(input, "path");
   return path && !domain.includes("/") ? `${domain}${path.startsWith("/") ? "" : "/"}${path}` : domain;
+}
+
+/** A closed issue or pull request is reopened, and the other way round. */
+function githubToggle(name: string, input: Input, result: string): UndoPlan | null {
+  const action = str(input, "action");
+  const repo = str(input, "repo");
+  const number = Number(input.number);
+  if ((action !== "close" && action !== "reopen") || !repo || !Number.isInteger(number) || !/^(Closed|Reopened)\b/.test(result)) return null;
+  const back = action === "close" ? "reopen" : "close";
+  const what = name === "github_issue" ? "issue" : "pull request";
+  return { tool: name, input: { repo, action: back, number }, label: `${back === "reopen" ? "Reopen" : "Close"} ${what} #${number} on ${repo}` };
 }
 
 /** The tool call that undoes `name` (run with `input`, which answered `result`), or null when it can't be undone. */
@@ -69,6 +81,17 @@ export function undoPlan(name: string, input: Input, result: string, facts: Undo
       return workflowId && facts.n8nVersionId ? { tool: "n8n_versions", input: { workflow_id: workflowId, action: "restore", version_id: facts.n8nVersionId }, label: "Bring the workflow back (as a new workflow, switched off)" } : null;
     case "n8n_versions":
       return input.action === "restore" && workflowId && facts.n8nVersionId ? { tool: "n8n_versions", input: { workflow_id: workflowId, action: "restore", version_id: facts.n8nVersionId }, label: "Undo the restore" } : null;
+    case "github_push":
+    case "github_restore_commit":
+    case "github_pull_request": {
+      const repo = str(input, "repo");
+      if (name === "github_pull_request" && str(input, "action") !== "merge") return githubToggle(name, input, result);
+      const prev = PREVIOUS_COMMIT.exec(result);
+      if (!prev || !repo) return null;
+      return { tool: "github_restore_commit", input: { repo, branch: prev[2], commit_sha: prev[1] }, label: `Put the files on ${repo} (${prev[2]}) back as they were` };
+    }
+    case "github_issue":
+      return githubToggle(name, input, result);
     case "hostinger_dns_update":
     case "hostinger_point_to_vercel": {
       const snapshot = SNAPSHOT.exec(result)?.[1];

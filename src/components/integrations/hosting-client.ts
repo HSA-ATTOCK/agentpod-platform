@@ -29,6 +29,14 @@ export const connectHostinger = (token: string) => call<{ domains: string[] }>("
 export const disconnectHostinger = () => call<{ ok: true }>("DELETE", "/api/integrations/hostinger");
 export const HOSTINGER_TOKENS_URL = "https://hpanel.hostinger.com/profile/api";
 
+// ---- GitHub (same secure-box pattern) ----
+export const connectGitHub = (token: string) => call<{ login: string; orgs: string[] }>("POST", "/api/integrations/github", { token });
+export const disconnectGitHub = () => call<{ ok: true }>("DELETE", "/api/integrations/github");
+/** A classic token with the "repo" scope already ticked (the simplest choice). */
+export const GITHUB_CLASSIC_TOKEN_URL = "https://github.com/settings/tokens/new?scopes=repo&description=Baba";
+/** A fine-grained token (only the repositories chosen). */
+export const GITHUB_FINE_GRAINED_URL = "https://github.com/settings/personal-access-tokens/new";
+
 // ---- Cloudflare (same secure-box pattern) ----
 export type CloudflareConnected = { accountId: string; accountName: string; accounts: { id: string; name: string }[]; subdomain: string | null };
 export const connectCloudflare = (token: string, accountId?: string) => call<CloudflareConnected>("POST", "/api/integrations/cloudflare", { token, accountId: accountId?.trim() || undefined });

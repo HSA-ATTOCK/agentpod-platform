@@ -107,3 +107,21 @@ test("undoListText: what can be undone, newest first", () => {
   );
   assert.equal(undoListText([]), "Nothing approved in the last 7 days can be undone.");
 });
+
+test("GitHub: a push or merge puts the files back; closing and reopening swap", () => {
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  assert.deepEqual(undoPlan("github_push", { repo: "annsbakery/website" }, `Pushed to annsbakery/website branch main as commit abc1234.\n(previous commit ${sha} on branch main)`, {}), {
+    tool: "github_restore_commit",
+    input: { repo: "annsbakery/website", branch: "main", commit_sha: sha },
+    label: "Put the files on annsbakery/website (main) back as they were",
+  });
+  // A merged pull request: the base branch goes back (a new commit, history kept)
+  assert.equal(undoPlan("github_pull_request", { repo: "a/b", action: "merge", number: 4 }, `Merged. (previous commit ${sha} on branch dev)`, {})?.input.branch, "dev");
+  // Nothing changed: nothing to undo
+  assert.equal(undoPlan("github_push", { repo: "a/b" }, "Nothing changed: a/b branch main already has exactly these files.", {}), null);
+  assert.deepEqual(undoPlan("github_issue", { repo: "a/b", action: "close", number: 7 }, "Closed issue #7 on a/b.", {}), { tool: "github_issue", input: { repo: "a/b", action: "reopen", number: 7 }, label: "Reopen issue #7 on a/b" });
+  assert.equal(undoPlan("github_pull_request", { repo: "a/b", action: "reopen", number: 3 }, "Reopened.", {})?.input.action, "close");
+  // Comments, new issues and releases aren't undone this way
+  assert.equal(undoPlan("github_issue", { repo: "a/b", action: "comment", number: 7, body: "hi" }, "Commented.", {}), null);
+  assert.equal(undoPlan("github_issue", { repo: "a/b", action: "close", number: 7 }, "GitHub refused", {}), null);
+});

@@ -9,6 +9,7 @@ import { CLOUDFLARE_RULES, cloudflareTools } from "./cloudflare-tools.mjs";
 import { HEYREACH_RULES, heyreachTools } from "./heyreach-tools.mjs";
 import { N8N_RULES, n8nTools } from "./n8n-tools.mjs";
 import { HOSTINGER_RULES, hostingerTools } from "./hostinger-tools.mjs";
+import { GITHUB_RULES, githubTools } from "./github-tools.mjs";
 import { VERCEL_RULES, vercelTools } from "./vercel-tools.mjs";
 import { WORKSPACE_RULES, workspaceTools } from "./workspace-tools.mjs";
 import { WHATSAPP_RULES, whatsappTools } from "./whatsapp-tools.mjs";
@@ -938,12 +939,13 @@ export const baba = {
     BOOKING_RULES,
     VERCEL_RULES,
     HOSTINGER_RULES,
+    GITHUB_RULES,
     CLOUDFLARE_RULES,
     HEYREACH_RULES,
     N8N_RULES,
     CHOICE_RULES,
   ].join("\n"),
-  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...bookingTools, ...vercelTools, ...hostingerTools, ...cloudflareTools, ...heyreachTools, ...n8nTools, ...choiceTools],
+  tools: [toolset(), ...googleTools, ...connectionTools, ...appTools, ...workspaceTools, ...nativeTools, ...socialTools, ...whatsappTools, ...bookingTools, ...vercelTools, ...hostingerTools, ...githubTools, ...cloudflareTools, ...heyreachTools, ...n8nTools, ...choiceTools],
 };
 
 /**
