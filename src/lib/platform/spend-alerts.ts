@@ -7,9 +7,10 @@ import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
 import { taskCentsSince } from "@/lib/data/all-rows";
 import { notifyInApp } from "./account";
+import { spendAlertLevel, spendAlertTitle } from "./spend-levels";
 
 /**
- * Warns a workspace's owners and admins (bell + email) when AI spend passes 80% and 100%
+ * Warns a workspace's owners and admins (bell + email) when AI spend passes 50%, 80% and 100%
  * of the monthly limit. Each warning is sent once per month. Never throws.
  */
 export async function checkSpendAlerts(ctx: AppContext) {
@@ -21,9 +22,9 @@ export async function checkSpendAlerts(ctx: AppContext) {
     start.setUTCHours(0, 0, 0, 0);
     const month = start.toISOString().slice(0, 7);
     const spent = await taskCentsSince(db, ctx.workspace.id, start.toISOString());
+    // The stricter of the workspace's own limit and the platform's (context.ts)
     const limit = Math.round(ctx.workspace.monthlyLimitUsd * 100);
-    if (limit <= 0) return;
-    const level = spent >= limit ? 100 : spent >= limit * 0.8 ? 80 : 0;
+    const level = spendAlertLevel(spent, limit);
     if (!level) return;
 
     const { data: ws } = await db.from("workspaces").select("spend_alert_month, spend_alert_level").eq("id", ctx.workspace.id).single();
@@ -47,7 +48,7 @@ export async function checkSpendAlerts(ctx: AppContext) {
         userId,
         workspaceId: ctx.workspace.id,
         kind: level >= 100 ? ("danger" as const) : ("warning" as const),
-        title: level >= 100 ? "Monthly spending limit reached" : "80% of the monthly limit used",
+        title: spendAlertTitle(level),
         body: `${ctx.workspace.name}: ${money(spent)} of ${money(limit)}`,
         link: routes.usage,
       })),
