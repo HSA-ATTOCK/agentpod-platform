@@ -168,7 +168,7 @@ function summary(name: string, input: Input) {
 async function approvalSummary(name: string, input: Input, workspaceId: string, ctx?: AppContext) {
   if (WHATSAPP_NEEDS_APPROVAL.has(name)) return whatsappApprovalText(name, input, workspaceId);
   if (BOOKING_NEEDS_APPROVAL.has(name)) return bookingApprovalText(name, input, workspaceId);
-  if (ctx && (name === "n8n_save" || name === "n8n_versions")) return n8nApprovalText(name, input, ctx);
+  if (ctx && (name === "n8n_save" || name === "n8n_versions" || name === "n8n_test")) return n8nApprovalText(name, input, ctx);
   return summary(name, input);
 }
 

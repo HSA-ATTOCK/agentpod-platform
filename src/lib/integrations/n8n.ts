@@ -12,6 +12,7 @@ import { testWorkflow } from "./n8n-test";
 import { failedWorkflows, failureReason, latestRealRun, type FailedWorkflow } from "./n8n-watch";
 import { explainWorkflow, workflowChanges } from "./n8n-changes";
 import { isMissingTable, warnMissingUpdateOnce } from "@/lib/platform/db-updates";
+import { safeCopy } from "./n8n-safe";
 import { buildCatalog, checkWorkflow, findNodes, n8nBaseUrl, nodeDetails, prepareWorkflow, summarizeExecution, type Catalog, type N8nWorkflow } from "./n8n-workflow";
 import { credentialSource, withConnectionUse } from "./sharing";
 
@@ -296,6 +297,9 @@ export function n8nApprovalSummary(name: string, input: Input) {
     if (!wf) return "Save a workflow in your n8n";
     return `${id ? `Replace workflow ${id} in your n8n with` : "Create in your n8n the workflow"} "${wf.name}": ${stepsLine(wf)}.${id ? " If it's switched on, the change applies to its next runs." : " It's saved switched off: nothing runs until it's tested and you turn it on."}`;
   }
+  if (name === "n8n_test" && input.safe === true) {
+    return `Safe test of workflow ${id} with this test data: ${sampleText(input)}. Nothing is sent: Baba runs a temporary copy where the steps that send or change things only show what they would have sent (steps that only read data still run), then deletes the copy.`;
+  }
   if (name === "n8n_test") {
     return `Test-run workflow ${id} once in your n8n with this test data: ${sampleText(input)}. Its steps really run: a step that sends an email or message, or changes a record, really does it (with this test data).`;
   }
@@ -314,11 +318,16 @@ export function n8nApprovalSummary(name: string, input: Input) {
 export async function n8nApprovalText(name: string, input: Input, ctx: AppContext): Promise<string> {
   const plain = n8nApprovalSummary(name, input);
   const id = str(input, "workflow_id");
-  if (!id || (name !== "n8n_save" && name !== "n8n_versions")) return plain;
+  if (!id || (name !== "n8n_save" && name !== "n8n_versions" && !(name === "n8n_test" && input.safe === true))) return plain;
   try {
     const conn = await n8nConnection(ctx.workspace.id);
     if (!conn) return plain;
     const api = apiFor(conn.config.baseUrl, conn.key);
+    if (name === "n8n_test") {
+      const cat = await catalogFor(conn.config.baseUrl, api);
+      const { standIns } = safeCopy(await api.getWorkflow(id), cat?.catalog ?? null);
+      return `${plain}\n${standIns.length ? `Stand-ins for: ${standIns.map((s) => `${s.app} "${s.name}"`).join(", ")}.` : "Nothing in it sends or changes anything."}`;
+    }
     let after: N8nWorkflow | null = null;
     let headline = plain;
     let gone = plain;
@@ -351,6 +360,7 @@ export function n8nPrecheck(name: string, input: Input): string | null {
     if (!wf) return "Give workflow as an object: { name, nodes, connections, settings }.";
     if (JSON.stringify(wf).length > 1_500_000) return "That workflow is too large to save in one go.";
   }
+  if (name === "n8n_test" && input.safe !== undefined && typeof input.safe !== "boolean") return "Give safe as true or false.";
   if (name === "n8n_test" && input.sample !== undefined && (typeof input.sample !== "object" || input.sample === null)) return "Give sample as an object (one item) or a list of objects (several items).";
   return null;
 }
@@ -448,10 +458,12 @@ async function runInner(name: string, input: Input, api: N8nApi, base: string, c
     case "n8n_test": {
       const id = str(input, "workflow_id");
       const cat = await catalogFor(base, api);
-      const result = await testWorkflow({ api, catalog: cat?.catalog ?? null }, id, input.sample ?? {}, str(input, "trigger") || undefined);
+      const result = await testWorkflow({ api, catalog: cat?.catalog ?? null }, id, input.sample ?? {}, str(input, "trigger") || undefined, { safe: input.safe === true });
       return {
         isError: false,
-        text: `${result.text}\nSee the run in n8n: ${base}/workflow/${id}/executions${result.ok ? "" : "\nFix what failed (n8n_save with this workflow_id), then test again."}`,
+        text: result.safe
+          ? `${result.text}${result.ok ? "\nIf what would have been sent looks right, a real test (safe: false) also checks the app logins, and really sends: ask the user first." : "\nFix what failed (n8n_save with this workflow_id), then test again."}`
+          : `${result.text}\nSee the run in n8n: ${base}/workflow/${id}/executions${result.ok ? "" : "\nFix what failed (n8n_save with this workflow_id), then test again."}`,
       };
     }
     case "n8n_publish": {

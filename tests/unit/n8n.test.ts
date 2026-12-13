@@ -44,7 +44,7 @@ test("Baba's instructions: plan, ask, build, check, test, then switch on only af
   for (const step of ["UNDERSTAND", "PLAN", "LOGINS", "BUILD", "n8n_check", "TEST", "REPORT", "n8n_publish only after"]) assert.ok(N8N_RULES.includes(step), step);
   assert.match(N8N_RULES, /NEVER ask for the API key/);
   assert.match(N8N_RULES, /At most 3 fix-and-test rounds/);
-  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "IDEAS", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
+  for (const part of ["FIXING", "CHANGING", "EXPLAINING", "UNDO", "IDEAS", "safe: true", "n8n_versions"]) assert.ok(N8N_RULES.includes(part), part);
 });
 
 test("the approval card says what will happen, in plain words", () => {
@@ -53,6 +53,10 @@ test("the approval card says what will happen, in plain words", () => {
   const testText = n8nApprovalSummary("n8n_test", { workflow_id: "w9", sample: { email: "me@shop.test" } });
   assert.match(testText, /Test-run workflow w9 once.*"email":"me@shop\.test"/);
   assert.match(testText, /really run/);
+  const safeText = n8nApprovalSummary("n8n_test", { workflow_id: "w9", sample: {}, safe: true });
+  assert.match(safeText, /^Safe test of workflow w9/);
+  assert.match(safeText, /Nothing is sent/);
+  assert.doesNotMatch(safeText, /really run/);
   assert.match(n8nApprovalSummary("n8n_publish", { workflow_id: "w9" }), /Switch on workflow w9.*runs by itself/);
   assert.match(n8nApprovalSummary("n8n_publish", { workflow_id: "w9", on: false }), /Switch off workflow w9/);
   assert.match(n8nApprovalSummary("n8n_delete", { workflow_id: "w9" }), /Delete workflow w9/);
@@ -63,6 +67,8 @@ test("the approval card says what will happen, in plain words", () => {
 
 test("what can't work is sent back before anyone is asked", () => {
   assert.match(n8nPrecheck("n8n_test", {}) ?? "", /workflow_id/);
+  assert.match(n8nPrecheck("n8n_test", { workflow_id: "w9", safe: "yes" }) ?? "", /safe.*true or false/);
+  assert.equal(n8nPrecheck("n8n_test", { workflow_id: "w9", safe: true }), null);
   assert.match(n8nPrecheck("n8n_publish", {}) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_versions", { action: "list" }) ?? "", /workflow_id/);
   assert.match(n8nPrecheck("n8n_versions", { action: "restore", workflow_id: "w1" }) ?? "", /version_id/);

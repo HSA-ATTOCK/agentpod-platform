@@ -82,11 +82,12 @@ export const n8nTools = [
   ),
   tool(
     "n8n_test",
-    "Test-run a saved workflow once with sample data, as if its trigger had just fired with it, and get each step's result (items made, a sample, errors) and anything that didn't run. The steps really run (an email step sends the email), so use test data that's safe: the user's own address, a test channel, a test row. Waits for the user's approval.",
+    "Test-run a saved workflow once with sample data, as if its trigger had just fired with it, and get each step's result (items made, a sample, errors) and anything that didn't run. safe: true runs a temporary copy whose steps that send or change things (messages, emails, new rows, POST requests) are stand-ins, and lists what each would have sent; nothing is sent and app logins aren't used for those steps. Without safe the steps really run (an email step sends the email), so use test data that's safe: the user's own address, a test channel, a test row. Waits for the user's approval.",
     {
       workflow_id: workflowId,
       sample: { description: "What the trigger would give: one object (one item) or a list of objects. For a webhook or form, the fields it would receive, e.g. { \"name\": \"Test Lead\", \"email\": \"owner@theirbusiness.com\" }. For a schedule, {}." },
       trigger: { type: "string", description: "The trigger step's name, if there's more than one." },
+      safe: { type: "boolean", description: "true: nothing is sent (sending steps are stand-ins that show what they would have sent). Use it for the first test." },
     },
     ["workflow_id"],
   ),
@@ -127,11 +128,14 @@ Workflows page is a different thing: use it only when they ask for Baba's workfl
      between steps (e.g. "={{ $json.email }}", "={{ $('Webhook').item.json.body.name }}"). Prefer an app's own node;
      use the HTTP Request node only for apps without one. Give steps clear names ("New form entry", "Add to
      Leads sheet"). Run n8n_check and fix everything it lists until it's ready.
-  5. SAVE with n8n_save (switched off), then TEST with n8n_test using realistic but safe sample data that
+  5. SAVE with n8n_save (switched off), then TEST with n8n_test safe: true using realistic sample data that
      matches what the trigger really sends (a webhook's data is read under body). Read the result: every step
-     should run with the items you expect. If a step failed, ran with 0 items or a field came out empty, fix the
-     workflow (n8n_save with the workflow_id), and test again. At most 3 fix-and-test rounds; then tell the user
-     plainly what still fails and why (often a login, a sheet's column names or a permission in the app).
+     should run with the items you expect, and "What would have been sent" should show the right channel,
+     address and text with real values (an empty or {{ }} value means an expression is wrong). If a step failed,
+     ran with 0 items or a field came out empty, fix the workflow (n8n_save with the workflow_id), and test again.
+     At most 3 fix-and-test rounds; then tell the user plainly what still fails and why. When the safe test looks
+     right, offer a real test (safe: false), which also checks the app logins and really sends one message or
+     row with safe test data; run it only if they say yes (if they'd rather not, say the logins aren't checked).
   6. REPORT what the test did (step by step, in plain words, with the n8n link), what you checked against their
      requirements, and anything you assumed. Only then offer to switch it on, and call n8n_publish only after
      they say yes. For a webhook or form trigger, give them the live address to use (their n8n address +

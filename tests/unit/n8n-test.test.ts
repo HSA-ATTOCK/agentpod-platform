@@ -17,17 +17,19 @@ const WF: N8nWorkflow & { id: string } = {
 
 const out = (json: object) => [{ executionStatus: "success", data: { main: [[{ json }]] } }];
 
-function fakeApi(opts: { old?: boolean; slackFails?: boolean; runningPolls?: number; wf?: N8nWorkflow & { id: string }; secondMissing?: boolean; noRecord?: boolean } = {}) {
-  const runs: { body: { runData: Record<string, unknown>; destinationNode: { nodeName: string } } }[] = [];
+function fakeApi(opts: { old?: boolean; slackFails?: boolean; runningPolls?: number; wf?: N8nWorkflow & { id: string }; secondMissing?: boolean; noRecord?: boolean; runFails?: boolean } = {}) {
+  const runs: { id: string; body: { runData: Record<string, unknown>; destinationNode: { nodeName: string } } }[] = [];
   const log: string[] = [];
   let polls = opts.runningPolls ?? 0;
   const executions = new Map<string, object>();
+  const created: N8nWorkflow[] = [];
   const api = {
     getWorkflow: async () => opts.wf ?? WF,
-    async runWorkflow(_id: string, body: (typeof runs)[number]["body"]) {
+    async runWorkflow(workflowId: string, body: (typeof runs)[number]["body"]) {
       if (opts.old) throw new N8nError("not found", 404);
       if (opts.secondMissing && runs.length === 1) throw new N8nError("not found", 404);
-      runs.push({ body });
+      if (opts.runFails) throw new N8nError("n8n is busy", 503);
+      runs.push({ id: workflowId, body });
       const id = String(100 + runs.length);
       const ran: Record<string, unknown> = { ...body.runData, Tidy: body.runData.Tidy ?? out({ email: "a@b.test" }) };
       const dest = body.destinationNode.nodeName;
@@ -41,7 +43,8 @@ function fakeApi(opts: { old?: boolean; slackFails?: boolean; runningPolls?: num
     },
     async createWorkflow(wf: N8nWorkflow) {
       log.push(`create ${wf.name} trigger=${wf.nodes[0].type} path=${String(wf.nodes[0].parameters.path)}`);
-      return { ...wf, id: "copy1" };
+      created.push(wf);
+      return { ...wf, id: `copy${created.length}` };
     },
     publish: async (id: string) => (log.push(`publish ${id}`), { id }),
     unpublish: async (id: string) => (log.push(`unpublish ${id}`), { id }),
@@ -49,7 +52,7 @@ function fakeApi(opts: { old?: boolean; slackFails?: boolean; runningPolls?: num
     callWebhook: async (path: string, body: unknown) => (log.push(`call ${path} ${JSON.stringify(body)}`), 200),
     listExecutions: async () => ({ data: opts.noRecord ? [] : [{ id: "900" }], nextCursor: null }),
   };
-  return { api: api as unknown as N8nApi, runs, log };
+  return { api: api as unknown as N8nApi, runs, log, created };
 }
 
 const deps = (f: ReturnType<typeof fakeApi>) => ({ api: f.api, catalog: null, sleep: async () => {}, makePath: () => "baba-test-x" });
@@ -133,4 +136,45 @@ test("older n8n: a copy that n8n records no run for says so, and is still delete
   assert.equal(result.ok, false);
   assert.match(result.text, /recorded no run/);
   assert.deepEqual(f.log.slice(-2), ["unpublish copy1", "delete copy1"]);
+});
+
+test("safe test: a copy with stand-ins is run, reported and deleted; the real workflow never runs", async () => {
+  const f = fakeApi();
+  const result = await testWorkflow(deps(f), "w1", { email: "a@b.test" }, undefined, { safe: true });
+  assert.equal(result.safe, true);
+  assert.equal(result.how, "run");
+  assert.ok(f.runs.length === 2 && f.runs.every((r) => r.id === "copy1"));
+  assert.equal(f.created[0].name, "[Baba safe test] Leads");
+  assert.deepEqual(f.created[0].nodes.map((n) => n.type), ["n8n-nodes-base.webhook", "n8n-nodes-base.set", "n8n-nodes-base.set", "n8n-nodes-base.set"]);
+  assert.deepEqual(f.log.filter((l) => !l.startsWith("create")), ["delete copy1"]);
+  assert.match(result.text, /^Safe test: nothing was sent\./);
+  assert.match(result.text, /Stand-ins for: Slack "Slack", Google Sheets "Sheet"/);
+  assert.match(result.text, /What would have been sent:\n- Slack "Slack" would have sent: ok: Slack\n- Google Sheets "Sheet" would have sent: ok: Sheet/);
+  assert.match(result.text, /✓ Tidy/);
+});
+
+test("safe test: the copy is deleted even when the run fails", async () => {
+  const f = fakeApi({ runFails: true });
+  await assert.rejects(testWorkflow(deps(f), "w1", {}, undefined, { safe: true }), /busy/);
+  assert.deepEqual(f.log.slice(-1), ["delete copy1"]);
+});
+
+test("safe test on older n8n: the safe copy is tested through a test webhook; both copies are deleted", async () => {
+  const f = fakeApi({ old: true });
+  const result = await testWorkflow(deps(f), "w1", { email: "a@b.test" }, undefined, { safe: true });
+  assert.equal(result.how, "copy");
+  assert.equal(result.safe, true);
+  assert.equal(f.created.length, 2);
+  // The webhook copy is made from the safe copy, so its sending steps are stand-ins too
+  assert.ok(f.created[1].nodes.slice(2).every((n) => n.type === "n8n-nodes-base.set"));
+  assert.deepEqual(f.log.filter((l) => l.startsWith("delete")).sort(), ["delete copy1", "delete copy2"]);
+  assert.match(result.text, /^Safe test: nothing was sent/);
+  assert.match(result.text, /- Slack "Slack" would have sent: /);
+  assert.doesNotMatch(result.text, /didn't run/);
+});
+
+test("safe test of a workflow that sends nothing says so", async () => {
+  const wf = { ...WF, nodes: WF.nodes.slice(0, 2), connections: { Form: { main: [link("Tidy")] } } };
+  const result = await testWorkflow(deps(fakeApi({ wf })), "w1", {}, undefined, { safe: true });
+  assert.match(result.text, /Nothing in this workflow sends or changes anything/);
 });

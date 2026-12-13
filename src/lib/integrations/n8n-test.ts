@@ -1,4 +1,5 @@
 import { N8nError, type Execution, type N8nApi } from "./n8n-api";
+import { safeCopy, wouldHaveSent } from "./n8n-safe";
 import { leafNodes, summarizeExecution, testCopy, triggerNodes, triggerRunData, type Catalog, type N8nWorkflow } from "./n8n-workflow";
 
 /**
@@ -9,6 +10,8 @@ import { leafNodes, summarizeExecution, testCopy, triggerNodes, triggerRunData, 
  * switched on, called with the data, read, then switched off and deleted.
  *
  * The workflow's steps really run (an email step sends the email), which is why Baba asks first.
+ * A safe test runs a temporary copy instead, whose sending steps are stand-ins (see n8n-safe.ts), and
+ * reports what they would have sent; the copy is deleted afterwards.
  * No "server-only": unit tests use a fake n8n and no waiting.
  */
 
@@ -53,10 +56,29 @@ function reachable(wf: N8nWorkflow, from: string) {
   return seen;
 }
 
-export type TestResult = { ok: boolean; text: string; executionIds: string[]; how: "run" | "copy" };
+export type TestResult = { ok: boolean; text: string; executionIds: string[]; how: "run" | "copy"; safe?: boolean };
 
-export async function testWorkflow(deps: Deps, workflowId: string, sample: unknown, triggerName?: string): Promise<TestResult> {
+export async function testWorkflow(deps: Deps, workflowId: string, sample: unknown, triggerName?: string, opts: { safe?: boolean } = {}): Promise<TestResult> {
   const wf = await deps.api.getWorkflow(workflowId);
+  if (!opts.safe) return runTest(deps, wf, workflowId, sample, triggerName);
+  const { workflow, standIns, removed } = safeCopy(wf, deps.catalog);
+  const copy = await deps.api.createWorkflow(workflow);
+  try {
+    const result = await runTest(deps, { ...workflow, id: copy.id }, copy.id, sample, triggerName);
+    const runData = result.runData ?? {};
+    const head = [
+      "Safe test: nothing was sent. Baba ran a temporary copy (now deleted) where the steps that send or change things were stand-ins showing what they would have sent; steps that only read data really ran.",
+      standIns.length ? `Stand-ins for: ${standIns.map((s) => `${s.app} "${s.name}"`).join(", ")}.` : "Nothing in this workflow sends or changes anything, so it ran as it is.",
+      removed.length ? `Left out of the AI step for this test (they act on things): ${removed.map((s) => `${s.app} "${s.name}"`).join(", ")}.` : "",
+      standIns.length ? `What would have been sent:\n${wouldHaveSent(runData, standIns).map((l) => `- ${l}`).join("\n")}` : "",
+    ].filter(Boolean);
+    return { ok: result.ok, text: `${head.join("\n")}\n${result.text}`, executionIds: result.executionIds, how: result.how, safe: true };
+  } finally {
+    await deps.api.deleteWorkflow(copy.id).catch(() => undefined);
+  }
+}
+
+async function runTest(deps: Deps, wf: N8nWorkflow, workflowId: string, sample: unknown, triggerName?: string): Promise<TestResult & { runData?: RunData }> {
   const triggers = triggerNodes(wf, deps.catalog);
   const trigger = triggerName ? wf.nodes.find((n) => n.name === triggerName) : triggers[0];
   if (!trigger) throw new Error(triggerName ? `There's no step called "${triggerName}" in this workflow.` : "This workflow has no trigger to start the test from.");
@@ -83,10 +105,10 @@ export async function testWorkflow(deps: Deps, workflowId: string, sample: unkno
   const merged: Execution = { ...(last ?? { id: "?" }), data: { resultData: { ...((last?.data as { resultData?: object } | undefined)?.resultData ?? {}), runData } } };
   const summary = summarizeExecution(merged, wf);
   const note = destinations.length > 1 ? `\n(Ran in ${ids.length} parts, one per branch end: ${ids.join(", ")}.)` : "";
-  return { ok: summary.ok, text: summary.text + note, executionIds: ids, how: "run" };
+  return { ok: summary.ok, text: summary.text + note, executionIds: ids, how: "run", runData };
 }
 
-async function testWithCopy(deps: Deps, wf: N8nWorkflow, sample: unknown): Promise<TestResult> {
+async function testWithCopy(deps: Deps, wf: N8nWorkflow, sample: unknown): Promise<TestResult & { runData?: RunData }> {
   const path = deps.makePath?.() ?? `baba-test-${crypto.randomUUID()}`;
   const copy = await deps.api.createWorkflow(testCopy(wf, path, deps.catalog));
   const note =
@@ -104,7 +126,7 @@ async function testWithCopy(deps: Deps, wf: N8nWorkflow, sample: unknown): Promi
     if (!found) return { ok: false, text: "The test copy was called but n8n recorded no run (its settings may not save executions).", executionIds: [], how: "copy" };
     const execution = await finished(deps, found.id);
     const summary = summarizeExecution(execution, wf);
-    return { ok: summary.ok, text: summary.text + note, executionIds: [found.id], how: "copy" };
+    return { ok: summary.ok, text: summary.text + note, executionIds: [found.id], how: "copy", runData: runDataOf(execution) };
   } finally {
     await deps.api.unpublish(copy.id).catch(() => undefined);
     await deps.api.deleteWorkflow(copy.id).catch(() => undefined);
