@@ -14,6 +14,7 @@ import { replicateWebsite } from "@/lib/site-import/replica";
 import { readWebPage } from "@/lib/site-import/read-page";
 import { weeklySummaryText } from "@/lib/briefing/weekly";
 import { reviewCommentsForBaba } from "@/lib/sites/review-server";
+import { domainEmailCheckForBaba } from "@/lib/domains/email-records-server";
 import { cleanTarget, whenText } from "@/lib/sites/schedule-update";
 import { scheduledUpdatesForBaba, scheduleForBaba } from "@/lib/sites/scheduled-updates";
 import { runWebSearch } from "@/lib/web-search/run";
@@ -53,6 +54,7 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "site_review_comments",
   "site_schedule_update",
   "site_scheduled_updates",
+  "domain_email_check",
 ]);
 
 /** Changes a person must approve first. */
@@ -66,6 +68,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   notify_me: "Sending you a notification",
   list_custom_agents: "Checking your custom agents",
   run_custom_agent: "Your custom agent is working on a sub-task",
+  memory_list: "Reading business memory",
   memory_save: "Saving to business memory",
   memory_delete: "Deleting a memory",
   knowledge_search: "Searching the knowledge base",
@@ -84,6 +87,7 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   site_review_comments: "Reading your client's comments",
   site_schedule_update: "Scheduling a website change",
   site_scheduled_updates: "Checking scheduled website changes",
+  domain_email_check: "Checking the domain's email records",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -181,6 +185,8 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return { text: await scheduleForBaba(ctx, input), isError: false };
       case "site_scheduled_updates":
         return { text: await scheduledUpdatesForBaba(ctx, input), isError: false };
+      case "domain_email_check":
+        return await domainEmailCheckForBaba(ctx, input);
       case "site_review_comments":
         return { text: await reviewCommentsForBaba(ctx, str(input, "site_id")), isError: false };
       case "weekly_summary":
