@@ -104,7 +104,7 @@ export function ClientReviewCard({ siteId, siteName }: { siteId: string; siteNam
                 </Button>
               </div>
               <p className="text-xs text-subtle">
-                Shared <LocalTime iso={state.link.createdAt} format="date" />, opened {state.link.views === 1 ? "once" : `${state.link.views} times`}.
+                Shared: <LocalTime iso={state.link.createdAt} format="date" /> · opened {state.link.views === 1 ? "once" : `${state.link.views} times`}
               </p>
               {state.canShare && (
                 <div className="flex flex-wrap gap-2">
