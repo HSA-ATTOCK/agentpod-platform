@@ -57,6 +57,12 @@ async function stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params
   return data;
 }
 
+/** Admin → Self-test: a read-only call that proves the key works (it reads the balance, changes nothing). */
+export async function stripeReachable() {
+  const balance = await stripe<{ livemode?: boolean }>("GET", "/balance");
+  return { live: Boolean(balance.livemode) };
+}
+
 // ---------------------------------------------------------------------------
 // Checkout and the customer portal
 // ---------------------------------------------------------------------------

@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { AdminPage } from "@/components/admin/admin-page";
 import { ErrorEmailTest } from "@/components/admin/error-email-test";
 import { ReleaseStatus } from "@/components/admin/release-status";
+import { SelfTest } from "@/components/admin/self-test";
 import { AdminTable, Section, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
@@ -27,6 +28,9 @@ async function Content() {
           </div>
         ))}
       </div>
+      <Section title="Self-test" description="Real checks of everything Baba depends on, after a deploy or when something seems off.">
+        <SelfTest />
+      </Section>
       <Section title="Live version" description="The version running now, and the updates on its branch that aren't live yet (checked with GitHub every few minutes).">
         <ReleaseStatus />
       </Section>

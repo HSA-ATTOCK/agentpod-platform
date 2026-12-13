@@ -243,6 +243,9 @@ if (process.env.MOCK_TASK_CAP_USD) {
   for (const task of data.tasks) task.cost_cents = 0;
 }
 
+/** Website files uploaded while STORE=1 (path in the "sites" bucket → contents). */
+const storedFiles = new Map();
+
 http
   .createServer((req, res) => {
     const url = new URL(req.url, `http://localhost:${PORT}`);
@@ -263,6 +266,23 @@ http
       if (p.startsWith("/auth/v1/factors")) return json(res, 200, { totp: [], all: [] });
       if (p.includes("passkey")) return json(res, 200, []);
       if (p.startsWith("/auth/v1/")) return json(res, 200, {});
+      // STORE=1: websites' files are kept in memory (upload, read, remove), so publishing works end to end
+      if (process.env.STORE === "1" && (p === "/storage/v1/object/sites" || p.startsWith("/storage/v1/object/sites/"))) {
+        const key = decodeURIComponent(p.slice("/storage/v1/object/sites/".length));
+        if (req.method === "POST" || req.method === "PUT") {
+          storedFiles.set(key, { body, type: req.headers["content-type"] || "application/octet-stream" });
+          return json(res, 200, { Key: `sites/${key}`, Id: key });
+        }
+        if (req.method === "DELETE") {
+          const prefixes = (JSON.parse(body || "{}").prefixes || []).filter((k) => storedFiles.delete(k));
+          return json(res, 200, prefixes.map((name) => ({ name })));
+        }
+        if (req.method === "GET" && storedFiles.has(key)) {
+          const file = storedFiles.get(key);
+          res.writeHead(200, { "content-type": file.type });
+          return res.end(file.body);
+        }
+      }
       // A published site's files (for host deploys): a small page per path
       if (req.method === "GET" && p.startsWith("/storage/v1/object/sites/")) {
         const file = p.split("/").slice(-1)[0];

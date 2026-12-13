@@ -172,8 +172,10 @@ test("publishing and restoring through Baba check the real link", () => {
   const sites = readFileSync(join(root, "src", "lib", "sites", "sites.ts"), "utf8");
   const tools = readFileSync(join(root, "src", "lib", "workspace-tools", "tools.ts"), "utf8");
   // After the site's status is updated, so a preview served by Baba itself can be opened
-  const publish = sites.slice(sites.indexOf("export async function publishSitePreview"), sites.indexOf("export async function restoreSiteVersion"));
-  assert.ok(publish.indexOf("checkLiveSite(") > publish.indexOf('status: "preview"'), "check runs after the site is switched to the new version");
+  const publish = sites.slice(sites.indexOf("export async function publishSitePreview"), sites.indexOf("export async function storeSiteVersion"));
+  const store = sites.slice(sites.indexOf("export async function storeSiteVersion"), sites.indexOf("export async function restoreSiteVersion"));
+  assert.match(store, /status: "preview"/, "storing a version switches the site to it");
+  assert.ok(publish.indexOf("checkLiveSite(") > publish.indexOf("await storeSiteVersion("), "check runs after the site is switched to the new version");
   assert.match(tools, /previewReply\(/);
   const restore = tools.slice(tools.indexOf('case "site_restore_version"'), tools.indexOf('case "db_query"'));
   assert.match(restore, /checkRestoredSite\(/);

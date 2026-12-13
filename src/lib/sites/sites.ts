@@ -81,7 +81,7 @@ function cleanPath(raw: string) {
   return path;
 }
 
-type SiteFile = { path: string; bytes: Uint8Array; type: string };
+export type SiteFile = { path: string; bytes: Uint8Array; type: string };
 
 export function unpack(zip: Uint8Array): SiteFile[] {
   let entries: Record<string, Uint8Array>;
@@ -191,39 +191,7 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
     site = data;
   }
 
-  const { data: last } = await db.from("site_versions").select("version").eq("site_id", site.id).order("version", { ascending: false }).limit(1).maybeSingle();
-  const version = (last?.version ?? 0) + 1;
-
-  for (const file of siteFiles) {
-    const { error } = await db.storage.from(BUCKET).upload(`${site.id}/v${version}/${file.path}`, file.bytes, { contentType: file.type, upsert: true });
-    if (error) throw new Error(`Couldn't store ${file.path}: ${error.message}`);
-  }
-  const totalBytes = siteFiles.reduce((s, f) => s + f.bytes.byteLength, 0);
-  const { error: versionError } = await db.from("site_versions").insert({
-    site_id: site.id,
-    workspace_id: ctx.workspace.id,
-    version,
-    file_count: siteFiles.length,
-    total_bytes: totalBytes,
-    files: siteFiles.map((f) => f.path) as unknown as Json,
-    note: input.note?.slice(0, 500) || null,
-    created_by: ctx.user.id,
-  });
-  if (versionError) throw new Error(`Couldn't save the version: ${versionError.message}`);
-  // The same preview link, now showing this version
-  let refreshId: string | undefined;
-  if (isAwsPreviewConfigured()) {
-    try {
-      refreshId = await uploadAwsPreview(site.slug, siteFiles);
-    } catch (error) {
-      console.error("[sites] AWS preview upload failed:", error instanceof Error ? error.message : error);
-      throw new Error("The site was saved, but putting it on the preview address failed. Try site_publish_preview again in a minute.");
-    }
-  }
-  await db
-    .from("sites")
-    .update({ current_version: version, status: "preview", expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString() })
-    .eq("id", site.id);
+  const { version, totalBytes, refreshId } = await storeSiteVersion(site, { workspaceId: ctx.workspace.id, userId: ctx.user.id, note: input.note }, siteFiles);
   await audit({
     actorId: ctx.user.id,
     actorEmail: ctx.user.email,
@@ -242,6 +210,48 @@ export async function publishSitePreview(ctx: AppContext, scope: { sessionId: st
   // The daily check starts from this result (and doesn't open the link again today)
   if (check.checked) await recordLinkCheck({ id: site.id, workspace_id: ctx.workspace.id }, { kind: "preview", url }, check);
   return { url, siteId: site.id, version, files: paths, name: site.name, check };
+}
+
+/**
+ * Stores a new version of a site (every file, kept for rollback), puts it on the preview address and
+ * makes it the current one. Also used by Admin → Self-test. Returns the CloudFront refresh to wait for.
+ */
+export async function storeSiteVersion(site: { id: string; slug: string }, by: { workspaceId: string; userId: string; note?: string | null }, siteFiles: SiteFile[]) {
+  const db = getSupabaseAdmin();
+  const { data: last } = await db.from("site_versions").select("version").eq("site_id", site.id).order("version", { ascending: false }).limit(1).maybeSingle();
+  const version = (last?.version ?? 0) + 1;
+
+  for (const file of siteFiles) {
+    const { error } = await db.storage.from(BUCKET).upload(`${site.id}/v${version}/${file.path}`, file.bytes, { contentType: file.type, upsert: true });
+    if (error) throw new Error(`Couldn't store ${file.path}: ${error.message}`);
+  }
+  const totalBytes = siteFiles.reduce((s, f) => s + f.bytes.byteLength, 0);
+  const { error: versionError } = await db.from("site_versions").insert({
+    site_id: site.id,
+    workspace_id: by.workspaceId,
+    version,
+    file_count: siteFiles.length,
+    total_bytes: totalBytes,
+    files: siteFiles.map((f) => f.path) as unknown as Json,
+    note: by.note?.slice(0, 500) || null,
+    created_by: by.userId,
+  });
+  if (versionError) throw new Error(`Couldn't save the version: ${versionError.message}`);
+  // The same preview link, now showing this version
+  let refreshId: string | undefined;
+  if (isAwsPreviewConfigured()) {
+    try {
+      refreshId = await uploadAwsPreview(site.slug, siteFiles);
+    } catch (error) {
+      console.error("[sites] AWS preview upload failed:", error instanceof Error ? error.message : error);
+      throw new Error("The site was saved, but putting it on the preview address failed. Try site_publish_preview again in a minute.");
+    }
+  }
+  await db
+    .from("sites")
+    .update({ current_version: version, status: "preview", expires_at: new Date(Date.now() + 30 * 86_400_000).toISOString() })
+    .eq("id", site.id);
+  return { version, totalBytes, refreshId };
 }
 
 /** Makes an older version the live one on the preview link (rollback). Returns what checkRestoredSite needs. */
