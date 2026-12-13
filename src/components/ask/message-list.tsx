@@ -132,7 +132,7 @@ function renderItem(
       );
     case "tool_approval":
       return (
-        <ToolApprovalCard item={item} canTrust={canManage} onDecide={(allow, trust) => onToolDecision(item.id, item.toolUseId, allow, trust)} />
+        <ToolApprovalCard item={item} canTrust={canManage} onDecide={(allow, trust) => onToolDecision(item.id, item.toolUseId, allow, trust)} onUpdate={(patch) => onUpdateItem(item.id, patch)} />
       );
     case "connect_request":
       return <ConnectRequestCard item={item} {...cardProps} />;

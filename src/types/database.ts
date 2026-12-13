@@ -1863,6 +1863,60 @@ export type Database = {
         }
         Relationships: []
       }
+      action_undos: {
+        Row: {
+          conversation_id: string | null
+          created_at: string
+          created_by: string | null
+          done_at: string | null
+          done_by: string | null
+          error: string | null
+          expires_at: string
+          id: string
+          label: string
+          status: string
+          tool_name: string
+          tool_use_id: string
+          undo_input: Json
+          undo_tool: string
+          workspace_id: string
+        }
+        Insert: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          error?: string | null
+          expires_at?: string
+          id?: string
+          label: string
+          status?: string
+          tool_name: string
+          tool_use_id: string
+          undo_input?: Json
+          undo_tool: string
+          workspace_id: string
+        }
+        Update: {
+          conversation_id?: string | null
+          created_at?: string
+          created_by?: string | null
+          done_at?: string | null
+          done_by?: string | null
+          error?: string | null
+          expires_at?: string
+          id?: string
+          label?: string
+          status?: string
+          tool_name?: string
+          tool_use_id?: string
+          undo_input?: Json
+          undo_tool?: string
+          workspace_id?: string
+        }
+        Relationships: []
+      }
       message_comments: {
         Row: {
           body: string

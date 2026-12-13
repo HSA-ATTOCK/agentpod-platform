@@ -3,6 +3,7 @@ import "server-only";
 import type { BetaManagedAgentsAgentCustomToolUseEvent } from "@anthropic-ai/sdk/resources/beta/sessions/events";
 import { after } from "next/server";
 import { findTrust, trustOffer, recordTrustUse } from "./trusted-actions";
+import { recordUndo, runUndo, undoFactsBefore } from "./undo";
 import {
   apiRequest,
   apiRequestSummary,
@@ -959,7 +960,11 @@ export async function decidePendingTool(input: {
     hub.latest = progress;
     hub.listeners.forEach((listener) => listener(progress));
   };
+  let undo: { id: string; label: string } | null = null;
   const finish = async () => {
+    // What the step will change, so it can be undone afterwards (see undo.ts); a minute's margin for clock differences
+    const startedAt = new Date(Date.now() - 60_000).toISOString();
+    const facts = await undoFactsBefore(claimed.tool_name, claimed.input as Input, input.ctx);
     const result = await runTool(claimed.tool_name, claimed.input as Input, {
       workspaceId: input.workspaceId,
       sessionId: input.sessionId,
@@ -972,6 +977,18 @@ export async function decidePendingTool(input: {
       onProgress({ ...hub.latest, phase: "failed", updatedAt: Date.now(), message: result.text.split("\n")[0].slice(0, 300) });
     }
     if (result.isError) await admin.from("tool_approvals").update({ status: "failed" }).eq("tool_use_id", input.toolUseId);
+    else {
+      undo = await recordUndo({
+        ctx: input.ctx,
+        conversationId: input.conversationId,
+        toolUseId: input.toolUseId,
+        toolName: claimed.tool_name,
+        toolInput: claimed.input as Input,
+        result: result.text,
+        facts,
+        startedAt,
+      });
+    }
     await sendResult(input.sessionId, input.toolUseId, result.text, result.isError);
     return result;
   };
@@ -999,5 +1016,10 @@ export async function decidePendingTool(input: {
     return { ok: true as const, message: "Started. Baba will tell you here when it's finished (usually 1 to 5 minutes)." };
   }
   const result = await finish();
-  return { ok: !result.isError, message: result.text };
+  return { ok: !result.isError, message: result.text, ...(undo ? { undo } : {}) };
+}
+
+/** Undo an approved action (from the chat card, the approvals page or Baba): runs its reverse step as `ctx`. */
+export function undoApprovedAction(ctx: AppContext, id: string) {
+  return runUndo(ctx, id, (name, toolInput, scope) => runTool(name, toolInput, scope));
 }

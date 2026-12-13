@@ -8,6 +8,8 @@ import { LocalTime } from "@/components/ui/local-time";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { routes } from "@/config/routes";
+import { UndoList } from "@/components/approvals/undo-list";
+import { listUndos } from "@/lib/baba/undo";
 import { requireAppContext } from "@/lib/data/context";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -32,6 +34,17 @@ function inputSummary(input: unknown) {
 
 async function PageContent() {
   const ctx = await requireAppContext();
+  const undos = await listUndos(ctx).catch(() => []);
+  const waitingList = await waitingSection(ctx);
+  return (
+    <div className="space-y-8">
+      {waitingList}
+      <UndoList initial={undos} />
+    </div>
+  );
+}
+
+async function waitingSection(ctx: Awaited<ReturnType<typeof requireAppContext>>) {
   const ws = ctx.workspace.id;
   const [tools, tasks] = await Promise.all([
     ctx.supabase

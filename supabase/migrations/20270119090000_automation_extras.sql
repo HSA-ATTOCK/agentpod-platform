@@ -117,3 +117,33 @@ create index if not exists site_scheduled_updates_workspace_idx on public.site_s
 alter table public.site_scheduled_updates enable row level security;
 revoke all on public.site_scheduled_updates from anon, authenticated;
 grant select, insert, update, delete on public.site_scheduled_updates to service_role;
+
+-- action_undos: after a person approves a step Baba asked about and it runs, how to put things
+--   back (another tool call), when the step can really be reversed: a website version, a memory
+--   entry, an n8n workflow, Hostinger DNS records, a site path. Offered for 7 days; owners and
+--   admins (and members for their own) undo it from the chat card or the approvals page. Only
+--   Baba's server reads and writes it.
+create table if not exists public.action_undos (
+  id uuid primary key default gen_random_uuid(),
+  workspace_id uuid not null references public.workspaces (id) on delete cascade,
+  conversation_id uuid references public.conversations (id) on delete set null,
+  tool_use_id text not null unique,
+  tool_name text not null,
+  label text not null check (char_length(label) <= 200),
+  undo_tool text not null,
+  undo_input jsonb not null default '{}'::jsonb,
+  status text not null default 'available' check (status in ('available', 'running', 'done', 'failed')),
+  created_by uuid references auth.users (id) on delete set null,
+  created_at timestamptz not null default now(),
+  expires_at timestamptz not null default now() + interval '7 days',
+  done_by uuid references auth.users (id) on delete set null,
+  done_at timestamptz,
+  error text check (char_length(error) <= 500)
+);
+
+create index if not exists action_undos_workspace_idx on public.action_undos (workspace_id, created_at desc);
+create index if not exists action_undos_conversation_idx on public.action_undos (conversation_id);
+
+alter table public.action_undos enable row level security;
+revoke all on public.action_undos from anon, authenticated;
+grant select, insert, update, delete on public.action_undos to service_role;

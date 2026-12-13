@@ -1,11 +1,12 @@
 "use client";
 
-import { CircleCheck, CircleX, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CircleCheck, CircleX, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { routes } from "@/config/routes";
+import { undoBabaAction } from "@/lib/baba/client";
 import { cn } from "@/lib/utils";
 import type { ChatItem } from "@/types/chat";
 
@@ -28,10 +29,68 @@ type ToolApprovalCardProps = {
   onDecide: (allow: boolean, trust?: TrustDuration) => Promise<void>;
   /** Owners and admins may approve with a trust, when the step offers one. */
   canTrust?: boolean;
+  /** Saves a change to this card (the undo marked done). */
+  onUpdate?: (patch: Partial<ToolApprovalItem>) => void;
 };
 
+/** "Undo" under an approved step that can be put back (asks once more first: undoing is a change too). */
+function UndoRow({ undo, onDone }: { undo: NonNullable<ToolApprovalItem["undo"]>; onDone: () => void }) {
+  const [stage, setStage] = useState<"idle" | "confirm" | "busy">("idle");
+  const [message, setMessage] = useState<{ ok: boolean; text: string }>();
+  if (undo.done) {
+    return (
+      <p role="status" className="flex items-center gap-1.5 text-xs text-muted">
+        <RotateCcw aria-hidden="true" className="size-3.5" />
+        Undone: {undo.label}.
+      </p>
+    );
+  }
+  async function run() {
+    setStage("busy");
+    setMessage(undefined);
+    try {
+      const text = await undoBabaAction(undo.id);
+      setMessage({ ok: true, text });
+      onDone();
+    } catch (e) {
+      setMessage({ ok: false, text: e instanceof Error ? e.message : "Couldn't undo it. Please try again." });
+      setStage("idle");
+    }
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-control border border-border bg-surface p-3">
+      {stage === "idle" ? (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs text-muted">Changed your mind? You can undo this for 7 days.</p>
+          <Button variant="secondary" size="sm" onClick={() => setStage("confirm")}>
+            <RotateCcw aria-hidden="true" className="size-3.5" />
+            Undo
+          </Button>
+        </div>
+      ) : (
+        <div role="group" aria-label="Confirm undo" className="flex flex-col gap-2">
+          <p className="text-sm text-foreground">Undo: {undo.label}?</p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" onClick={run} loading={stage === "busy"} disabled={stage === "busy"}>
+              Yes, undo
+            </Button>
+            <Button variant="ghost" size="sm" onClick={() => setStage("idle")} disabled={stage === "busy"}>
+              Keep it
+            </Button>
+          </div>
+        </div>
+      )}
+      {message && (
+        <p role={message.ok ? "status" : "alert"} className={cn("text-xs", message.ok ? "text-success" : "text-danger")}>
+          {message.text}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** Baba paused before an action and needs the user's OK. */
-export function ToolApprovalCard({ item, onDecide, canTrust = false }: ToolApprovalCardProps) {
+export function ToolApprovalCard({ item, onDecide, canTrust = false, onUpdate }: ToolApprovalCardProps) {
   const [busy, setBusy] = useState<"allow" | "deny" | TrustDuration | null>(null);
   const [error, setError] = useState<string>();
   const trust = canTrust ? item.trust : undefined;
@@ -119,6 +178,7 @@ export function ToolApprovalCard({ item, onDecide, canTrust = false }: ToolAppro
             </span>
           </p>
         )}
+        {item.status === "approved" && item.undo && <UndoRow undo={item.undo} onDone={() => onUpdate?.({ undo: { ...item.undo!, done: true } })} />}
         {error && <p role="alert" className="text-xs text-danger">{error}</p>}
       </div>
     </section>

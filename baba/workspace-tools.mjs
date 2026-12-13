@@ -125,6 +125,19 @@ export const workspaceTools = [
     ["domain"],
   ),
   tool(
+    "approved_actions",
+    "List the steps the user approved in the last 7 days that can be undone (newest first): each with its undo_id and what undoing does (put a website version back, restore a deleted memory, put an n8n workflow back, restore DNS records, take a site path off…). Also shows ones already undone. Sending an email, a message, a deploy or a booking can't be undone, so they never appear.",
+  ),
+  tool(
+    "approved_action_undo",
+    "Undo one approved step from approved_actions (waits for the user's approval): runs its reverse step straight away, as the user. Only when the user asked to undo it. Before calling, tell the user in one line what will change back.",
+    {
+      undo_id: { type: "string", description: "From approved_actions." },
+      what: { type: "string", description: "In plain words, what undoing changes back (shown on the approval card), e.g. 'put version 3 back on the live website'." },
+    },
+    ["undo_id", "what"],
+  ),
+  tool(
     "weekly_summary",
     "Add up what Baba did in this workspace in one week (Monday to Monday, UTC): tasks finished and not finished, a rough estimate of the time saved, what was spent in total and per task, the busiest helpers and the costliest tasks. Use it when the user asks what Baba did, how much time it saved or what tasks cost. Show the numbers as they come back and say the time saved is an estimate.",
     { weeks_ago: { type: "integer", description: "1 = last week (the default), 0 = this week so far, up to 12." } },
@@ -188,6 +201,7 @@ to edit the existing project (same folder, same <name>), rebuild, test and packa
 send changes that affect several pages to the QA Reviewer; then call site_publish_preview with the site_id from the
 first publish. Tell the user the same link now shows the update (ask them to refresh) and list what changed. Real-domain/production publishing
 needs site_publish_production (approval), only once the user is happy with the preview; it may say it isn't set up yet. Restoring an older version uses site_restore_version (needs approval). A change for a later date (a holiday page from 20 December, back to normal on 2 January) uses site_schedule_update (needs approval); site_scheduled_updates lists or cancels them.
+UNDO: when the user wants to take back something they approved ("undo that", "put it back"), call approved_actions, pick the matching undo_id and call approved_action_undo (it asks for approval). Approval cards also have an Undo button for 7 days. If it isn't listed, it can't be undone automatically: say so and offer to fix it by hand.
 EMAIL ON A DOMAIN: when emails from the user's domain land in spam, or they set up email or connect a domain, run domain_email_check and walk them through the fixes it lists (SPF, DKIM, DMARC).
 CHANGES TO A WEBSITE from an earlier conversation: call site_list first, find the site (by name or link) and
 publish with its site_id, so the same link shows the update. Never publish it without the site_id: that makes a

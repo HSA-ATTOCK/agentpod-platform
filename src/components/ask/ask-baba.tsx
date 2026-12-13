@@ -7,6 +7,7 @@ import { Sheet } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import {
   confirmBabaTool,
+  fetchUndos,
   fetchModelPicks,
   fileDownloadUrl,
   fileKindFromName,
@@ -1132,13 +1133,13 @@ export function AskBaba({
 
   async function decideTool(itemId: string, toolUseId: string, allow: boolean, trust?: "hour" | "day" | "always") {
     if (!active?.sessionId) throw new Error("This conversation isn't connected to Baba.");
-    const { decided, trustedUntil, trustError } = await confirmBabaTool(active.id, toolUseId, allow, trust);
+    const { decided, trustedUntil, trustError, undo } = await confirmBabaTool(active.id, toolUseId, allow, trust);
     // Already answered earlier: the card shows how
     const status = decided ?? (allow ? "approved" : "rejected");
     updateConversation(active.id, (c) => ({
       ...c,
       items: c.items.map((item) =>
-        item.type === "tool_approval" && item.toolUseId === toolUseId ? { ...item, status, ...(trustedUntil !== undefined ? { trustedUntil } : {}) } : item,
+        item.type === "tool_approval" && item.toolUseId === toolUseId ? { ...item, status, ...(trustedUntil !== undefined ? { trustedUntil } : {}), ...(undo ? { undo } : {}) } : item,
       ),
     }));
     if (trustError) showToast(`Approved, but ${trustError.charAt(0).toLowerCase()}${trustError.slice(1)}`);
@@ -1152,6 +1153,22 @@ export function AskBaba({
       if (progress?.type === "progress" && progress.title === "Waiting for your OK") titleProgress(id, progress.id, "Working on it");
       void runBaba(id, active.sessionId, (options) => watchBaba(id, options), progress?.id, lastSentAt(active.items));
     }
+  }
+
+  /** Puts each approved step's undo (from the server) on its card in this chat. */
+  async function attachUndos(conversationId: string) {
+    const undos = await fetchUndos(conversationId);
+    if (!undos.length) return;
+    const byToolUse = new Map(undos.map((u) => [u.toolUseId, u]));
+    updateConversation(conversationId, (c) => ({
+      ...c,
+      items: c.items.map((item) => {
+        const u = item.type === "tool_approval" ? byToolUse.get(item.toolUseId) : undefined;
+        if (!u || item.type !== "tool_approval" || (u.status !== "available" && u.status !== "done")) return item;
+        const undo = { id: u.id, label: u.label, ...(u.status === "done" ? { done: true } : {}) };
+        return item.undo?.id === undo.id && !!item.undo.done === !!undo.done ? item : { ...item, undo };
+      }),
+    }));
   }
 
   /** Continue on a task that stopped on an error: Baba picks it up from where it stopped. */
@@ -1191,6 +1208,8 @@ export function AskBaba({
         .then((items) => {
           rememberSaved(items);
           updateConversation(id, (c) => ({ ...c, items: [...items, ...c.items], loaded: true }));
+          // Undo buttons for approved steps (also ones approved elsewhere, or undone since)
+          if (!conversation.isSample && items.some((i) => i.type === "tool_approval" && i.status === "approved")) void attachUndos(id);
           setPreviews((prev) => {
             if (!prev.has(id)) return prev;
             const next = new Map(prev);

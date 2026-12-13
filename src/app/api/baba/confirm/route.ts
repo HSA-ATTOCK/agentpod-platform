@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       // Approved (even if the step itself then failed): the trust asked for applies to next time
       const trusted = trustFor && !("decided" in decided) ? await trustAfterApproval(gate.ctx, toolUseId, trustFor) : {};
       return decided.ok
-        ? Response.json({ ok: true, message: decided.message, ...trusted })
+        ? Response.json({ ok: true, message: decided.message, ...trusted, ...("undo" in decided && decided.undo ? { undo: decided.undo } : {}) })
         : Response.json({ error: decided.message, decided: "decided" in decided ? decided.decided : undefined }, { status: 409 });
     }
 

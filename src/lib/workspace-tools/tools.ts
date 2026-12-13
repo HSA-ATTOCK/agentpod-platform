@@ -15,6 +15,7 @@ import { readWebPage } from "@/lib/site-import/read-page";
 import { weeklySummaryText } from "@/lib/briefing/weekly";
 import { reviewCommentsForBaba } from "@/lib/sites/review-server";
 import { domainEmailCheckForBaba } from "@/lib/domains/email-records-server";
+import { undosForBaba } from "@/lib/baba/undo";
 import { cleanTarget, whenText } from "@/lib/sites/schedule-update";
 import { scheduledUpdatesForBaba, scheduleForBaba } from "@/lib/sites/scheduled-updates";
 import { runWebSearch } from "@/lib/web-search/run";
@@ -55,13 +56,15 @@ export const WORKSPACE_TOOL_NAMES = new Set([
   "site_schedule_update",
   "site_scheduled_updates",
   "domain_email_check",
+  "approved_actions",
+  "approved_action_undo",
 ]);
 
 /** Changes a person must approve first. */
-export const WORKSPACE_NEEDS_APPROVAL = new Set(["memory_delete", "site_restore_version", "workflow_checkpoint", "site_publish_production", "site_connect_domain", "site_schedule_update"]);
+export const WORKSPACE_NEEDS_APPROVAL = new Set(["memory_delete", "site_restore_version", "workflow_checkpoint", "site_publish_production", "site_connect_domain", "site_schedule_update", "approved_action_undo"]);
 
 /** Actions only contributors (not viewers) may take; managers for site rollbacks. */
-const WRITE_TOOLS = new Set(["memory_save", "memory_delete", "site_publish_preview", "site_restore_version", "site_publish_production", "site_connect_domain", "site_schedule_update"]);
+const WRITE_TOOLS = new Set(["memory_save", "memory_delete", "site_publish_preview", "site_restore_version", "site_publish_production", "site_connect_domain", "site_schedule_update", "approved_action_undo"]);
 
 export const WORKSPACE_LABELS: Record<string, string> = {
   workflow_checkpoint: "Waiting for your go-ahead",
@@ -88,6 +91,8 @@ export const WORKSPACE_LABELS: Record<string, string> = {
   site_schedule_update: "Scheduling a website change",
   site_scheduled_updates: "Checking scheduled website changes",
   domain_email_check: "Checking the domain's email records",
+  approved_actions: "Checking what can be undone",
+  approved_action_undo: "Undoing an approved action",
 };
 
 export function workspaceApprovalSummary(name: string, input: Input) {
@@ -100,6 +105,7 @@ export function workspaceApprovalSummary(name: string, input: Input) {
     const at = Number.isNaN(when.getTime()) ? str(input, "run_at") || "(no time given)" : whenText(when);
     return `On ${at}, put version ${String(input.version)} of site ${str(input, "site_id")} on ${cleanTarget(input.target) === "live" ? "the live website" : "the preview link"}`;
   }
+  if (name === "approved_action_undo") return `Undo an approved action (undo ${str(input, "undo_id") || "(none given)"}): ${str(input, "what").slice(0, 300) || "put back what it changed"}`;
   if (name === "site_connect_domain") return `Connect the domain ${str(input, "domain") || "(none given)"} to live site ${str(input, "site_id")}. Baba asks for a security certificate and shows the DNS records to add at your domain's provider.`;
   return name;
 }
@@ -187,6 +193,20 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
         return { text: await scheduledUpdatesForBaba(ctx, input), isError: false };
       case "domain_email_check":
         return await domainEmailCheckForBaba(ctx, input);
+      case "approved_actions":
+        return await undosForBaba(ctx);
+      case "approved_action_undo": {
+        // Only reached after a person approved it. Loaded here: custom-tools imports this file
+        const { undoApprovedAction } = await import("@/lib/baba/custom-tools");
+        const { UndoError } = await import("@/lib/baba/undo");
+        try {
+          const done = await undoApprovedAction(ctx, str(input, "undo_id"));
+          return { text: done.message, isError: !done.ok };
+        } catch (error) {
+          if (error instanceof UndoError) return { text: error.message, isError: true };
+          throw error;
+        }
+      }
       case "site_review_comments":
         return { text: await reviewCommentsForBaba(ctx, str(input, "site_id")), isError: false };
       case "weekly_summary":

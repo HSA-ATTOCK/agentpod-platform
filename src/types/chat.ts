@@ -108,6 +108,8 @@ export type ChatItem =
       trust?: ApprovalTrust;
       /** Set once approved with a trust: until when (ISO 8601; null = until removed). */
       trustedUntil?: string | null;
+      /** Set once approved and done, when it can be undone (lib/baba/undo.ts): the undo's id and what it does. */
+      undo?: { id: string; label: string; done?: boolean };
     }
   /** A Vercel deploy in progress (updated live), then its result. */
   | { id: string; type: "deploy_progress"; toolUseId: string; progress: DeployProgress }

@@ -113,7 +113,7 @@ export async function confirmBabaTool(
   allow: boolean,
   /** "Approve, and allow this for…" (owners and admins): how long Baba may do it without asking. */
   trust?: "hour" | "day" | "always",
-): Promise<{ decided?: "approved" | "rejected"; trustedUntil?: string | null; trustError?: string }> {
+): Promise<{ decided?: "approved" | "rejected"; trustedUntil?: string | null; trustError?: string; undo?: { id: string; label: string } }> {
   const response = await fetch("/api/baba/confirm", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -128,9 +128,35 @@ export async function confirmBabaTool(
   }
   if (!response.ok) throw new Error(await readError(response));
   void clearChatNotifications(conversationId);
-  if (!trust) return {};
-  const body = (await response.json().catch(() => ({}))) as { trustedUntil?: string | null; trustError?: string };
-  return { trustedUntil: body.trustedUntil, trustError: body.trustError };
+  const body = (await response.json().catch(() => ({}))) as { trustedUntil?: string | null; trustError?: string; undo?: { id?: unknown; label?: unknown } };
+  const undo = typeof body.undo?.id === "string" && typeof body.undo.label === "string" ? { id: body.undo.id, label: body.undo.label } : undefined;
+  return { ...(trust ? { trustedUntil: body.trustedUntil, trustError: body.trustError } : {}), ...(undo ? { undo } : {}) };
+}
+
+export type UndoListItem = { id: string; label: string; toolName: string; toolUseId: string; conversationId: string | null; createdAt: string; status: "available" | "running" | "done" | "failed"; error: string | null; canUndo: boolean };
+
+/** What can be undone (last 7 days), for one chat or the whole workspace. Empty when it can't be loaded. */
+export async function fetchUndos(conversationId?: string): Promise<UndoListItem[]> {
+  try {
+    const response = await fetch(`/api/baba/undo${conversationId ? `?conversationId=${encodeURIComponent(conversationId)}` : ""}`, { cache: "no-store" });
+    if (!response.ok) return [];
+    const body = (await response.json().catch(() => ({}))) as { undos?: UndoListItem[] };
+    return Array.isArray(body.undos) ? body.undos : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Undo an approved action (its reverse step runs now). Returns what happened, in plain words; throws if it didn't work. */
+export async function undoBabaAction(undoId: string): Promise<string> {
+  const response = await fetch("/api/baba/undo", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: undoId }),
+  });
+  if (!response.ok) throw new Error(await readError(response));
+  const body = (await response.json().catch(() => ({}))) as { message?: unknown };
+  return typeof body.message === "string" ? body.message : "Undone.";
 }
 
 /** The models picked in Ask Baba, from the server (null when it couldn't be reached). */
