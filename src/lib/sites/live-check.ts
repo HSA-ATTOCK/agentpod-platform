@@ -63,7 +63,8 @@ export async function checkLiveSite(siteUrl: string, files: string[], before?: (
     const reports = await oneAtATime(() => runChecks(executablePath, siteUrl.replace(/\/+$/, ""), paths, forms));
     const result = reports.length ? describeLiveCheck(siteUrl, reports) : describeLiveCheck(siteUrl, null, "it ran out of time");
     // On Admin → Errors too, so it's visible how often a published site breaks (Baba is told to fix it first)
-    if (result.broken) console.warn(`[sites] a published website's link is broken for visitors (${siteUrl}):\n${result.text.split("\n").slice(1, 4).join("\n")}`);
+    // The reasons it counts as broken (not the first lines of the report, which can be smaller problems)
+    if (result.broken) console.warn(`[sites] a published website's link is broken for visitors (${siteUrl}):\n${result.reasons.slice(0, 4).join("\n")}`);
     return result;
   } catch (error) {
     console.warn("[sites] the check of a published link stopped:", message(error));

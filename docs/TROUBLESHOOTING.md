@@ -37,6 +37,8 @@
 | Daily link checks never appear on a website's page | `20270113090000_site_link_checks.sql` not run, or no browser on the server | Admin → System health → **Database updates** and **Run self-test** ("Browser on the server"). |
 | "After the deploy: N step(s) left" keeps coming | A database update or `npm run baba:setup` is still to do | Do the steps in the note in order. It stops once Admin → System health is green for both. |
 | Self-test: "Publish a test website and open it" is red | Storage, the preview address (AWS), the browser or the form address | The line says which. "couldn't be opened in a browser": install Chromium (Docker image) or set `CHROMIUM_PATH`. "Couldn't store": check Supabase storage and `SUPABASE_SECRET_KEY`. A page or form problem: check `SITES_PREVIEW_URL` and `NEXT_PUBLIC_SITE_URL`. |
+| "[sites] ... broken for visitors" lists `__next._tree.txt` or `about.txt?_rsc=` 404s | The site was zipped without Next.js's page data (`.txt` files). Links still work, but reload the whole page | Ask Baba in that chat to publish the site again: new publishes refuse a zip without those files. The lines under the error are now the reasons it counts as broken. |
+| A form's check says its action is "https://.../api/forms/<id>" and must be `__BABA_FORM_ENDPOINT__` | The form had this site's own form address written out in full | Since 2027-01-06 Baba fixes that address when the site is served; publish the site again. A different site's address is still reported. |
 | Self-test: "Email" is green but no email came | Gmail took it but it went to spam, or a wrong address | Check spam; check your profile email. |
 
 Logs: server errors are one JSON line each (`"level":"error"`). Admin → System health shows dependencies and recent failed tasks.

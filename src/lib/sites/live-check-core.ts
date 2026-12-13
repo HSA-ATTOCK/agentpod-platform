@@ -123,6 +123,17 @@ function essentialFile(entry: string, siteUrl: string) {
   return url.startsWith(siteUrl) && /\.(?:m?js|css)(?:\?.*)?$/i.test(url);
 }
 
+/**
+ * Next.js page data a page fetches by itself to make its links faster (?_rsc= and __next.*.txt files).
+ * Without it the links still work: Next.js then loads the whole next page instead. So it isn't counted
+ * as broken, and all of it is one line in the report (one missing set made 21 lines and hid the rest).
+ */
+const PAGE_DATA = /\/__next\.[^/?]*\.txt(?:\?|$)|\.txt\?(?:.*&)?_rsc=/;
+const pageDataUrl = (entry: string) => {
+  const url = entry.split(" ").slice(1).join(" ");
+  return PAGE_DATA.test(url) ? url.split("?")[0] : null;
+};
+
 /** True when visitors can't use the page: it didn't open, crashed, went blank, or lost its scripts or styles. */
 function blocking(report: PageReport, siteUrl: string) {
   return (
@@ -138,24 +149,28 @@ function blocking(report: PageReport, siteUrl: string) {
 
 const CRASH = `turned into the error screen "This page couldn't load" a moment after it appeared`;
 
-function problemsOf(report: PageReport) {
-  const out: string[] = [];
-  if (report.status === null) out.push("didn't open (no answer)");
-  else if (report.status !== 200) out.push(`answered ${report.status} instead of the page`);
-  if (report.errorScreen) out.push(CRASH);
-  if (report.blank) out.push("went blank a moment after it appeared");
-  for (const e of report.scriptErrors) out.push(`script error: ${short(e)}`);
-  for (const r of report.failedRequests) out.push(`file didn't load: ${short(r)}`);
-  for (const e of report.consoleErrors) out.push(`browser error: ${short(e)}`);
+type Problem = { text: string; blocking: boolean };
+
+/** The page's problems; blocking: visitors can't use the page because of it (see blocking()). */
+function problemsOf(report: PageReport, siteUrl: string) {
+  const out: Problem[] = [];
+  const add = (text: string, blocking: boolean) => out.push({ text, blocking });
+  if (report.status === null) add("didn't open (no answer)", true);
+  else if (report.status !== 200) add(`answered ${report.status} instead of the page`, true);
+  if (report.errorScreen) add(CRASH, true);
+  if (report.blank) add("went blank a moment after it appeared", true);
+  for (const e of report.scriptErrors) add(`script error: ${short(e)}`, true);
+  for (const r of report.failedRequests) if (!pageDataUrl(r)) add(`file didn't load: ${short(r)}`, essentialFile(r, siteUrl));
+  for (const e of report.consoleErrors) add(`browser error: ${short(e)}`, false);
   if (report.navigation) {
     const after = `after clicking the link to ${report.navigation.to}`;
-    if (!report.navigation.moved) out.push(`clicking the link to ${report.navigation.to} did nothing: the visitor stayed on this page (the next page's data didn't load)`);
-    if (report.navigation.errorScreen) out.push(`${after}: ${CRASH}`);
-    for (const e of report.navigation.scriptErrors) out.push(`${after}: script error: ${short(e)}`);
+    if (!report.navigation.moved) add(`clicking the link to ${report.navigation.to} did nothing: the visitor stayed on this page (the next page's data didn't load)`, true);
+    if (report.navigation.errorScreen) add(`${after}: ${CRASH}`, true);
+    for (const e of report.navigation.scriptErrors) add(`${after}: script error: ${short(e)}`, true);
   }
   for (const form of report.forms ?? []) {
     const problem = formProblem(form);
-    if (problem) out.push(problem);
+    if (problem) add(problem, form.outcome !== "sent" && form.outcome !== "couldnt-fill");
   }
   return out;
 }
@@ -171,6 +186,7 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
       broken: false,
       checked: false,
       text: `Baba couldn't check the real link in a browser this time (${reason ?? "unknown reason"}). The QA Reviewer's checks still apply.`,
+      reasons: [] as string[],
     };
   }
   const pages = new Set(reports.map((r) => r.path)).size;
@@ -182,17 +198,31 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
   const checked = `Baba's server opened ${pages} page${pages === 1 ? "" : "s"} of the real link in a browser ${where}, like a visitor, waited for each to finish loading${clicked}${forms}`;
 
   // The same problem on the laptop and the phone is listed once
-  const lines = new Map<string, Set<string>>();
+  const lines = new Map<string, { on: Set<string>; blocking: boolean }>();
+  const pageData = new Set<string>();
   for (const report of reports) {
-    for (const problem of problemsOf(report)) {
-      const key = `${report.path}: ${problem}`;
-      if (!lines.has(key)) lines.set(key, new Set());
-      lines.get(key)!.add(report.device);
+    for (const r of report.failedRequests) {
+      const url = pageDataUrl(r);
+      if (url) pageData.add(url.startsWith(siteUrl) ? url.slice(siteUrl.length) || "/" : url);
+    }
+    for (const problem of problemsOf(report, siteUrl)) {
+      const key = `${report.path}: ${problem.text}`;
+      if (!lines.has(key)) lines.set(key, { on: new Set(), blocking: problem.blocking });
+      lines.get(key)!.on.add(report.device);
     }
   }
-  if (!lines.size) return { ok: true, broken: false, checked: true, text: `Checked the real link: ${checked}: no errors.` };
+  if (pageData.size) {
+    const example = [...pageData].find((p) => p.includes("__next.")) ?? [...pageData][0];
+    const key = `the site's Next.js page data is missing (${pageData.size} file${pageData.size === 1 ? "" : "s"}, e.g. ${example}): links still work, but each one reloads the whole page. The zip left out the .txt files Next.js made; zip the whole out/ folder (every file in it) and publish again`;
+    lines.set(key, { on: new Set(devices), blocking: false });
+  }
+  if (!lines.size) return { ok: true, broken: false, checked: true, text: `Checked the real link: ${checked}: no errors.`, reasons: [] as string[] };
 
-  const listed = [...lines].slice(0, MAX_LINES).map(([line, on]) => `- ${line}${on.size === 1 && devices.length > 1 ? ` (${[...on][0]})` : ""}`);
+  // What makes the site broken comes first: it's what Baba must fix, and what Admin → Errors shows
+  const ordered = [...lines].sort(([, a], [, b]) => Number(b.blocking) - Number(a.blocking));
+  const lineOf = ([line, { on }]: (typeof ordered)[number]) => `- ${line}${on.size === 1 && devices.length > 1 ? ` (${[...on][0]})` : ""}`;
+  const reasons = ordered.filter(([, p]) => p.blocking).map(lineOf);
+  const listed = ordered.slice(0, MAX_LINES).map(lineOf);
   if (lines.size > MAX_LINES) listed.push(`- ...and ${lines.size - MAX_LINES} more`);
   const broken = reports.some((r) => blocking(r, siteUrl));
   const head = broken
@@ -201,7 +231,7 @@ export function describeLiveCheck(siteUrl: string, reports: PageReport[] | null,
   const tail = broken
     ? `${FIX} Share the link only once this check passes. If the same problem is still there after one rebuild, it may be in Baba's publishing rather than the site: stop, tell the user plainly that the preview isn't working yet and what was tried, and don't share the link.`
     : FIX;
-  return { ok: false, broken, checked: true, text: [head, ...listed, tail].join("\n") };
+  return { ok: false, broken, checked: true, text: [head, ...listed, tail].join("\n"), reasons };
 }
 
 /** Baba's reply from site_publish_preview: where the site is, the check of its real link, and what to do next. */

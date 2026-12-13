@@ -49,7 +49,21 @@ function fillText(text: string, { basePath, formEndpoint, siteUrl }: Placeholder
   // A link to the home page is written as href="/__baba_base__"; with an empty base path it must stay "/", not ""
   // (only in HTML attributes: in scripts, "" is the right value for "no base path")
   if (basePath === "") out = out.replace(/(<[^<>]*\s(?:href|src|action)=)(["'])\/__baba_base__(?=[?#"'])/gi, "$1$2/");
-  return out.split(BASE_PATH_TOKEN).join(basePath).split(FORM_ENDPOINT_TOKEN).join(formEndpoint).split(BOOKING_URL_TOKEN).join(bookingUrlFor(formEndpoint));
+  out = out.split(BASE_PATH_TOKEN).join(basePath).split(FORM_ENDPOINT_TOKEN).join(formEndpoint).split(BOOKING_URL_TOKEN).join(bookingUrlFor(formEndpoint));
+  return withOwnFormEndpoint(out, formEndpoint);
+}
+
+/**
+ * A site whose forms were written with this site's form address in full (an agent copied the address
+ * of the moment, e.g. "https://<an old Baba address>/api/forms/<slug>") or without the host
+ * ("/api/forms/<slug>", which posts to the wrong place on a preview): pointed at the real address, so the
+ * forms keep working when Baba's address changes. Only this site's own slug; anything else is left as it
+ * is (and the live check reports it).
+ */
+function withOwnFormEndpoint(text: string, formEndpoint: string) {
+  const slug = /\/api\/forms\/([a-z0-9]+)$/.exec(formEndpoint)?.[1];
+  if (!slug || !text.includes(`/api/forms/${slug}`)) return text;
+  return text.replace(new RegExp(`(?:https?://[a-z0-9.-]+(?::\\d+)?)?/api/forms/${slug}(?![a-z0-9])`, "gi"), formEndpoint);
 }
 
 /** "/api/forms/<slug>" (or the full address) → "/book/<slug>" on the same address. */
@@ -175,6 +189,25 @@ function fillNextHtml(html: string, opts: PlaceholderValues) {
  */
 export function missingBasePath(indexHtml: string) {
   return /(?:src|href)=["']\/_(?:next|expo)\//.test(indexHtml) && !indexHtml.includes(BASE_PATH_TOKEN);
+}
+
+/**
+ * Next.js pages whose page data is missing from the site: the .txt files (index.txt, about.txt,
+ * about/__next._tree.txt, ...) Next.js writes next to each page. A zip without them (December 2026: an
+ * agent left them out) makes every link reload the whole page and fills the live check with 404s.
+ * Returns the missing file names (the <page>.txt of each page that has neither file).
+ */
+export function missingPageData(pages: { path: string; html: string }[], paths: string[]) {
+  const have = new Set(paths);
+  const missing: string[] = [];
+  for (const { path, html } of pages) {
+    if (!/\.html?$/i.test(path) || !html.includes("self.__next_f.push(")) continue;
+    const route = path.replace(/\.html?$/i, "");
+    if (route.split("/").some((part) => /^(?:_|\+)|^(?:404|500)$/.test(part))) continue;
+    const folder = route === "index" ? "" : route.replace(/\/index$/, "");
+    if (!have.has(`${route}.txt`) && !have.has(`${folder ? `${folder}/` : ""}__next._tree.txt`)) missing.push(`${route}.txt`);
+  }
+  return missing;
 }
 
 const PREVIEW_BANNER =
