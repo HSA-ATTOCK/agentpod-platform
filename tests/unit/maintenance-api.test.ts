@@ -73,9 +73,9 @@ test("only these routes work without a signed-in person, and each was decided on
   const signedIn = /getAppContext\(|babaGate\(|adminGate\(/;
   const open = routes.filter((r) => !signedIn.test(r.source)).map((r) => r.name).sort();
   // health: the load balancer; errors: error reports; forms and visits: customers' live websites; billing/webhook:
-  // Stripe; waitlist and contact: the public pages: these keep working. hooks, cron and Meta's WhatsApp
+  // Stripe; waitlist and contact: the public pages; status: the public status page (it shows the maintenance): these keep working. hooks, cron and Meta's WhatsApp
   // webhook, and client review comments: paused (below).
-  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "review/[token]", "visits/[slug]", "waitlist", "whatsapp/webhook/[hook]"]);
+  assert.deepEqual(open, ["billing/webhook", "contact", "cron/briefings", "cron/workflows", "errors", "forms/[slug]", "health", "hooks/[token]", "review/[token]", "status", "visits/[slug]", "waitlist", "whatsapp/webhook/[hook]"]);
 });
 
 test("while maintenance is on, webhooks and scheduled runs wait; tasks already running carry on", () => {

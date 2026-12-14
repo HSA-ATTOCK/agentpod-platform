@@ -83,6 +83,10 @@ export function startScheduler() {
       void import("@/lib/seo/seo-watch")
         .then(({ runDueSeoWatch }) => runDueSeoWatch())
         .catch((error) => console.error("[seo watch] check failed:", error));
+      // The status page's own check (every 5 minutes, it skips the other ticks)
+      void import("@/lib/platform/status")
+        .then(({ recordStatusCheck }) => recordStatusCheck())
+        .catch((error) => console.error("[status] check failed:", error));
     }
   };
   // First check shortly after start-up (catches runs missed while the app was off)

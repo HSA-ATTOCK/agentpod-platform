@@ -4,6 +4,7 @@ import { runDueDigests } from "@/lib/briefing/digest";
 import { runDueMonthlyReports } from "@/lib/briefing/monthly";
 import { runDueAdminReports } from "@/lib/platform/admin-weekly";
 import { runDueSeoWatch } from "@/lib/seo/seo-watch";
+import { recordStatusCheck } from "@/lib/platform/status";
 import { runDueSocialPosts } from "@/lib/integrations/social";
 import { pruneOldChats } from "@/lib/baba/retention-job";
 
@@ -20,6 +21,11 @@ export async function GET(request: Request) {
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
   const ok = Boolean(secret) && Buffer.byteLength(given) === Buffer.byteLength(secret!) && timingSafeEqual(Buffer.from(given), Buffer.from(secret!));
   if (!ok) return Response.json({ error: "Unauthorized." }, { status: 401 });
+  // The status page's own check (every 5 minutes) runs alongside the rest
+  const statusCheck = recordStatusCheck().catch((error) => {
+    console.error("[status] check failed:", error);
+    return { recorded: false };
+  });
   const [briefings, digests, monthly, adminReports, seoWatch, social, oldChats] = await Promise.all([
     runDueBriefings(),
     runDueDigests(),
@@ -38,5 +44,6 @@ export async function GET(request: Request) {
       return 0;
     }),
   ]);
-  return Response.json({ sent: briefings.sent, digests: digests.sent, monthly: monthly.sent, adminReports: adminReports.sent, seoWatch: seoWatch.sent, posted: social.posted, postFailures: social.failed, oldChatsDeleted: oldChats });
+  const { recorded: statusChecked } = await statusCheck;
+  return Response.json({ statusChecked, sent: briefings.sent, digests: digests.sent, monthly: monthly.sent, adminReports: adminReports.sent, seoWatch: seoWatch.sent, posted: social.posted, postFailures: social.failed, oldChatsDeleted: oldChats });
 }

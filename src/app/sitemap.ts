@@ -19,6 +19,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     routes.videos,
     routes.about,
     routes.contact,
+    routes.status,
     routes.terms,
     routes.privacy,
     routes.signUp,

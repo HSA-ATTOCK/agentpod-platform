@@ -621,6 +621,10 @@ Run `supabase/migrations/20270121090000_spend_guards.sql` in the Supabase SQL ed
 
 Run `supabase/migrations/20270122090000_seo_watch.sql` in the Supabase SQL editor (it adds `seo_watch`: whether each workspace gets the weekly SEO email, the Monday it last went out and last week's problem list, to say what's new and fixed; safe to run more than once). Until then the website page's **SEO check** still works, but no weekly emails go out (one warning in the log). After it, every Monday from 08:00 in the time zone of each workspace's first owner, workspaces with a website get a bell notice and an email to their owners and admins, from the built-in timer or `GET /api/cron/briefings` (its answer now has `seoWatch`). Google Search Console numbers are included when the workspace's Google account has Search Console access (up to 3 properties; numbers end 4 days ago because Google's settle late). No AI. Code: `src/lib/seo/seo-watch.ts`, `seo-watch-core.ts`.
 
+### C39. Public status page (2027-01)
+
+Run `supabase/migrations/20270123090000_status_page.sql` in the Supabase SQL editor (it adds `status_notices`, notices platform admins post, and `status_days`, one row a day for the database and AI work with how many of the 5-minute checks passed; safe to run more than once). Until then `/status` still shows the live checks, without notices or history (one warning in the log). The check runs on the built-in timer, or with each call to `GET /api/cron/briefings` (its answer now has `statusChecked`); it is skipped if the last one was under 5 minutes ago on that server. `/status` and `/api/status` need no sign-in and keep working during maintenance. Point an outside uptime monitor at `/api/health` as before; `/status` is for people. Code: `src/lib/platform/status.ts`, `status-core.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

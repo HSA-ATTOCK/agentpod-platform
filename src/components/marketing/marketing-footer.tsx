@@ -21,6 +21,7 @@ const linkColumns = [
     links: [
       { label: "About", href: routes.about },
       { label: "Contact", href: routes.contact },
+      { label: "Status", href: routes.status },
     ],
   },
   {

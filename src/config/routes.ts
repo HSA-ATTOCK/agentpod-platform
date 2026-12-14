@@ -20,6 +20,8 @@ export const routes = {
   videos: "/videos",
   about: "/about",
   contact: "/contact",
+  /** Public: how Baba is working right now. */
+  status: "/status",
 
   // Auth
   signIn: "/sign-in",
