@@ -1,0 +1,58 @@
+name: Nightly pause test
+
+# Every night: a real chat on the live site that pauses at its spending cap, is reloaded while
+# paused, continues, and is reloaded again while Baba works (npm run smoke:pause, tests/smoke/pause.mjs).
+# Costs a few cents of Claude usage (Haiku 5.5 · Low). It lowers the smoke test workspace's cap per
+# conversation to $0.01 for a minute and always puts it back.
+#
+# Set up once (otherwise each night just says it's skipped):
+#   - repository variable: SMOKE_URL (the live app, e.g. https://app.example.com)
+#   - repository secrets:  SMOKE_EMAIL, SMOKE_PASSWORD (from npm run smoke:setup, as for deploy.yml)
+# A failed night shows as a red run in Actions (GitHub emails the repository's watchers) with the
+# failure screenshot attached.
+on:
+  schedule:
+    - cron: "43 2 * * *" # 02:43 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-pause
+  cancel-in-progress: false
+
+jobs:
+  pause:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      READY: ${{ vars.SMOKE_URL != '' && secrets.SMOKE_EMAIL != '' && secrets.SMOKE_PASSWORD != '' }}
+      SMOKE_URL: ${{ vars.SMOKE_URL }}
+      SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+      SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
+    steps:
+      - name: Not set up (skipping)
+        if: env.READY != 'true'
+        run: echo "Add the repository variable SMOKE_URL and the secrets SMOKE_EMAIL and SMOKE_PASSWORD (npm run smoke:setup) to run the nightly pause test."
+      - uses: actions/checkout@v4
+        if: env.READY == 'true'
+      - uses: actions/setup-node@v4
+        if: env.READY == 'true'
+        with:
+          node-version: 22
+          cache: npm
+      - if: env.READY == 'true'
+        run: npm ci
+      - if: env.READY == 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Pause, reload, Continue, reload
+        if: env.READY == 'true'
+        run: npm run smoke:pause
+      - name: Keep the failure screenshot
+        if: failure() && env.READY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pause-test-failure
+          path: test-results/
+          retention-days: 7
