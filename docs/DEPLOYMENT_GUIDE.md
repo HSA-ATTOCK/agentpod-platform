@@ -638,6 +638,16 @@ Run `supabase/migrations/20270124090000_backup_checks.sql` in the Supabase SQL e
 - **Restore test:** one was noted with **I tested a restore** in the last 92 days (see `docs/BACKUP_AND_RECOVERY.md`).
 Results are saved and shown when the page opens; audit log `platform.backup_check`, `platform.restore_drill`. Code: `src/lib/platform/backup-check.ts`, `backup-check-core.ts`.
 
+### C41. Pay as you go through Stripe (2027-01)
+
+Optional: charge workspaces for their AI use on top of a plan's price, on the same Stripe invoices.
+1. Run `supabase/migrations/20270125090000_usage_billing.sql` in the Supabase SQL editor (it adds a margin and an included amount to plans, the billing period start and the pay-as-you-go item to `workspace_billing`, and `usage_reports`, each amount sent to Stripe; safe to run more than once). Until it's run, billing works as before and pay as you go stays off.
+2. In Stripe: **Billing → Meters → Create meter**, event name `baba_usage_cents`, aggregation **Sum** (value key `value`, customer key `stripe_customer_id`). Then **Product catalog → Add product** (for example "AI use") with a **usage-based** price of **$0.01 per unit** on that meter, in the same currency as your plans. 1 unit = 1 cent charged.
+3. On the server set `STRIPE_USAGE_PRICE_ID` to that price's ID (and `STRIPE_USAGE_EVENT` only if you named the meter's event differently), next to `STRIPE_SECRET_KEY`. Keys go in the secrets store, never in chat or git.
+4. In **Admin → Plans**, give each plan that should charge for use a **margin on AI use (%)** and, if you like, **AI use included each period (USD)**. Empty margin = no pay as you go on that plan.
+
+Charge for a billing period = (AI cost at list prices − the included amount) × (1 + margin), rounded down to whole cents. New checkouts get the pay-as-you-go price as a second item; existing subscriptions get it added (no proration) the first time usage is sent. Every 5 minutes (built-in timer, or `GET /api/cron/briefings`, whose answer now has `usageSent` and `usageFailed`) Baba sends each paying workspace's increase since the last report to the meter, with an id made from the workspace, the period and the amount already sent, so a retry or a second server is counted once by Stripe. A step Stripe didn't take stays pending (with the error) and goes again next time with the same id. When a period ends, usage from its last minutes is still sent for 50 minutes, dated inside that period (Stripe keeps the invoice open about an hour). Customers see the running charge on **Usage & billing**; spending limits still apply. Note: Stripe's customer portal may not offer **Switch plan** for subscriptions with two items; change those in the Stripe dashboard. Code: `src/lib/billing/usage-billing.ts`, `usage-billing-core.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

@@ -27,6 +27,11 @@ async function Content() {
           <Td>
             {p.price_label || <span className="text-subtle">Not set</span>}
             <p className="text-[11px] text-subtle">{p.stripe_price_id ? "Online payment on" : "No Stripe price"}</p>
+            {p.usage_markup_percent !== null && p.usage_markup_percent !== undefined && (
+              <p className="text-[11px] text-subtle">
+                Pay as you go: AI cost +{p.usage_markup_percent}%{Number(p.included_usage_usd) > 0 ? `, first $${Number(p.included_usage_usd)} included` : ""}
+              </p>
+            )}
           </Td>
           <Td className="text-xs">
             ${Number(p.monthly_limit_usd)}/month

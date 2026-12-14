@@ -47,6 +47,7 @@ export const DATABASE_UPDATES: { file: string; tables: string[] }[] = [
   { file: "20270122090000_seo_watch.sql", tables: ["seo_watch"] },
   { file: "20270123090000_status_page.sql", tables: ["status_notices", "status_days"] },
   { file: "20270124090000_backup_checks.sql", tables: ["backup_checks"] },
+  { file: "20270125090000_usage_billing.sql", tables: ["usage_reports"] },
 ];
 
 /** True when Supabase says a table doesn't exist (its database update hasn't been run). */

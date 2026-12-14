@@ -2193,6 +2193,8 @@ export type Database = {
           task_cap_usd: number
           updated_at: string
           stripe_price_id: string | null
+          usage_markup_percent: number | null
+          included_usage_usd: number
         }
         Insert: {
           active?: boolean
@@ -2214,6 +2216,8 @@ export type Database = {
           task_cap_usd?: number
           updated_at?: string
           stripe_price_id?: string | null
+          usage_markup_percent?: number | null
+          included_usage_usd?: number
         }
         Update: {
           active?: boolean
@@ -2235,6 +2239,8 @@ export type Database = {
           task_cap_usd?: number
           updated_at?: string
           stripe_price_id?: string | null
+          usage_markup_percent?: number | null
+          included_usage_usd?: number
         }
         Relationships: []
       }
@@ -2385,10 +2391,54 @@ export type Database = {
         }
         Relationships: []
       }
+      usage_reports: {
+        Row: {
+          id: string
+          workspace_id: string
+          period_start: string
+          period_end: string
+          from_cents: number
+          to_cents: number
+          identifier: string
+          status: string
+          error: string | null
+          created_at: string
+          sent_at: string | null
+        }
+        Insert: {
+          id?: string
+          workspace_id: string
+          period_start: string
+          period_end: string
+          from_cents: number
+          to_cents: number
+          identifier: string
+          status?: string
+          error?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Update: {
+          id?: string
+          workspace_id?: string
+          period_start?: string
+          period_end?: string
+          from_cents?: number
+          to_cents?: number
+          identifier?: string
+          status?: string
+          error?: string | null
+          created_at?: string
+          sent_at?: string | null
+        }
+        Relationships: []
+      }
       workspace_billing: {
         Row: {
           cancel_at_period_end: boolean
           current_period_end: string | null
+          current_period_start: string | null
+          usage_item_id: string | null
           plan_id: string | null
           status: string | null
           stripe_customer_id: string | null
@@ -2399,6 +2449,8 @@ export type Database = {
         Insert: {
           cancel_at_period_end?: boolean
           current_period_end?: string | null
+          current_period_start?: string | null
+          usage_item_id?: string | null
           plan_id?: string | null
           status?: string | null
           stripe_customer_id?: string | null
@@ -2409,6 +2461,8 @@ export type Database = {
         Update: {
           cancel_at_period_end?: boolean
           current_period_end?: string | null
+          current_period_start?: string | null
+          usage_item_id?: string | null
           plan_id?: string | null
           status?: string | null
           stripe_customer_id?: string | null

@@ -9,7 +9,7 @@ import { isEmailConfigured, sendEmail } from "@/lib/email/mailer";
 import { accountDecisionEmail, adminPasswordResetEmail } from "@/lib/email/templates";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
-import { cancelSubscriptionsFor } from "@/lib/billing/stripe";
+import { cancelSubscriptionsFor, isMissingColumn } from "@/lib/billing/stripe";
 import { emailMaintenanceVisitors } from "./maintenance";
 import { deleteWorkspaceCompletely } from "./workspace-delete";
 import type { ExternalModel } from "@/lib/ai/gateway";
@@ -226,6 +226,9 @@ export type PlanInput = {
   description: string;
   priceLabel: string;
   stripePriceId: string | null;
+  /** Pay as you go: margin on AI use in % (null = off) and the AI cost included each billing period. */
+  usageMarkupPercent: number | null;
+  includedUsageUsd: number;
   monthlyLimitUsd: number;
   dailyLimitUsd: number | null;
   taskCapUsd: number;
@@ -265,11 +268,18 @@ export async function savePlan(ctx: AdminContext, input: PlanInput) {
     const { data: clash } = await others.limit(1);
     if (clash?.length) throw new AdminError(`The plan "${clash[0].name}" already uses that Stripe price. Each plan needs its own price.`);
   }
-  const { data, error } = input.id
-    ? await ctx.db.from("subscription_plans").update(row).eq("id", input.id).select("id").single()
-    : await ctx.db.from("subscription_plans").insert(row).select("id").single();
-  if (error) throw new AdminError(error.code === "23505" ? "A plan with that key already exists." : error.message);
-  await audit({ ...actor(ctx), action: input.id ? "plan.updated" : "plan.created", targetType: "plan", targetId: data.id, details: row });
+  const write = (values: typeof row & { usage_markup_percent?: number | null; included_usage_usd?: number }) =>
+    input.id
+      ? ctx.db.from("subscription_plans").update(values).eq("id", input.id).select("id").single()
+      : ctx.db.from("subscription_plans").insert(values).select("id").single();
+  let { data, error } = await write({ ...row, usage_markup_percent: input.usageMarkupPercent, included_usage_usd: input.includedUsageUsd });
+  if (isMissingColumn(error)) {
+    // Before the usage billing database update: fine, unless pay as you go was asked for
+    if (input.usageMarkupPercent !== null || input.includedUsageUsd > 0) throw new AdminError("Pay as you go needs the database update 20270125090000_usage_billing.sql. Run it, then save again.");
+    ({ data, error } = await write(row));
+  }
+  if (error || !data) throw new AdminError(error?.code === "23505" ? "A plan with that key already exists." : (error?.message ?? "Couldn't save the plan."));
+  await audit({ ...actor(ctx), action: input.id ? "plan.updated" : "plan.created", targetType: "plan", targetId: data.id, details: { ...row, usage_markup_percent: input.usageMarkupPercent, included_usage_usd: input.includedUsageUsd } });
   // The public pricing (home page, /pricing) shows the new details
   revalidateTag("public-plans", "max");
 }

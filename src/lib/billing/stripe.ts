@@ -10,6 +10,12 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
  * (stripe_price_id), never in code.
  */
 
+/** True when a column a query names doesn't exist yet (its database update hasn't been run). */
+export function isMissingColumn(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false;
+  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the '.*' column/i.test(error.message ?? "");
+}
+
 export function isStripeConfigured() {
   return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);
 }
@@ -38,7 +44,10 @@ export function formEncode(params: Record<string, unknown>, prefix = ""): string
   return out;
 }
 
-async function stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
+export type StripeCall = <T>(method: "GET" | "POST" | "DELETE", path: string, params?: Record<string, unknown>, idempotencyKey?: string) => Promise<T>;
+
+/** One Stripe REST call (form-encoded); Stripe's errors become BillingError. */
+export async function stripeRequest<T>(method: "GET" | "POST" | "DELETE", path: string, params: Record<string, unknown> = {}, idempotencyKey?: string): Promise<T> {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) throw new BillingError("Online payment isn't set up yet.");
   const body = formEncode(params).join("&");
@@ -56,6 +65,7 @@ async function stripe<T>(method: "GET" | "POST" | "DELETE", path: string, params
   if (!res.ok) throw new BillingError(data.error?.message ?? `Stripe error (${res.status}).`, res.status, data.error?.code);
   return data;
 }
+const stripe = stripeRequest;
 
 /** Admin → Self-test: a read-only call that proves the key works (it reads the balance, changes nothing). */
 export async function stripeReachable() {
@@ -114,13 +124,23 @@ export async function createCheckout(input: { workspaceId: string; workspaceName
   if (billing?.status && LIVE_SUBSCRIPTION.includes(billing.status)) {
     throw new BillingError("This workspace already has a subscription. Use Manage billing to switch plan, so you aren't charged twice.");
   }
-  const { data: plan } = await db.from("subscription_plans").select("id, name, stripe_price_id, active, is_public").eq("id", input.planId).maybeSingle();
+  const first = await db.from("subscription_plans").select("id, name, stripe_price_id, active, is_public, usage_markup_percent").eq("id", input.planId).maybeSingle();
+  let plan = first.data;
+  // Before the usage billing database update: plans have no margin yet
+  if (isMissingColumn(first.error)) {
+    const { data } = await db.from("subscription_plans").select("id, name, stripe_price_id, active, is_public").eq("id", input.planId).maybeSingle();
+    plan = data ? { ...data, usage_markup_percent: null } : null;
+  }
   if (!plan?.active || !plan.is_public || !plan.stripe_price_id) throw new BillingError("That plan can't be bought online.");
   const customer = await customerFor(input.workspaceId, input.workspaceName, input.email);
   const session = await stripe<{ url: string }>("POST", "/checkout/sessions", {
     mode: "subscription",
     customer,
-    line_items: [{ price: plan.stripe_price_id, quantity: 1 }],
+    // Plans with a margin on AI use also get the pay-as-you-go price (no quantity: Stripe's meter counts it)
+    line_items: [
+      { price: plan.stripe_price_id, quantity: 1 },
+      ...(plan.usage_markup_percent !== null && plan.usage_markup_percent !== undefined && process.env.STRIPE_USAGE_PRICE_ID ? [{ price: process.env.STRIPE_USAGE_PRICE_ID }] : []),
+    ],
     success_url: `${input.origin}/usage?billing=success`,
     cancel_url: `${input.origin}/usage?billing=cancelled`,
     client_reference_id: input.workspaceId,
@@ -188,8 +208,9 @@ type Subscription = {
   customer: string;
   status: string;
   cancel_at_period_end: boolean;
+  current_period_start?: number;
   current_period_end?: number;
-  items: { data: { price: { id: string }; current_period_end?: number }[] };
+  items: { data: { id: string; price: { id: string }; current_period_start?: number; current_period_end?: number }[] };
   metadata: Record<string, string>;
 };
 
@@ -214,7 +235,11 @@ async function applySubscription(sub: Subscription, deleted = false) {
   // The workspace was deleted (its billing record went with it): nothing left to update
   const { data: workspace } = await db.from("workspaces").select("id").eq("id", workspaceId).maybeSingle();
   if (!workspace) return;
-  const priceId = sub.items.data[0]?.price.id;
+  // The plan's own price, not the pay-as-you-go one (usage billing adds that as a second item)
+  const usagePrice = process.env.STRIPE_USAGE_PRICE_ID;
+  const planItem = sub.items.data.find((item) => item.price.id !== usagePrice) ?? sub.items.data[0];
+  const usageItem = usagePrice ? sub.items.data.find((item) => item.price.id === usagePrice) : undefined;
+  const priceId = planItem?.price.id;
   const active = !deleted && ["active", "trialing", "past_due"].includes(sub.status);
   // The price is what the customer pays now (it changes when they switch plan in Stripe's portal)
   const { data: plans } = priceId ? await db.from("subscription_plans").select("id, name, active").eq("stripe_price_id", priceId).limit(5) : { data: [] };
@@ -223,9 +248,10 @@ async function applySubscription(sub: Subscription, deleted = false) {
     // Throwing makes Stripe send the event again later, so it's applied once the plan is fixed
     throw new Error(`No plan uses the Stripe price ${priceId ?? "(none)"}. Add it to a plan in Admin → Plans.`);
   }
-  const periodEnd = sub.current_period_end ?? sub.items.data[0]?.current_period_end;
+  const periodEnd = sub.current_period_end ?? planItem?.current_period_end;
+  const periodStart = sub.current_period_start ?? planItem?.current_period_start;
 
-  const { error: billingError } = await db.from("workspace_billing").upsert({
+  const record = {
     workspace_id: workspaceId,
     stripe_customer_id: sub.customer,
     stripe_subscription_id: sub.id,
@@ -234,7 +260,14 @@ async function applySubscription(sub: Subscription, deleted = false) {
     current_period_end: periodEnd ? new Date(periodEnd * 1000).toISOString() : null,
     cancel_at_period_end: sub.cancel_at_period_end,
     updated_at: new Date().toISOString(),
+  };
+  let { error: billingError } = await db.from("workspace_billing").upsert({
+    ...record,
+    current_period_start: periodStart ? new Date(periodStart * 1000).toISOString() : null,
+    usage_item_id: usageItem?.id ?? null,
   });
+  // Before the usage billing database update: save what the table has room for
+  if (isMissingColumn(billingError)) ({ error: billingError } = await db.from("workspace_billing").upsert(record));
   // Throwing leaves the event unrecorded, so Stripe sends it again
   if (billingError) throw new Error(`Couldn't save the subscription: ${billingError.message}`);
   // The plan sets the workspace's limits (the admin's overrides stay as they are)

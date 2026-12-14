@@ -83,6 +83,10 @@ export function startScheduler() {
       void import("@/lib/seo/seo-watch")
         .then(({ runDueSeoWatch }) => runDueSeoWatch())
         .catch((error) => console.error("[seo watch] check failed:", error));
+      // Pay-as-you-go use to Stripe's meter (only when STRIPE_USAGE_PRICE_ID is set)
+      void import("@/lib/billing/usage-billing")
+        .then(({ runUsageBilling }) => runUsageBilling())
+        .catch((error) => console.error("[usage billing] failed:", error));
       // The status page's own check (every 5 minutes, it skips the other ticks)
       void import("@/lib/platform/status")
         .then(({ recordStatusCheck }) => recordStatusCheck())

@@ -413,6 +413,9 @@ export type PlanRow = {
   description: string;
   price_label: string;
   stripe_price_id: string | null;
+  /** Pay as you go: margin on AI use (null = off) and the AI cost included each period (missing before the database update). */
+  usage_markup_percent?: number | null;
+  included_usage_usd?: number;
   monthly_limit_usd: number;
   daily_limit_usd: number | null;
   task_cap_usd: number;
@@ -453,6 +456,8 @@ function planForm(p: PlanRow | typeof EMPTY_PLAN) {
     description: p.description,
     priceLabel: p.price_label,
     stripePriceId: p.stripe_price_id ?? "",
+    usageMarkup: p.usage_markup_percent?.toString() ?? "",
+    includedUsage: p.included_usage_usd ? String(Number(p.included_usage_usd)) : "",
     monthly: String(p.monthly_limit_usd),
     daily: p.daily_limit_usd?.toString() ?? "",
     cap: String(p.task_cap_usd),
@@ -485,6 +490,8 @@ export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
         description: f.description,
         priceLabel: f.priceLabel,
         stripePriceId: f.stripePriceId,
+        usageMarkupPercent: f.usageMarkup,
+        includedUsageUsd: f.includedUsage,
         monthlyLimitUsd: f.monthly,
         dailyLimitUsd: f.daily || null,
         taskCapUsd: f.cap,
@@ -524,6 +531,13 @@ export function PlanEditor({ plan, label }: { plan?: PlanRow; label: string }) {
           <Input id="p-desc" label="Description" value={f.description} onChange={set("description")} />
           <Input id="p-price" label="Price shown to customers (e.g. $49 / month)" value={f.priceLabel} onChange={set("priceLabel")} />
           <Input id="p-stripe" label="Stripe Price ID (for online payment; optional)" placeholder="price_…" value={f.stripePriceId} onChange={set("stripePriceId")} />
+          <div className="grid grid-cols-2 gap-3">
+            <Input id="p-usage-markup" label="Pay as you go: margin on AI use (%)" inputMode="numeric" value={f.usageMarkup} onChange={set("usageMarkup")} placeholder="Off" />
+            <Input id="p-usage-included" label="AI use included each period (USD)" inputMode="decimal" value={f.includedUsage} onChange={set("includedUsage")} placeholder="0" />
+          </div>
+          <p className="text-xs text-subtle">
+            With a margin, AI use above the included amount is charged on the plan&apos;s Stripe invoices: AI cost × (1 + margin). Empty = no pay as you go. Needs STRIPE_USAGE_PRICE_ID on the server.
+          </p>
           <div className="grid grid-cols-2 gap-3">
             <Input id="p-monthly" label="Monthly limit (USD)" inputMode="decimal" value={f.monthly} onChange={set("monthly")} />
             <Input id="p-daily" label="Daily limit (USD)" inputMode="decimal" value={f.daily} onChange={set("daily")} placeholder="None" />

@@ -5,6 +5,7 @@ import { Alert } from "@/components/ui/alert";
 import { Card } from "@/components/ui/card";
 import { LocalTime } from "@/components/ui/local-time";
 import { isStripeConfigured, listInvoices, LIVE_SUBSCRIPTION } from "@/lib/billing/stripe";
+import { usageSummary } from "@/lib/billing/usage-billing";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageSkeleton } from "@/components/ui/page-skeleton";
 import { formatCents } from "@/lib/format";
@@ -43,7 +44,7 @@ async function PageContent({ searchParams }: { searchParams: Promise<{ billing?:
   const todayStart = new Date();
   todayStart.setUTCHours(0, 0, 0, 0);
 
-  const [tasks, { count: workflows }, { count: connections }, { count: sites }, { data: members }, { data: plans }, { data: billing }, invoices] = await Promise.all([
+  const [tasks, { count: workflows }, { count: connections }, { count: sites }, { data: members }, { data: plans }, { data: billing }, invoices, payg] = await Promise.all([
     allRows((from, to) =>
       ctx.supabase.from("tasks").select("cost_cents, started_at, created_by, request").eq("workspace_id", ws.id).gte("started_at", monthStart.toISOString()).order("id").range(from, to),
     ),
@@ -54,6 +55,10 @@ async function PageContent({ searchParams }: { searchParams: Promise<{ billing?:
     ctx.supabase.from("subscription_plans").select("id, name, description, price_label, features, is_public, stripe_price_id").eq("is_public", true).order("sort"),
     ctx.supabase.from("workspace_billing").select("status, current_period_end, cancel_at_period_end, stripe_customer_id").eq("workspace_id", ws.id).maybeSingle(),
     listInvoices(ws.id),
+    usageSummary(ws.id).catch((error) => {
+      console.error("[usage billing] summary:", error instanceof Error ? error.message : error);
+      return null;
+    }),
   ]);
   const t = tasks;
   // A subscription that still bills (trial, payment due...) is changed in Stripe's portal, never bought again
@@ -91,6 +96,25 @@ async function PageContent({ searchParams }: { searchParams: Promise<{ billing?:
             )}
           </div>
           {stripe && manager && billing.stripe_customer_id && <BillingButton kind="portal" label="Manage billing" variant="secondary" />}
+        </Card>
+      )}
+      {payg && (
+        <Card className="space-y-2 p-5" data-testid="pay-as-you-go">
+          <p className="text-sm font-medium text-foreground">Pay as you go</p>
+          <p className="text-2xl font-semibold text-foreground">{formatCents(payg.chargeCents)}</p>
+          <p className="text-xs text-muted">
+            So far this billing period (since <LocalTime iso={payg.periodStart} format="date" />). Added to your invoice on <LocalTime iso={payg.periodEnd} format="date" />.
+          </p>
+          <ul className="space-y-1 text-sm text-muted">
+            <li>AI use at list prices: <span className="text-foreground">{formatCents(payg.costCents)}</span></li>
+            {payg.includedCents > 0 && (
+              <li>
+                Included in your plan: <span className="text-foreground">{formatCents(payg.includedCents)}</span>
+              </li>
+            )}
+            <li>Service charge on AI use above that: {payg.markupPercent}%</li>
+          </ul>
+          <p className="text-xs text-subtle">Updated every few minutes. Your spending limits below still apply.</p>
         </Card>
       )}
       <div className="grid gap-4 lg:grid-cols-2">

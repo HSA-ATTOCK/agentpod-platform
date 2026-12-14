@@ -143,6 +143,18 @@ export async function POST(request: Request) {
             if (v && !/^price_[A-Za-z0-9]+$/.test(v)) throw new AdminError("A Stripe Price ID looks like price_1Abc…");
             return v || null;
           })(),
+          usageMarkupPercent: (() => {
+            const v = count(body, "usageMarkupPercent");
+            if (v !== null && v > 500) throw new AdminError("The margin on AI use can be at most 500%.");
+            return v;
+          })(),
+          includedUsageUsd: (() => {
+            const v = body.includedUsageUsd;
+            if (v === null || v === "" || v === undefined) return 0;
+            const n = Number(v);
+            if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw new AdminError("The AI use included must be an amount of 0 or more.");
+            return Math.round(n * 100) / 100;
+          })(),
           monthlyLimitUsd: money(body, "monthlyLimitUsd"),
           dailyLimitUsd: money(body, "dailyLimitUsd", true),
           taskCapUsd: money(body, "taskCapUsd"),
