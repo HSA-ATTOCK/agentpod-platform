@@ -297,6 +297,10 @@ http
         res.writeHead(200, { "content-type": "application/octet-stream" });
         return res.end(file.endsWith(".html") ? `<!doctype html><title>${file}</title><a href="https://__baba_site__/">home</a><a href="/__baba_base__">start</a><a href="/__baba_base__/menu">menu</a><script src="/__baba_base__/_next/static/app.js"></script><form action="__BABA_FORM_ENDPOINT__"></form>` : `/* ${file} */`);
       }
+      // Listing the "sites" bucket (Admin → System health → Backups only checks that it can be read)
+      if (req.method === "POST" && p === "/storage/v1/object/list/sites") {
+        return json(res, 200, [...storedFiles.keys()].slice(0, 1).map((name) => ({ name, id: name, metadata: {} })));
+      }
       if (p.startsWith("/storage/v1/")) return json(res, 404, { error: "not found" });
       if (p.startsWith("/rest/v1/rpc/")) {
         const fn = p.slice("/rest/v1/rpc/".length);

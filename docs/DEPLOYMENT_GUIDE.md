@@ -625,6 +625,17 @@ Run `supabase/migrations/20270122090000_seo_watch.sql` in the Supabase SQL edito
 
 Run `supabase/migrations/20270123090000_status_page.sql` in the Supabase SQL editor (it adds `status_notices`, notices platform admins post, and `status_days`, one row a day for the database and AI work with how many of the 5-minute checks passed; safe to run more than once). Until then `/status` still shows the live checks, without notices or history (one warning in the log). The check runs on the built-in timer, or with each call to `GET /api/cron/briefings` (its answer now has `statusChecked`); it is skipped if the last one was under 5 minutes ago on that server. `/status` and `/api/status` need no sign-in and keep working during maintenance. Point an outside uptime monitor at `/api/health` as before; `/status` is for people. Code: `src/lib/platform/status.ts`, `status-core.ts`.
 
+### C40. One-click backup check (2027-01)
+
+Run `supabase/migrations/20270124090000_backup_checks.sql` in the Supabase SQL editor (it adds `backup_checks`: each run of the check with how many rows the main tables had, and each restore test an admin noted; safe to run more than once). Then **Admin → System health → Backups → Check backups** looks at, and only reads:
+- **Supabase's backups:** needs a Supabase access token on the server as `SUPABASE_ACCESS_TOKEN` (Supabase → Account → Access Tokens; put it in the secrets store with the other keys, never in chat or git). Without it, or with a database not on `<ref>.supabase.co`, this line is grey. Passes with Point-in-Time Recovery on, or a finished daily backup from the last 36 hours; fails with none (the Free plan has none) or an older one.
+- **Amount of data:** rows in `workspaces`, `platform_accounts`, `conversations`, `tasks`, `memory_entries`, `sites`, `integrations` and `workflows`; fails if any has more than 10% (and at least 5 rows) fewer than at the last check.
+- **Encryption key:** tries the key on the 25 newest saved connection secrets, and says whether `INTEGRATIONS_ENCRYPTION_KEY` is set (without it the key comes from `SUPABASE_SECRET_KEY`, so changing that disconnects every connection).
+- **Website files:** the `sites` Storage bucket can be read (not part of Supabase's database backups).
+- **Live websites:** with the AWS setup, versioning is on for `SITES_S3_BUCKET` (the server's AWS role needs `s3:GetBucketVersioning` on that bucket: run `terraform apply` once to add it, or add it by hand).
+- **Restore test:** one was noted with **I tested a restore** in the last 92 days (see `docs/BACKUP_AND_RECOVERY.md`).
+Results are saved and shown when the page opens; audit log `platform.backup_check`, `platform.restore_drill`. Code: `src/lib/platform/backup-check.ts`, `backup-check-core.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

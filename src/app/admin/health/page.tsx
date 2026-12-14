@@ -7,6 +7,7 @@ import { SelfTest } from "@/components/admin/self-test";
 import { StuckChats } from "@/components/admin/stuck-chats";
 import { WeeklyReport } from "@/components/admin/weekly-report";
 import { StatusNotices } from "@/components/admin/status-notices";
+import { BackupCheck } from "@/components/admin/backup-check";
 import { AdminTable, Section, Td } from "@/components/admin/admin-table";
 import { LocalTime } from "@/components/ui/local-time";
 import { requirePlatformAdmin } from "@/lib/platform/admin";
@@ -42,6 +43,9 @@ async function Content() {
       </Section>
       <Section title="Errors" description="Every server error, browser error and failed task is saved in Admin → Errors with the details (no emails). Send a test to check it shows up.">
         <ErrorEmailTest status={errorAlertsStatus()} />
+      </Section>
+      <Section title="Backups" description="One click to check the backups are there and nothing was lost, and a note each time a restore was tested.">
+        <BackupCheck />
       </Section>
       <Section title="Status page" description="The public page at /status: live checks, 30 days of history and your notices.">
         <StatusNotices />

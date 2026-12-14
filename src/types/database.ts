@@ -328,6 +328,12 @@ export type Database = {
         Update: { id?: string; title?: string; body?: string; level?: string; started_at?: string; resolved_at?: string | null; created_by?: string | null; updated_at?: string }
         Relationships: []
       }
+      backup_checks: {
+        Row: { id: string; kind: string; ok: boolean | null; results: Json; counts: Json | null; note: string | null; created_by: string | null; created_at: string }
+        Insert: { id?: string; kind?: string; ok?: boolean | null; results?: Json; counts?: Json | null; note?: string | null; created_by?: string | null; created_at?: string }
+        Update: { id?: string; kind?: string; ok?: boolean | null; results?: Json; counts?: Json | null; note?: string | null; created_by?: string | null; created_at?: string }
+        Relationships: []
+      }
       status_days: {
         Row: { day: string; component: string; checks: number; failures: number; updated_at: string }
         Insert: { day: string; component: string; checks?: number; failures?: number; updated_at?: string }

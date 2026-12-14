@@ -329,6 +329,11 @@ data "aws_iam_policy_document" "publish_sites" {
       values   = ["p/*"]
     }
   }
+  # Admin → System health → Backups: checks that old versions of files are kept
+  statement {
+    actions   = ["s3:GetBucketVersioning"]
+    resources = [aws_s3_bucket.sites.arn]
+  }
   statement {
     actions   = ["cloudfront:CreateInvalidation", "cloudfront:GetDistribution"]
     resources = ["arn:aws:cloudfront::${data.aws_caller_identity.current.account_id}:distribution/*"]

@@ -39,4 +39,8 @@
 | Recovery point (data you might lose) | ≤ 24 h with daily backups; minutes with Point-in-Time Recovery |
 | Recovery time (back online) | ≤ 4 h: new Supabase project from backup + `terraform apply` + deploy |
 
-Test a restore at least every quarter into a scratch project and note how long it took.
+Test a restore at least every quarter into a scratch project and note how long it took: in **Admin → System health → Backups**, type the note and press **I tested a restore**.
+
+## Checking the backups
+
+**Admin → System health → Backups → Check backups** checks, in one click and without changing anything: that Supabase has a finished backup from the last 36 hours or Point-in-Time Recovery (needs `SUPABASE_ACCESS_TOKEN` on the server), that no main table has much less data than at the last check, that the encryption key still opens saved connection secrets, that the `sites` Storage bucket can be read, that the live websites' S3 bucket keeps old versions, and that a restore was tested in the last 92 days. Run it after a deploy, after changing keys, and whenever something looks missing.
