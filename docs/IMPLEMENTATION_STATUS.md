@@ -1,6 +1,6 @@
 # Implementation status
 
-The product measured against the Master PRD ("Project Nexus"). Updated 26 Nov 2026.
+The product measured against the Master PRD ("Project Nexus"). Updated 14 Dec 2026.
 
 **Statuses**
 - **VERIFIED**: built and tested end to end (browser tests against the real database, or unit/database tests).
@@ -162,6 +162,21 @@ Everything marked IMPLEMENTED turns on when its settings are added (see `.env.ex
 | "Baba is back" email after maintenance, only to people who tried to use Baba during it | PARTIAL: email and wiring unit-tested, database part tested on a copy of Postgres; not yet tried end to end with real sign-ins and Gmail |
 | Backup/restore runbook | IMPLEMENTED (`docs/BACKUP_AND_RECOVERY.md`); restores not rehearsed |
 | Independent security assessment / SOC 2 | NOT_STARTED (needs an outside auditor) |
+
+## January 2027 additions
+
+Tested against the stand-in database and stand-in services (unit tests, end-to-end scripts, deliberate-bug checks and browser checks on laptop and phone). None were run against the live outside service from the development container. Each needs its database update (`DEPLOYMENT_GUIDE.md` part C) before it switches on.
+
+| Feature | Status | Notes |
+|---|---|---|
+| Website analytics without cookies, version compare, form reply drafts, SEO check and weekly SEO email, Google review reply drafts, multi-language websites | IMPLEMENTED | Drafts and translations use Claude Haiku; not run with a real Claude key here. |
+| Public status page (`/status`) | VERIFIED | Notices and 30-day history need `20270123090000_status_page.sql`. |
+| Spending guard, weekly admin report, one-click backup check | VERIFIED | Supabase's own backups need `SUPABASE_ACCESS_TOKEN`; S3 versioning needs the AWS permission in Terraform. |
+| Pause at the cap: choose an amount, automatic top-up, cost warning, nightly real pause test | IMPLEMENTED | The nightly test needs `SMOKE_URL`, `SMOKE_EMAIL`, `SMOKE_PASSWORD`. |
+| Chat to workflow, comments, team templates, chat retention | VERIFIED | |
+| Exact website copy with live progress card | IMPLEMENTED | The final hand-over to Claude needs a real key. |
+| Pay as you go through Stripe | IMPLEMENTED | Tested with a stand-in Stripe; needs a Stripe meter and `STRIPE_USAGE_PRICE_ID`. |
+| Two-person approval for risky steps | VERIFIED | Needs `20270126090000_two_person_approval.sql`. |
 
 ## What's needed from you to switch everything on
 
