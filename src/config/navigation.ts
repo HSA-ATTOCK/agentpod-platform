@@ -14,6 +14,7 @@ import {
   User,
   type LucideIcon,
   ShieldCheck,
+  Star,
 } from "lucide-react";
 import { routes, type AppRoute } from "./routes";
 
@@ -35,6 +36,7 @@ export const appNavigation: NavItem[] = [
   { label: "Workflows", href: routes.workflows, icon: GitBranch, inTabBar: true },
   { label: "Projects", href: routes.projects, icon: FolderOpen },
   { label: "Websites", href: routes.sites, icon: Globe },
+  { label: "Google reviews", shortLabel: "Reviews", href: routes.reviews, icon: Star },
   { label: "Memory", href: routes.memory, icon: Brain },
   { label: "Integrations", shortLabel: "Apps", href: routes.integrations, icon: PlugZap },
   { label: "Activity", href: routes.activity, icon: Activity, inTabBar: true },

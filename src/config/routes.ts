@@ -45,6 +45,7 @@ export const routes = {
   sites: "/sites",
   usage: "/usage",
   approvals: "/approvals",
+  reviews: "/reviews",
   pending: "/pending",
 
   // Platform administration (master administrators only)

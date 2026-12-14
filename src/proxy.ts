@@ -26,6 +26,7 @@ const PROTECTED = [
   routes.sites,
   routes.usage,
   routes.approvals,
+  routes.reviews,
   routes.pending,
   routes.admin,
 ];
