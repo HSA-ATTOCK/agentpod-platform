@@ -125,6 +125,9 @@ export function replayItems(items: ChatItem[]): ReplayItem[] {
                 : `Deployed "${item.progress.project}" to Vercel.`,
         });
         break;
+      case "copy_progress":
+        if (item.progress.phase === "done") out.push({ id: item.id, kind: "note", text: `Made an exact copy of a website (${item.progress.pages} page${item.progress.pages === 1 ? "" : "s"}).` });
+        break;
       case "task_time":
         if (item.finishedAt > item.startedAt) out.push({ id: item.id, kind: "time", seconds: Math.round((item.finishedAt - item.startedAt) / 1000) });
         break;

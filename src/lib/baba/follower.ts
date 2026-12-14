@@ -122,8 +122,8 @@ function remember(buffer: BabaStreamEvent[], event: BabaStreamEvent) {
       return;
     }
   }
-  if (event.type === "deploy_progress") {
-    const at = buffer.findIndex((e) => e.type === "deploy_progress" && e.id === event.id);
+  if (event.type === "deploy_progress" || event.type === "copy_progress") {
+    const at = buffer.findIndex((e) => e.type === event.type && e.id === event.id);
     if (at >= 0) {
       buffer[at] = event;
       return;

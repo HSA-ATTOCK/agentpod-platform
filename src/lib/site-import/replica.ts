@@ -9,6 +9,8 @@ import { checkAddress, get, type Got } from "./import";
 import { chromiumPath, oneAtATime, publicHost } from "./render";
 import { assetPathFor, finalizeText, formBlockReason, pagePathFor, rewriteCss } from "./replica-core";
 import { SNAPSHOT_SCRIPT } from "./replica-page";
+import { progressGate } from "./copy-progress";
+import type { CopyProgress } from "@/types/chat";
 
 /**
  * "Make an exact copy of this website": opens each page of a public website in a real browser on
@@ -44,6 +46,8 @@ export type ReplicaDeps = {
   allowHost: (host: string) => Promise<boolean>;
   checkStart: (raw: string) => URL;
   fetchFile: (url: string, maxBytes: number, deadline: number) => Promise<Got>;
+  /** Live progress for the chat's copy card (at most about once a second, every phase change at once). */
+  onProgress?: (progress: CopyProgress) => void;
 };
 
 export type Replica =
@@ -68,6 +72,19 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
   }
   const maxPages = Math.min(Math.max(Math.trunc(input.maxPages ?? LIMITS.pages), 1), LIMITS.maxPages);
   const deadline = Date.now() + LIMITS.timeMs;
+  const startedAt = Date.now();
+  const gate = progressGate(1000);
+  const progress = { site: start.hostname.replace(/^www\./, ""), pages: 0, maxPages, files: 0, filesTotal: 0 };
+  const report = (phase: CopyProgress["phase"], extra: Partial<CopyProgress> = {}) => {
+    const now = Date.now();
+    if (!deps.onProgress || !gate(phase, now)) return;
+    try {
+      deps.onProgress({ ...progress, ...extra, phase, startedAt, updatedAt: now });
+    } catch {
+      /* the card is only for show: never let it stop the copy */
+    }
+  };
+  report("pages");
 
   let disallows: string[] = [];
   try {
@@ -143,6 +160,7 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
       const id = queue.shift()!;
       const url = pageUrls[id];
       if (captured.has(id)) continue;
+      report("pages", { current: new URL(url).pathname || "/", filesTotal: assets.length });
       const response = await page.goto(url, { waitUntil: "networkidle2", timeout: LIMITS.pageMs }).catch(() => null);
       if (!response || response.status() >= 400) {
         if (captured.size === 0) return { ok: false, text: `The website didn't open (${response ? `status ${response.status()}` : "no answer"}). Check the address.` };
@@ -154,6 +172,7 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
         const finalUrl = new URL(page.url());
         origin = finalUrl.origin;
         host = finalUrl.hostname.replace(/^www\./, "");
+        progress.site = host;
       }
       await page
         .evaluate(async () => {
@@ -204,6 +223,9 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
       );
       for (const form of snap.forms) if (form.reason) blocked.push({ page: path, reason: form.reason });
       captured.set(id, { path, html, title: snap.title, shots });
+      progress.pages = captured.size;
+      progress.filesTotal = assets.length;
+      report("pages", { current: new URL(url).pathname || "/" });
     }
   } finally {
     clearTimeout(killer);
@@ -218,6 +240,9 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
   let siteBytes = 0;
   let missing = 0;
   for (let done = 0; done < assets.length && done < LIMITS.files; ) {
+    progress.files = saved.size;
+    progress.filesTotal = assets.length;
+    report("files");
     const batch = assets.slice(done, Math.min(assets.length, done + LIMITS.parallel, LIMITS.files)).map((a, i) => ({ ...a, id: done + i }));
     done += batch.length;
     await Promise.all(
@@ -241,6 +266,9 @@ export async function captureReplica(startRaw: string, input: { maxPages?: numbe
       }),
     );
   }
+  progress.files = saved.size;
+  progress.filesTotal = Math.min(assets.length, LIMITS.files);
+  report("packing", { missing });
   if (assets.length > LIMITS.files) notes.push(`Only the first ${LIMITS.files} of ${assets.length} files were copied; the rest keep their real address.`);
 
   const targets = {
@@ -304,13 +332,46 @@ export async function replicateWebsite(
   ctx: AppContext,
   scope: { sessionId: string },
   input: { url: string; maxPages?: number },
+  onProgress?: (progress: CopyProgress) => void,
 ): Promise<{ text: string; isError: boolean }> {
+  // The card's last state, so the end (done or failed) can always be shown
+  const startedAt = Date.now();
+  let last: CopyProgress | null = null;
+  const show = (progress: CopyProgress) => {
+    last = progress;
+    try {
+      onProgress?.(progress);
+    } catch {
+      /* only for show */
+    }
+  };
+  const finish = (phase: "done" | "failed", extra: Partial<CopyProgress>) => {
+    const site = last?.site ?? (input.url.replace(/^https?:\/\//i, "").split("/")[0] || input.url).replace(/^www\./, "");
+    show({ pages: 0, maxPages: input.maxPages ?? 20, files: 0, filesTotal: 0, ...last, site, current: undefined, ...extra, phase, startedAt: last?.startedAt ?? startedAt, updatedAt: Date.now() });
+  };
+  try {
+    const result = await copyAndHandOver(ctx, scope, input, show);
+    if (result.isError) finish("failed", { message: result.text.split("\n")[0].slice(0, 300) });
+    else if (result.counts) finish("done", { pages: result.counts.pages, files: result.counts.files, filesTotal: result.counts.files + result.counts.missing, missing: result.counts.missing });
+    return { text: result.text, isError: result.isError };
+  } catch (error) {
+    finish("failed", { message: "The copy stopped because of an error on Baba's server." });
+    throw error;
+  }
+}
+
+async function copyAndHandOver(
+  ctx: AppContext,
+  scope: { sessionId: string },
+  input: { url: string; maxPages?: number },
+  onProgress: (progress: CopyProgress) => void,
+): Promise<{ text: string; isError: boolean; counts?: { pages: number; files: number; missing: number } }> {
   const executablePath = chromiumPath();
   if (!executablePath) return { text: "Exact website copies need the browser on Baba's server (Chromium), which isn't installed here. Use website_import instead and rebuild the look from its pages.", isError: true };
   const wait = await rateLimitedShared(`site-replica:${ctx.workspace.id}`, 5, 60 * 60_000);
   if (wait) return { text: `Too many website copies in the last hour. Try again in ${Math.ceil(wait / 60)} minutes.`, isError: true };
 
-  const result = await oneAtATime(() => captureReplica(input.url, { maxPages: input.maxPages }, { executablePath, allowHost: publicHost, checkStart: checkAddress, fetchFile: get }));
+  const result = await oneAtATime(() => captureReplica(input.url, { maxPages: input.maxPages }, { executablePath, allowHost: publicHost, checkStart: checkAddress, fetchFile: get, onProgress }));
   if (!result.ok) return { text: result.text, isError: true };
 
   const zip = zipSync(result.files, { level: 6 });
@@ -338,5 +399,6 @@ export async function replicateWebsite(
       result.readme.length > 6000 ? `${result.readme.slice(0, 6000)}\n… (rest in README.md)` : result.readme,
     ].join("\n"),
     isError: false,
+    counts: result.counts,
   };
 }

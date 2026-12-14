@@ -11,6 +11,7 @@ import { deleteMemory, memoryText, saveMemory, searchKnowledge } from "@/lib/kno
 import { publishProduction, requestCustomDomain } from "@/lib/sites/production";
 import { importWebsite } from "@/lib/site-import/import";
 import { replicateWebsite } from "@/lib/site-import/replica";
+import type { CopyProgress } from "@/types/chat";
 import { readWebPage } from "@/lib/site-import/read-page";
 import { weeklySummaryText } from "@/lib/briefing/weekly";
 import { reviewCommentsForBaba } from "@/lib/sites/review-server";
@@ -110,7 +111,11 @@ export function workspaceApprovalSummary(name: string, input: Input) {
   return name;
 }
 
-export async function runWorkspaceTool(name: string, input: Input, scope: { ctx: AppContext; sessionId: string; conversationId: string }): Promise<Result> {
+export async function runWorkspaceTool(
+  name: string,
+  input: Input,
+  scope: { ctx: AppContext; sessionId: string; conversationId: string; onCopyProgress?: (progress: CopyProgress) => void },
+): Promise<Result> {
   const { ctx } = scope;
   if (WRITE_TOOLS.has(name) && ctx.workspace.role === "viewer") {
     return { text: "The person you're working for is a Viewer in this workspace, so this change isn't allowed.", isError: true };
@@ -182,7 +187,7 @@ export async function runWorkspaceTool(name: string, input: Input, scope: { ctx:
       case "website_import":
         return await importWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
       case "website_replicate":
-        return await replicateWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined });
+        return await replicateWebsite(ctx, scope, { url: str(input, "url"), maxPages: Number(input.max_pages) || undefined }, scope.onCopyProgress);
       case "read_web_page":
         return await readWebPage(ctx, str(input, "url"));
       case "search_web":

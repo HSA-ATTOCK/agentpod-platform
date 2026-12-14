@@ -1,4 +1,4 @@
-import type { ApprovalTrust, DeployProgress, HeyReachLinkedIn } from "@/types/chat";
+import type { ApprovalTrust, CopyProgress, DeployProgress, HeyReachLinkedIn } from "@/types/chat";
 import type { ChoiceOption } from "@/lib/chat/choices";
 import type { ChatModelChoice } from "./chat-models";
 
@@ -23,6 +23,8 @@ export type BabaStreamEvent =
   | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean; trust?: ApprovalTrust }
   /** A Vercel deploy's progress (`id`: the tool call), sent again with each change. */
   | { type: "deploy_progress"; id: string; progress: DeployProgress }
+  /** An exact website copy's progress (`id`: the tool call), sent again as it goes. */
+  | { type: "copy_progress"; id: string; progress: CopyProgress }
   /**
    * A website file Baba or a specialist just wrote (`content`) or edited (`edit`), for the live
    * preview beside the chat. Only web files (html, css, js, svg); never saved anywhere.

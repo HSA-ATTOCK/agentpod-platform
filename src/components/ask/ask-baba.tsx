@@ -783,6 +783,18 @@ export function AskBaba({
           });
           break;
         }
+        case "copy_progress": {
+          const itemId = `copy-${event.id}`;
+          const card: ChatItem = { id: itemId, type: "copy_progress", toolUseId: event.id, progress: event.progress };
+          updateConversation(conversationId, (c) => {
+            const existing = c.items.find((i) => i.id === itemId);
+            if (!existing) return { ...c, items: [...c.items, card] };
+            // A replay can bring an older update: keep the newest
+            if (existing.type === "copy_progress" && existing.progress.updatedAt > event.progress.updatedAt) return c;
+            return { ...c, items: c.items.map((i) => (i.id === itemId ? card : i)) };
+          });
+          break;
+        }
         case "choices": {
           const itemId = `choices-${event.id}`;
           const card: ChatItem = { id: itemId, type: "choices", question: event.question, options: event.options };

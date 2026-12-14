@@ -115,6 +115,8 @@ export type ChatItem =
     }
   /** A Vercel deploy in progress (updated live), then its result. */
   | { id: string; type: "deploy_progress"; toolUseId: string; progress: DeployProgress }
+  /** An exact website copy in progress (updated live), then its result. */
+  | { id: string; type: "copy_progress"; toolUseId: string; progress: CopyProgress }
   | { id: string; type: "error"; text: string; action?: { label: string; href: string } }
   | { id: string; type: "text"; text: string }
   /** A reply from Baba written in Markdown. */
@@ -249,6 +251,27 @@ export type Conversation = {
   items: ChatItem[];
   /** False until the conversation's saved messages have been fetched. */
   loaded?: boolean;
+};
+
+/** Where an exact website copy (website_replicate) has got to, as its card shows it. */
+export type CopyProgress = {
+  /** pages: opening and saving pages; files: downloading styles, fonts and pictures; packing: zipping. */
+  phase: "pages" | "files" | "packing" | "done" | "failed";
+  /** The website being copied (its host name). */
+  site: string;
+  pages: number;
+  maxPages: number;
+  files: number;
+  filesTotal: number;
+  /** Files that couldn't be copied (they keep their real address). */
+  missing?: number;
+  /** The page being copied now (its path). */
+  current?: string;
+  /** When the copy started and when this update was made (ms since 1970). */
+  startedAt: number;
+  updatedAt: number;
+  /** Why it failed. */
+  message?: string;
 };
 
 /** Where a Vercel deploy has got to, as the deploy card shows it. */

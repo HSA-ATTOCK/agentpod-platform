@@ -5,6 +5,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { test } from "node:test";
 import { strFromU8 } from "fflate";
+import type { CopyProgress } from "../../src/types/chat";
 import { captureReplica, type ReplicaDeps } from "../../src/lib/site-import/replica";
 
 /** Chromium for the test: the server's (CHROMIUM_PATH) or Playwright's copy in this container. */
@@ -100,7 +101,9 @@ test("copies a website exactly: styles, fonts, pictures, script-built content, f
       if (body.byteLength > maxBytes) throw new Error("Too big.");
       return { url: r.url, status: r.status, type: r.headers.get("content-type") ?? "", body };
     },
+    onProgress: (p) => progress.push(p),
   };
+  const progress: CopyProgress[] = [];
   let copy: Server | null = null;
   try {
     const result = await captureReplica(`${origin}/`, { maxPages: 2 }, deps);
@@ -113,6 +116,17 @@ test("copies a website exactly: styles, fonts, pictures, script-built content, f
     };
     const home = at("site/index.html");
     const about = at("site/about/index.html");
+
+    // The chat's copy card heard how it went: pages, then files, then packing
+    const phases = progress.map((p) => p.phase).filter((ph, i, all) => ph !== all[i - 1]);
+    assert.deepEqual(phases, ["pages", "files", "packing"], `phases: ${progress.map((p) => p.phase).join(",")}`);
+    assert.equal(progress[0].pages, 0);
+    assert.equal(progress[0].maxPages, 2);
+    assert.equal(progress.at(-1)!.pages, 2);
+    assert.ok(progress.filter((p) => p.phase === "pages").some((p) => p.current === "/"), "names the page being copied");
+    assert.ok(progress.at(-1)!.filesTotal > 0 && progress.at(-1)!.files === result.counts.files, `files ${progress.at(-1)!.files} of ${progress.at(-1)!.filesTotal}`);
+    assert.ok(progress.every((p, i) => i === 0 || p.updatedAt >= progress[i - 1].updatedAt));
+    assert.ok(progress.every((p) => p.startedAt === progress[0].startedAt));
     assert.equal(files[`${result.host}/site/private/x/index.html`], undefined, "robots.txt is respected");
     assert.equal(files[`${result.host}/site/blog/index.html`], undefined, "stops at the page limit");
 

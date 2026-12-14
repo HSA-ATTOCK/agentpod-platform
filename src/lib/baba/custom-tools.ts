@@ -105,7 +105,7 @@ import {
 import type { AppContext } from "@/lib/data/context";
 import { serverOrigin } from "@/lib/origin";
 import { getSupabaseAdmin, isAdminConfigured } from "@/lib/supabase/admin";
-import type { DeployProgress } from "@/types/chat";
+import type { CopyProgress, DeployProgress } from "@/types/chat";
 import type { Json } from "@/types/database";
 import type { BabaStreamEvent } from "./protocol";
 import { findSessionFile, getClaude, listSessionFiles } from "./server";
@@ -195,7 +195,15 @@ const OUTSIDE_CONTENT =
 /** Tools whose outside content also comes back in an error (a failed deployment's build log). */
 const OUTSIDE_CONTENT_IN_ERRORS = new Set(["vercel_deployment_status"]);
 
-type ToolScope = { workspaceId: string; sessionId: string; conversationId: string; ctx: AppContext; onProgress?: (progress: DeployProgress) => void };
+type ToolScope = {
+  workspaceId: string;
+  sessionId: string;
+  conversationId: string;
+  ctx: AppContext;
+  onProgress?: (progress: DeployProgress) => void;
+  /** An exact website copy's progress, for its card in the chat. */
+  onCopyProgress?: (progress: CopyProgress) => void;
+};
 
 async function runTool(name: string, input: Input, scope: ToolScope) {
   // Never throw: an unanswered tool call leaves the session waiting forever
@@ -253,7 +261,7 @@ async function runToolInner(name: string, input: Input, scope: ToolScope) {
   if (HEYREACH_TOOL_NAMES.has(name)) return runHeyReachTool(name, input, { ctx: scope.ctx, files: heyreachFiles(scope.sessionId) });
   if (N8N_TOOL_NAMES.has(name)) return runN8nTool(name, input, { ctx: scope.ctx });
   if (VERCEL_TOOL_NAMES.has(name)) return runVercelTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onProgress: scope.onProgress });
-  if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId });
+  if (WORKSPACE_TOOL_NAMES.has(name)) return runWorkspaceTool(name, input, { ctx: scope.ctx, sessionId: scope.sessionId, conversationId: scope.conversationId, onCopyProgress: scope.onCopyProgress });
   if (APP_TOOL_NAMES.has(name)) return runAppTool(name, input, scope.ctx);
   if (GOOGLE_TOOL_NAMES.has(name)) return runGoogleTool(name, input, scope);
   if (name === "list_connections") return { text: await listConnectionsText(scope.workspaceId), isError: false };
@@ -930,6 +938,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       conversationId: scope.conversationId,
       ctx: scope.ctx,
       onProgress: (progress) => emit({ type: "deploy_progress", id: event.id, progress }),
+      onCopyProgress: (progress) => emit({ type: "copy_progress", id: event.id, progress }),
     });
     await sendResult(sessionId, event.id, result.text, result.isError);
     emit({

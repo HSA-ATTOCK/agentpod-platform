@@ -21,6 +21,7 @@ import {
   TextReply,
   UserMessage,
 } from "./chat-items";
+import { CopyProgressCard } from "./copy-progress-card";
 import { DeployProgressCard } from "./deploy-progress-card";
 import { HandoverCard } from "./handover-card";
 import { ConnectRequestCard, GoogleAppCard, KeyRequestCard, DatabaseRequestCard, OAuthAppCard } from "./connect-cards";
@@ -165,6 +166,8 @@ function renderItem(
       return <BudgetPausedCard item={item} cost={cost} busy={working} choices={continueChoices} onContinue={(addCents) => onContinue(item.id, addCents)} />;
     case "deploy_progress":
       return <DeployProgressCard item={item} />;
+    case "copy_progress":
+      return <CopyProgressCard item={item} />;
     case "task_time":
       return <TaskTime item={item} />;
     case "user":

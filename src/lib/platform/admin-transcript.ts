@@ -86,6 +86,16 @@ export function adminTranscript(items: ChatItem[]): TranscriptEntry[] {
           tone: p.phase === "failed" || p.phase === "timeout" ? "danger" : undefined,
         };
       }
+      case "copy_progress": {
+        const p = item.progress;
+        return {
+          ...base,
+          who: "app",
+          label: `Website copy of ${p.site}: ${p.phase}`,
+          lines: [`${p.pages} of up to ${p.maxPages} pages, ${p.files} of ${p.filesTotal} files${p.missing ? `, ${p.missing} missing` : ""}`, ...(p.message ? [`Message: ${p.message}`] : [])],
+          tone: p.phase === "failed" ? "danger" : undefined,
+        };
+      }
       case "error":
         return { ...base, who: "app", label: "Error", text: item.text, tone: "danger" };
       case "connect_request":
