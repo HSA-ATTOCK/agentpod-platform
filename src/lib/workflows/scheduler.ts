@@ -79,6 +79,10 @@ export function startScheduler() {
       void import("@/lib/platform/admin-weekly")
         .then(({ runDueAdminReports }) => runDueAdminReports())
         .catch((error) => console.error("[admin report] check failed:", error));
+      // Weekly SEO watch (Monday mornings, workspaces with a website) on the same timer
+      void import("@/lib/seo/seo-watch")
+        .then(({ runDueSeoWatch }) => runDueSeoWatch())
+        .catch((error) => console.error("[seo watch] check failed:", error));
     }
   };
   // First check shortly after start-up (catches runs missed while the app was off)

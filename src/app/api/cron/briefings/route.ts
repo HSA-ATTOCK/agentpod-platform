@@ -3,13 +3,14 @@ import { runDueBriefings } from "@/lib/briefing/briefing";
 import { runDueDigests } from "@/lib/briefing/digest";
 import { runDueMonthlyReports } from "@/lib/briefing/monthly";
 import { runDueAdminReports } from "@/lib/platform/admin-weekly";
+import { runDueSeoWatch } from "@/lib/seo/seo-watch";
 import { runDueSocialPosts } from "@/lib/integrations/social";
 import { pruneOldChats } from "@/lib/baba/retention-job";
 
 export const maxDuration = 300;
 
 /**
- * GET /api/cron/briefings — sends the daily briefings, weekly digests, monthly reports, the weekly admin report and scheduled social media posts
+ * GET /api/cron/briefings — sends the daily briefings, weekly digests, monthly reports, the weekly admin report, the weekly SEO watch and scheduled social media posts
  * that are due, and deletes chats older than their workspace keeps them, for an external scheduler when the built-in timer is off (BABA_SCHEDULER=off). Call it every 5 minutes
  * or more often: scheduled posts go out at the first call after their time.
  * Needs: Authorization: Bearer <CRON_SECRET>.
@@ -19,12 +20,16 @@ export async function GET(request: Request) {
   const given = request.headers.get("authorization")?.replace(/^Bearer /, "") ?? "";
   const ok = Boolean(secret) && Buffer.byteLength(given) === Buffer.byteLength(secret!) && timingSafeEqual(Buffer.from(given), Buffer.from(secret!));
   if (!ok) return Response.json({ error: "Unauthorized." }, { status: 401 });
-  const [briefings, digests, monthly, adminReports, social, oldChats] = await Promise.all([
+  const [briefings, digests, monthly, adminReports, seoWatch, social, oldChats] = await Promise.all([
     runDueBriefings(),
     runDueDigests(),
     runDueMonthlyReports(),
     runDueAdminReports().catch((error) => {
       console.error("[admin report] check failed:", error);
+      return { sent: 0 };
+    }),
+    runDueSeoWatch().catch((error) => {
+      console.error("[seo watch] check failed:", error);
       return { sent: 0 };
     }),
     runDueSocialPosts(),
@@ -33,5 +38,5 @@ export async function GET(request: Request) {
       return 0;
     }),
   ]);
-  return Response.json({ sent: briefings.sent, digests: digests.sent, monthly: monthly.sent, adminReports: adminReports.sent, posted: social.posted, postFailures: social.failed, oldChatsDeleted: oldChats });
+  return Response.json({ sent: briefings.sent, digests: digests.sent, monthly: monthly.sent, adminReports: adminReports.sent, seoWatch: seoWatch.sent, posted: social.posted, postFailures: social.failed, oldChatsDeleted: oldChats });
 }

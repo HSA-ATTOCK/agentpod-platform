@@ -358,6 +358,26 @@ export function adminWeeklyEmail(input: { to: string; heading: string; preheader
   };
 }
 
+/** To a workspace's owners and admins: the weekly SEO watch (website problems and Google search numbers). */
+export function seoWatchEmail(input: { to: string; heading: string; preheader: string; sections: { title: string; lines: string[]; link: { label: string; url: string } }[]; url: string }): Email {
+  const html = input.sections.map(
+    (s) =>
+      `<strong style="color:#0a0a0a">${escape(s.title)}</strong><br>${s.lines.map((l) => `&bull; ${escape(l)}`).join("<br>")}<br><a href="${escape(s.link.url)}" style="color:#2563eb">${escape(s.link.label)}</a>`,
+  );
+  return {
+    to: input.to,
+    subject: input.heading.slice(0, 150),
+    html: layout({
+      heading: escape(input.heading),
+      paragraphs: html,
+      preheader: input.preheader,
+      button: { label: "Open your websites", url: input.url },
+      footer: "You get this because you're an owner or admin of this workspace. Turn it off on any website's page → SEO check.",
+    }),
+    text: `${input.heading}\n\n${input.sections.map((s) => `${s.title}\n${s.lines.map((l) => `- ${l}`).join("\n")}\n${s.link.label}: ${s.link.url}`).join("\n\n")}\n\nOpen your websites: ${input.url}\n\nTurn this off on any website's page → SEO check.`,
+  };
+}
+
 /** To platform administrators: someone joined the waitlist on the home page. */
 export function waitlistAdminEmail(input: { to: string; name: string; email: string; company: string; useCase: string; source: string; url: string }): Email {
   const who = input.name ? `${input.name} (${input.email})` : input.email;

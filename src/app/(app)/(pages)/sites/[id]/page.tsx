@@ -11,6 +11,7 @@ import { CompareVersionsCard } from "@/components/sites/compare-versions-card";
 import { ScheduledChangesCard } from "@/components/sites/scheduled-changes-card";
 import { DomainEmailCard } from "@/components/sites/domain-email-card";
 import { LanguagesCard } from "@/components/sites/languages-card";
+import { SeoCheckCard } from "@/components/sites/seo-check-card";
 import { LinkChecksCard } from "@/components/sites/link-checks-card";
 import { N8nFormCard } from "@/components/sites/n8n-form-card";
 import { VisitorsCard } from "@/components/sites/visitors-card";
@@ -127,6 +128,7 @@ async function PageContent({ params }: PageProps<"/sites/[id]">) {
           </Suspense>
           {isAdminConfigured() && <ClientReviewCard siteId={s.id} siteName={s.name} />}
           <DomainEmailCard domain={s.custom_domain ? s.custom_domain.replace(/^www\./, "") : null} />
+          {isAdminConfigured() && site.versions.length > 0 && <SeoCheckCard siteId={s.id} />}
           {isAdminConfigured() && site.versions.length > 0 && <LanguagesCard siteId={s.id} />}
           {isAdminConfigured() && site.versions.length > 1 && <CompareVersionsCard siteId={s.id} versions={site.versions.map((v) => ({ version: v.version, note: v.note }))} />}
           {isAdminConfigured() && site.versions.length > 0 && <ScheduledChangesCard siteId={s.id} versions={site.versions.map((v) => ({ version: v.version, note: v.note }))} />}
