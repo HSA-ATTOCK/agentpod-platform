@@ -27,6 +27,7 @@ import { getSupabaseBrowser } from "@/lib/supabase/client";
 import { cn } from "@/lib/utils";
 import { isValidEmail } from "@/lib/validation";
 import { RETENTION_CHOICES, retentionLabel } from "@/lib/baba/retention";
+import { TWO_PERSON_CHOICES, type TwoPersonKind } from "@/lib/baba/two-person-core";
 import { emailEnabled, notificationEvents, pushEnabled, type NotificationPrefs } from "@/config/notifications";
 import { PushSettings } from "@/components/settings/push-settings";
 import { QuietDigestSettings } from "@/components/settings/quiet-digest-settings";
@@ -114,7 +115,7 @@ type SettingsViewProps = {
   /** This person's monthly "what Baba did" report for this workspace. */
   monthlyReport?: boolean;
   /** Owner/admin controls kept by Baba's server (automatic top-up, how long chats are kept); ready is false before the database update. */
-  controls?: { autoTopupUsd: number; retentionDays: number | null; ready: boolean };
+  controls?: { autoTopupUsd: number; retentionDays: number | null; ready: boolean; twoPerson?: TwoPersonKind[]; twoPersonReady?: boolean };
   /** The spending guard and where the workspace stands now. */
   spendGuard?: GuardStatusView;
 };
@@ -172,6 +173,10 @@ export function SettingsView({
 
   // How long chats are kept ("" keeps all)
   const [retention, setRetention] = useState(controls.retentionDays === null ? "" : String(controls.retentionDays));
+
+  // Risky steps that need a second owner or admin's OK
+  const [twoPerson, setTwoPerson] = useState<TwoPersonKind[]>(controls.twoPerson ?? []);
+  const managerCount = members.filter((m) => m.role === "owner" || m.role === "admin").length;
 
   // Team
   const [inviteOpen, setInviteOpen] = useState(false);
@@ -278,6 +283,27 @@ export function SettingsView({
       return;
     }
     showToast(value === "" ? "Saved. All chats are kept." : `Saved. Chats with no activity for ${retentionLabel(Number(value))} are deleted (checked every hour).`);
+    router.refresh();
+  }
+
+  async function saveTwoPerson(kind: TwoPersonKind, on: boolean) {
+    const previous = twoPerson;
+    const next = TWO_PERSON_CHOICES.map((c) => c.kind).filter((k) => (k === kind ? on : previous.includes(k)));
+    setTwoPerson(next);
+    setBusy("two-person");
+    const response = await fetch(`/api/workspaces/${settings.id}/controls`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ twoPerson: next }),
+    }).catch(() => null);
+    setBusy(null);
+    if (!response?.ok) {
+      const body = (await response?.json().catch(() => null)) as { error?: string } | null;
+      setTwoPerson(previous);
+      showToast(body?.error ?? "Couldn't save two-person approval. Please try again.");
+      return;
+    }
+    showToast(next.length ? "Saved. Those steps now need a second owner or admin's OK." : "Saved. Two-person approval is off.");
     router.refresh();
   }
 
@@ -557,6 +583,40 @@ export function SettingsView({
                     : "Needs the database update 20270118090000_workspace_controls.sql (Admin → System health shows how to run it)."}
                 </p>
               </div>
+              <fieldset className="mt-6 border-t border-border pt-6" data-testid="two-person">
+                <legend className="text-sm font-semibold text-foreground">Two-person approval</legend>
+                <p id="two-person-hint" className="mt-1 text-xs text-muted">
+                  For these steps, the person who asked Baba can&apos;t approve on their own: another owner or admin has to say yes. They get a
+                  notification with a link to the chat. Anyone can still reject the step.
+                </p>
+                <div className="mt-3 space-y-2">
+                  {TWO_PERSON_CHOICES.map((choice) => (
+                    <label key={choice.kind} className="flex items-start gap-2.5 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        className="mt-0.5 size-4 shrink-0 accent-[var(--accent)]"
+                        checked={twoPerson.includes(choice.kind)}
+                        disabled={!isOwner || !controls.twoPersonReady || busy === "two-person" || (managerCount < 2 && !twoPerson.includes(choice.kind))}
+                        onChange={(e) => void saveTwoPerson(choice.kind, e.target.checked)}
+                        aria-describedby="two-person-hint"
+                      />
+                      <span>
+                        <span className="font-medium">{choice.label}</span>
+                        <span className="block text-xs text-muted">{choice.detail}</span>
+                      </span>
+                    </label>
+                  ))}
+                </div>
+                <p className="mt-2 text-xs text-muted" role="note">
+                  {!controls.twoPersonReady
+                    ? "Needs the database update 20270126090000_two_person_approval.sql (Admin → System health shows how to run it)."
+                    : !isOwner
+                      ? "Only the workspace's owner can change this."
+                      : managerCount < 2
+                        ? "Needs at least two owners or admins: invite or promote someone in Team first."
+                        : "If nobody else can approve (for example the other admin left), the step asks the usual way and it's noted in the audit log."}
+                </p>
+              </fieldset>
             </Section>
           )}
           {tab === "workspace" &&

@@ -756,6 +756,8 @@ export type Database = {
           decided_by: string | null
           id: string
           input: Json
+          requested_by: string | null
+          second_person: string | null
           status: string
           tool_name: string
           tool_use_id: string
@@ -768,6 +770,8 @@ export type Database = {
           decided_by?: string | null
           id?: string
           input: Json
+          requested_by?: string | null
+          second_person?: string | null
           status?: string
           tool_name: string
           tool_use_id: string
@@ -780,6 +784,8 @@ export type Database = {
           decided_by?: string | null
           id?: string
           input?: Json
+          requested_by?: string | null
+          second_person?: string | null
           status?: string
           tool_name?: string
           tool_use_id?: string
@@ -1652,6 +1658,7 @@ export type Database = {
           workspace_id: string
           auto_topup_usd: number
           retention_days: number | null
+          two_person: string[]
           updated_at: string
           updated_by: string | null
         }
@@ -1659,6 +1666,7 @@ export type Database = {
           workspace_id: string
           auto_topup_usd?: number
           retention_days?: number | null
+          two_person?: string[]
           updated_at?: string
           updated_by?: string | null
         }
@@ -1666,6 +1674,7 @@ export type Database = {
           workspace_id?: string
           auto_topup_usd?: number
           retention_days?: number | null
+          two_person?: string[]
           updated_at?: string
           updated_by?: string | null
         }

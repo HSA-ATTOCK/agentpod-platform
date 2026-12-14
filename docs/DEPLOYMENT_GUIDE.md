@@ -648,6 +648,10 @@ Optional: charge workspaces for their AI use on top of a plan's price, on the sa
 
 Charge for a billing period = (AI cost at list prices − the included amount) × (1 + margin), rounded down to whole cents. New checkouts get the pay-as-you-go price as a second item; existing subscriptions get it added (no proration) the first time usage is sent. Every 5 minutes (built-in timer, or `GET /api/cron/briefings`, whose answer now has `usageSent` and `usageFailed`) Baba sends each paying workspace's increase since the last report to the meter, with an id made from the workspace, the period and the amount already sent, so a retry or a second server is counted once by Stripe. A step Stripe didn't take stays pending (with the error) and goes again next time with the same id. When a period ends, usage from its last minutes is still sent for 50 minutes, dated inside that period (Stripe keeps the invoice open about an hour). Customers see the running charge on **Usage & billing**; spending limits still apply. Note: Stripe's customer portal may not offer **Switch plan** for subscriptions with two items; change those in the Stripe dashboard. Code: `src/lib/billing/usage-billing.ts`, `usage-billing-core.ts`.
 
+### C42. Two-person approval (2027-01)
+
+Optional, per workspace. Run `supabase/migrations/20270126090000_two_person_approval.sql` in the Supabase SQL editor (it adds `two_person` to `workspace_controls`, and `requested_by` and `second_person` to `tool_approvals`; safe to run more than once). Until it's run the setting in **Settings → Workspace** is greyed out and approvals work as before. No new settings, keys or cost. Code: `src/lib/baba/two-person.ts`, `two-person-core.ts`.
+
 ## Health and monitoring
 
 - `GET /api/health` returns 200 when the app and database answer (used by the load balancer and the Docker health check), with the running `version` (the commit it was built from).

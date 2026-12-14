@@ -1,6 +1,6 @@
 "use client";
 
-import { CircleCheck, CircleX, RotateCcw, ShieldAlert, ShieldCheck } from "lucide-react";
+import { CircleCheck, CircleX, RotateCcw, ShieldAlert, ShieldCheck, Users } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -121,10 +121,20 @@ export function ToolApprovalCard({ item, onDecide, canTrust = false, onUpdate }:
             <ShieldAlert aria-hidden="true" className="size-5 text-warning" />
             <h3 className="text-sm font-semibold text-foreground">Baba needs your OK: {item.toolName}</h3>
           </div>
-          {item.status === "pending" && <Badge tone="warning">Needs your approval</Badge>}
+          {item.status === "pending" && <Badge tone="warning">{item.secondPerson ? "Needs a second person" : "Needs your approval"}</Badge>}
           {item.status === "approved" && <Badge tone="success">Approved</Badge>}
           {item.status === "rejected" && <Badge tone="neutral">{item.skipped ? "Skipped" : "Rejected"}</Badge>}
         </div>
+
+        {item.status === "pending" && item.secondPerson && (
+          <p data-testid="second-person-note" className="flex items-start gap-2 rounded-control border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+            <Users aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-warning" />
+            <span>
+              {item.secondPerson.reason}: this workspace needs a second OK. Another owner or admin has to approve it, not the person who asked. Anyone can
+              reject it.
+            </span>
+          </p>
+        )}
 
         <div className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-control border border-border bg-surface p-3 text-sm leading-relaxed text-foreground">
           {item.summary}

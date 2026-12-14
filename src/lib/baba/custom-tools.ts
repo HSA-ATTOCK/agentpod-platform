@@ -23,6 +23,7 @@ import {
 } from "@/lib/integrations/google/tools";
 import { APP_LABELS, APP_TOOL_NAMES, appApprovalSummary, appToolNeedsApproval, runAppTool } from "@/lib/app-tools/tools";
 import { audit } from "@/lib/platform/account";
+import { auditNoSecondPerson, notifySecondPerson, secondPersonCheck, secondPersonFor } from "./two-person";
 import { NATIVE_LABELS, NATIVE_NEEDS_APPROVAL, NATIVE_TOOL_NAMES, nativeApprovalSummary, runNativeTool } from "@/lib/integrations/native-tools";
 import { isOAuthProvider, oauthClientFor, PROVIDERS } from "@/lib/integrations/oauth-apps";
 import { SOCIAL_LABELS, SOCIAL_NEEDS_APPROVAL, SOCIAL_TOOL_NAMES, socialApprovalSummary } from "@/lib/integrations/social-api";
@@ -867,6 +868,10 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
 
     if (approval) {
       const admin = getSupabaseAdmin();
+      // Two-person approval (Settings → Workspace): a risky step needs another owner or admin's OK
+      const askerId = scope.ctx.user.id;
+      const secondFor = await secondPersonFor({ workspaceId: scope.workspaceId, toolName: event.name, input, askerId });
+      const second = secondFor && secondFor.others.length > 0 ? secondFor : null;
       const { data: inserted } = await admin
         .from("tool_approvals")
         .upsert(
@@ -876,6 +881,8 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
             tool_use_id: event.id,
             tool_name: event.name,
             input: input as Json,
+            // Only set when needed, so nothing changes before the database update
+            ...(second ? { requested_by: askerId, second_person: second.kind } : {}),
           },
           { onConflict: "tool_use_id", ignoreDuplicates: true },
         )
@@ -889,7 +896,8 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
       }
       // A step the workspace trusts (Settings → AI & spending → Trusted actions): no need to ask.
       // Only when the person behind the chat is an owner or admin, as they would have to be to approve it.
-      const offer = trustOffer(event.name, input);
+      // Never for a step that needs a second person: that is the point of it.
+      const offer = second ? null : trustOffer(event.name, input);
       if (fresh && offer && canManageWorkspace(scope.ctx)) {
         const trust = await findTrust(scope.workspaceId, offer);
         if (trust) {
@@ -918,7 +926,16 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         .update({ status: "needs_approval" })
         .eq("conversation_id", scope.conversationId)
         .eq("status", "running");
-      emit({ type: "step", id: stepId, label: `Waiting for your approval: ${stepLabel.toLowerCase()}`, status: "running" });
+      if (fresh && second) await notifySecondPerson({ workspaceId: scope.workspaceId, conversationId: scope.conversationId, stepLabel, second });
+      if (fresh && secondFor && !second) {
+        await auditNoSecondPerson({ workspaceId: scope.workspaceId, conversationId: scope.conversationId, toolName: event.name, kind: secondFor.kind, askerId, askerEmail: scope.ctx.user.email });
+      }
+      emit({
+        type: "step",
+        id: stepId,
+        label: second ? `Waiting for a second person's approval: ${stepLabel.toLowerCase()}` : `Waiting for your approval: ${stepLabel.toLowerCase()}`,
+        status: "running",
+      });
       emit({
         type: "approval",
         toolUseId: event.id,
@@ -926,6 +943,7 @@ export function createCustomToolHandler(scope: { workspaceId: string; conversati
         summary: await approvalSummary(event.name, input, scope.workspaceId, scope.ctx),
         fresh,
         ...(offer ? { trust: { label: offer.label, durations: offer.durations } } : {}),
+        ...(second ? { secondPerson: { reason: second.reason } } : {}),
       });
       return "awaiting_approval";
     }
@@ -980,6 +998,16 @@ export async function decidePendingTool(input: {
 }) {
   if (!isAdminConfigured()) return null;
   const admin = getSupabaseAdmin();
+  // A step that needs a second person: only another owner or admin can approve it (anyone can decline)
+  const second = await secondPersonCheck({
+    toolUseId: input.toolUseId,
+    conversationId: input.conversationId,
+    workspaceId: input.workspaceId,
+    allow: input.allow,
+    deciderId: input.ctx.user.id,
+    deciderRole: input.ctx.workspace.role,
+  });
+  if (second.block) return { ok: false as const, message: second.block };
   // Claim it (only one decision counts, even with two clicks)
   const { data: claimed } = await admin
     .from("tool_approvals")
@@ -1009,6 +1037,17 @@ export async function decidePendingTool(input: {
   if (!input.allow) {
     await sendResult(input.sessionId, input.toolUseId, input.declineNote ?? "The user declined this action. Don't retry it unless they ask.", true);
     return { ok: true as const, message: "Declined." };
+  }
+  if (second.kind) {
+    await audit({
+      actorId: input.ctx.user.id,
+      actorEmail: input.ctx.user.email,
+      workspaceId: input.workspaceId,
+      action: "approval.second_person_approved",
+      targetType: "conversation",
+      targetId: input.conversationId,
+      details: { tool: claimed.tool_name, kind: second.kind, toolUseId: input.toolUseId },
+    });
   }
   // A deploy's progress, passed on live to whoever follows the chat (see alreadyDecided)
   const hub: ProgressHub = { listeners: new Set() };

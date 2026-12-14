@@ -106,6 +106,8 @@ export type ChatItem =
       status: ApprovalStatus;
       /** Set when this kind of step can be trusted (owners and admins can approve it for a while). */
       trust?: ApprovalTrust;
+      /** Set when another owner or admin (not the person who asked) has to approve it (two-person approval). */
+      secondPerson?: { reason: string };
       /** Set once approved with a trust: until when (ISO 8601; null = until removed). */
       trustedUntil?: string | null;
       /** Set once approved and done, when it can be undone (lib/baba/undo.ts): the undo's id and what it does. */

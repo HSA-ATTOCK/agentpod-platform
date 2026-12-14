@@ -20,7 +20,8 @@ export type BabaStreamEvent =
   | { type: "message"; id: string; text: string }
   /** `fresh`: false when this approval was asked for earlier and is only being shown again (no new notification). */
   /** `trust`: an owner or admin may approve this and let Baba do the same again without asking (see lib/baba/trusted-actions). */
-  | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean; trust?: ApprovalTrust }
+  /** `secondPerson`: the workspace needs another owner or admin (not the person who asked) to approve it. */
+  | { type: "approval"; toolUseId: string; toolName: string; summary: string; fresh?: boolean; trust?: ApprovalTrust; secondPerson?: { reason: string } }
   /** A Vercel deploy's progress (`id`: the tool call), sent again with each change. */
   | { type: "deploy_progress"; id: string; progress: DeployProgress }
   /** An exact website copy's progress (`id`: the tool call), sent again as it goes. */

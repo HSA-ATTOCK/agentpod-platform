@@ -50,6 +50,12 @@ export const DATABASE_UPDATES: { file: string; tables: string[] }[] = [
   { file: "20270125090000_usage_billing.sql", tables: ["usage_reports"] },
 ];
 
+/** True when Supabase says a column doesn't exist (a database update that adds columns hasn't been run). */
+export function isMissingColumn(error: { code?: string; message?: string } | null | undefined) {
+  if (!error) return false;
+  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the '.*' column/i.test(error.message ?? "");
+}
+
 /** True when Supabase says a table doesn't exist (its database update hasn't been run). */
 export function isMissingTable(error: unknown) {
   if (!error) return false;

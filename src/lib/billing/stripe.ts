@@ -1,4 +1,5 @@
 import "server-only";
+import { isMissingColumn } from "@/lib/platform/db-updates";
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { audit, notifyInApp } from "@/lib/platform/account";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
@@ -11,10 +12,7 @@ import { getSupabaseAdmin } from "@/lib/supabase/admin";
  */
 
 /** True when a column a query names doesn't exist yet (its database update hasn't been run). */
-export function isMissingColumn(error: { code?: string; message?: string } | null | undefined) {
-  if (!error) return false;
-  return error.code === "42703" || error.code === "PGRST204" || /column .* does not exist|Could not find the '.*' column/i.test(error.message ?? "");
-}
+export { isMissingColumn };
 
 export function isStripeConfigured() {
   return Boolean(process.env.STRIPE_SECRET_KEY && process.env.STRIPE_WEBHOOK_SECRET);

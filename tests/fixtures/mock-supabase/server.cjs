@@ -432,12 +432,14 @@ http
             return json(res, 200, out);
           }
           const conflict = (url.searchParams.get("on_conflict") || "").split(",").filter(Boolean);
-          const saved = list.map((r) => {
+          // Like PostgREST: with resolution=ignore-duplicates an existing row is left alone and not returned
+          const ignore = (req.headers.prefer || "").includes("resolution=ignore-duplicates");
+          const saved = list.flatMap((r) => {
             const match = store.find((x) => (conflict.length ? conflict.every((c) => String(x[c]) === String(r[c])) : r.id && x.id === r.id));
-            if (match) return Object.assign(match, r);
+            if (match) return ignore ? [] : [Object.assign(match, r)];
             const row = { id: r.id ?? crypto.randomUUID(), created_at: new Date().toISOString(), updated_at: new Date().toISOString(), position: store.length + 1, ...r };
             store.push(row);
-            return row;
+            return [row];
           });
           if ((req.headers.accept || "").includes("vnd.pgrst.object")) return json(res, 200, saved[0] ?? {});
           return json(res, 201, (req.headers.prefer || "").includes("return=representation") ? saved : undefined);

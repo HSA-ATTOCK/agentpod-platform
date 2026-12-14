@@ -1,6 +1,7 @@
 import { ShieldCheck } from "lucide-react";
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import { Badge } from "@/components/ui/badge";
 import { ButtonLink } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -14,7 +15,13 @@ import { requireAppContext } from "@/lib/data/context";
 
 export const metadata: Metadata = { title: "Approvals" };
 
-type Waiting = { conversationId: string; title: string; since: string; items: { label: string; detail?: string }[] };
+type Waiting = {
+  conversationId: string;
+  title: string;
+  since: string;
+  /** second: needs another owner or admin (two-person approval); mine: the person viewing asked for it. */
+  items: { label: string; detail?: string; second?: { mine: boolean } }[];
+};
 
 /** "gmail_send_email" -> "Gmail send email" */
 function toolLabel(name: string) {
@@ -46,7 +53,7 @@ async function PageContent() {
 
 async function waitingSection(ctx: Awaited<ReturnType<typeof requireAppContext>>) {
   const ws = ctx.workspace.id;
-  const [tools, tasks] = await Promise.all([
+  const [tools, tasks, seconds] = await Promise.all([
     ctx.supabase
       .from("tool_approvals")
       .select("id, tool_name, input, created_at, conversation_id, conversations (title)")
@@ -61,7 +68,10 @@ async function waitingSection(ctx: Awaited<ReturnType<typeof requireAppContext>>
       .eq("status", "needs_approval")
       .order("started_at", { ascending: true })
       .limit(200),
+    // Which need a second person (an error before the two-person database update: none do)
+    ctx.supabase.from("tool_approvals").select("id, second_person, requested_by").eq("workspace_id", ws).eq("status", "pending").not("second_person", "is", null).limit(200),
   ]);
+  const secondById = new Map((seconds.error ? [] : (seconds.data ?? [])).filter((r) => r.second_person).map((r) => [r.id, r.requested_by]));
 
   // One entry per chat, with everything waiting in it
   const byChat = new Map<string, Waiting>();
@@ -73,7 +83,11 @@ async function waitingSection(ctx: Awaited<ReturnType<typeof requireAppContext>>
     byChat.set(conversationId, entry);
   };
   for (const t of tools.data ?? []) {
-    add(t.conversation_id, (t.conversations as unknown as { title: string } | null)?.title, t.created_at, { label: `Use ${toolLabel(t.tool_name)}`, detail: inputSummary(t.input) });
+    add(t.conversation_id, (t.conversations as unknown as { title: string } | null)?.title, t.created_at, {
+      label: `Use ${toolLabel(t.tool_name)}`,
+      detail: inputSummary(t.input),
+      ...(secondById.has(t.id) ? { second: { mine: secondById.get(t.id) === ctx.user.id } } : {}),
+    });
   }
   for (const t of tasks.data ?? []) {
     const chat = t.conversation_id ? byChat.get(t.conversation_id) : undefined;
@@ -109,7 +123,13 @@ async function waitingSection(ctx: Awaited<ReturnType<typeof requireAppContext>>
                   {w.items.map((item, i) => (
                     <li key={i} className="text-sm text-foreground">
                       {item.label}
+                      {item.second && (
+                        <span className="ml-2 inline-flex align-middle">
+                          <Badge tone="warning">Needs a second person</Badge>
+                        </span>
+                      )}
                       {item.detail && <span className="block text-xs text-muted">{item.detail}</span>}
+                      {item.second?.mine && <span className="block text-xs text-muted">You asked for this, so another owner or admin has to approve it.</span>}
                     </li>
                   ))}
                 </ul>

@@ -53,6 +53,7 @@ export function createTranscript(conversationId: string, userItem: ChatItem) {
               summary: event.summary,
               status: "pending",
               ...(event.trust ? { trust: event.trust } : {}),
+              ...(event.secondPerson ? { secondPerson: event.secondPerson } : {}),
             });
           }
           break;

@@ -748,6 +748,7 @@ export function AskBaba({
               summary: event.summary,
               status: "pending",
               ...(event.trust ? { trust: event.trust } : {}),
+              ...(event.secondPerson ? { secondPerson: event.secondPerson } : {}),
             };
             // A card for this step may already be in the chat (loaded after this run started): never twice
             updateConversation(conversationId, (c) =>
